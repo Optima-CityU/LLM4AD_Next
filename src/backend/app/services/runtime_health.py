@@ -15,7 +15,7 @@ import uuid
 import httpx
 from loguru import logger
 
-from app.core.redis import get_async_redis, get_sync_redis
+from app.core.redis import get_async_redis, get_sync_redis, touch_paper_workspace_active
 from app.services.paper_workspace_runtime import (
     paper_workspace_container_name,
     paper_workspace_runtime_token,
@@ -113,6 +113,7 @@ def record_runtime_chat_control(workspace_id: str, message: str | bytes) -> None
         session_id = session_id.strip()
         client = get_sync_redis()
         timestamp = time.time()
+        touch_paper_workspace_active(workspace_id, timestamp)
         client.hset(_control_key(workspace_id, session_id), mapping={"cancelled_at" if cancelled else "started_at": timestamp})
         client.expire(_control_key(workspace_id, session_id), _STATE_TTL_SECONDS)
         state = client.hgetall(_state_key(workspace_id))

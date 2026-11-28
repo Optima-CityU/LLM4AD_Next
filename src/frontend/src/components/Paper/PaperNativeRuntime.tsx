@@ -273,7 +273,10 @@ export default function PaperNativeRuntime({
         throw Object.assign(new Error("Session renewal failed"), {
           status: response.status,
         })
-      return response.json()
+      const renewal = await response.json()
+      if (renewal.renewed === false) {
+        await session.refetch({ cancelRefetch: false, throwOnError: true })
+      }
     },
     Boolean(session.data),
   )

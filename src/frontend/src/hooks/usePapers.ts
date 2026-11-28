@@ -91,6 +91,7 @@ export function usePaperRuntimeSession(
         ? previous
         : undefined,
     retry: 1,
+    gcTime: 0,
     refetchOnWindowFocus: false,
     staleTime: Number.POSITIVE_INFINITY,
   })

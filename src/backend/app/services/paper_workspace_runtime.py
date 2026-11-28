@@ -396,6 +396,23 @@ def ensure_paper_workspace_container(spec: PaperWorkspaceExecSpec):
     return container
 
 
+def paper_workspace_runtime_needs_restart(workspace_id: uuid.UUID | str) -> bool:
+    """Check whether a workspace or its model protocol adapter has stopped."""
+    client = get_docker_client()
+    for name in (
+        paper_workspace_container_name(workspace_id),
+        paper_protocol_adapter_container_name(workspace_id),
+    ):
+        try:
+            container = client.containers.get(name)
+        except NotFound:
+            return True
+        state = container.attrs.get("State", {})
+        if container.status != "running" or state.get("Health", {}).get("Status") == "unhealthy":
+            return True
+    return False
+
+
 def stop_paper_workspace_container(
     workspace_id: uuid.UUID | str,
     *,

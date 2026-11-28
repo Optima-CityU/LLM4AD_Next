@@ -78,6 +78,7 @@ from app.services.paper_workspace_runtime import (
     ensure_paper_protocol_adapter,
     ensure_paper_workspace_container,
     handle_host,
+    paper_workspace_runtime_needs_restart,
     paper_workspace_runtime_token,
     wait_paper_protocol_adapter_ready,
 )
@@ -870,7 +871,7 @@ async def renew_runtime_session(
     db: SessionDep,
     current_user: CurrentUser,
 ) -> dict:
-    """Renew browser authorization without reconfiguring or waking the workspace."""
+    """Renew browser authorization or signal that the workspace needs reopening."""
     workspace = db.get(PaperWorkspace, workspace_id)
     if workspace is None or workspace.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="Research workspace not found")
@@ -879,6 +880,8 @@ async def renew_runtime_session(
         if provider is None:
             raise HTTPException(status_code=409, detail="Research model provider is unavailable")
         knowledge_service.validate_parser_binding(provider, current_user.id, workspace.analysis_model_name)
+        if await asyncio.to_thread(paper_workspace_runtime_needs_restart, workspace_id):
+            return {"renewed": False}
         native_runs = db.exec(select(PaperAgentRun).where(PaperAgentRun.workspace_id == workspace.id)).all()
         native = next(
             (run for run in native_runs if run.id == _native_run_id(workspace.id, "workflow") and run.session_id),
@@ -1576,13 +1579,13 @@ async def proxy_runtime_websocket(websocket: WebSocket, workspace_id: uuid.UUID)
         await websocket.close(code=4404, reason="Research workspace not found")
         return
 
-    await websocket.accept()
     try:
         async with websocket_connect(
             f"ws://{handle_host(workspace_id)}:{_RUNTIME_PORT}/ws",
             additional_headers={"x-llm4ad-runtime-token": paper_workspace_runtime_token(workspace_id)},
             max_size=16 * 1024 * 1024,
         ) as upstream:
+            await websocket.accept()
 
             async def browser_to_runtime() -> None:
                 while True:
@@ -1605,14 +1608,15 @@ async def proxy_runtime_websocket(websocket: WebSocket, workspace_id: uuid.UUID)
                     else:
                         await websocket.send_text(message)
 
-            tasks = {
-                asyncio.create_task(browser_to_runtime()),
-                asyncio.create_task(runtime_to_browser()),
-            }
+            browser_task = asyncio.create_task(browser_to_runtime())
+            runtime_task = asyncio.create_task(runtime_to_browser())
+            tasks = {browser_task, runtime_task}
             done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in pending:
                 task.cancel()
             await asyncio.gather(*done, *pending, return_exceptions=True)
+            if runtime_task in done and browser_task not in done:
+                await websocket.close(code=1011, reason="Research runtime disconnected")
     except WebSocketDisconnect:
         return
     except Exception:

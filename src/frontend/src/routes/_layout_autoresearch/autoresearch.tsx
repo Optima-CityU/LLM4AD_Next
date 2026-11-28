@@ -42,6 +42,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { isArlResearchSession } from "@/hooks/useARLWebSocket"
+import useAuth from "@/hooks/useAuth"
 import {
   downloadResearchArtifactsArchive,
   useCopyResearchSession,
@@ -69,12 +70,21 @@ export const Route = createFileRoute("/_layout_autoresearch/autoresearch")({
   }),
 })
 
-/** 三栏主页面：会话侧栏 + 对话主区 + 产物面板占位。 */
 function AutoResearchPage() {
+  const { user } = useAuth()
+  if (!user) return null
+  return <AutoResearchWorkspace key={user.id} userId={user.id} />
+}
+
+function AutoResearchWorkspace({ userId }: { userId: string }) {
   const { t } = useTranslation()
   const [activeSessionId, setActiveSessionId] = usePersistentState<
     string | null
-  >("autoresearch:activeSessionId", null)
+  >(`autoresearch:${userId}:activeSessionId`, null)
+  const [activeFolderId, setActiveFolderId] = usePersistentState<string | null>(
+    `autoresearch:${userId}:activeFolderId`,
+    null,
+  )
   const [createOpen, setCreateOpen] = useState(false)
   const [createInitialFolder, setCreateInitialFolder] = useState<string | null>(
     null,
@@ -114,27 +124,25 @@ function AutoResearchPage() {
   // 当前会话独立取详情——会话列表已改为分页懒加载，主区不再从扁平列表兜底，
   // 完全依赖详情查询确定选中会话（脱离侧栏分页/检索状态）。
   const activeDetailQ = useResearchSessionDetail(activeSessionId)
-  const activeSession = activeDetailQ.data?.session ?? null
+  const detailStatus = (activeDetailQ.error as { status?: number } | null)
+    ?.status
+  const selectionUnavailable = detailStatus === 404 || detailStatus === 403
+  const activeSession = selectionUnavailable
+    ? null
+    : (activeDetailQ.data?.session ?? null)
   const isArlSession = isArlResearchSession(activeSession)
 
-  // 仅在详情确定会话不可用（404 已删除 / 403 无权限）时回退到 null；
-  // 瞬时 500 / 网络错误保留选中，交由 React Query 自动重试。
   useEffect(() => {
-    if (!activeSessionId) return
-    const status = (activeDetailQ.error as { status?: number } | null)?.status
-    if (status === 404 || status === 403) setActiveSessionId(null)
-  }, [activeSessionId, activeDetailQ.error, setActiveSessionId])
+    if (!selectionUnavailable) return
+    setActiveSessionId(null)
+    setActiveFolderId(null)
+  }, [selectionUnavailable, setActiveSessionId, setActiveFolderId])
 
   // 记录激活会话所属文件夹（持久化）：刷新后侧栏据此默认展开该文件夹，
   // 从而只加载「未分组第一页 + 激活文件夹第一页」，其余文件夹保持折叠不请求。
-  const [activeFolderId, setActiveFolderId] = usePersistentState<string | null>(
-    "autoresearch:activeFolderId",
-    null,
-  )
   useEffect(() => {
-    const s = activeDetailQ.data?.session
-    if (s) setActiveFolderId(s.folder_id ?? null)
-  }, [activeDetailQ.data?.session, setActiveFolderId])
+    if (activeSession) setActiveFolderId(activeSession.folder_id ?? null)
+  }, [activeSession, setActiveFolderId])
 
   const openCreate = useCallback((folderId: string | null) => {
     setCreateInitialFolder(folderId)

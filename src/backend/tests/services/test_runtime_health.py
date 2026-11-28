@@ -34,6 +34,7 @@ def test_stop_clears_own_failure_and_old_requests_stay_cancelled_after_resume(mo
     """Persist cancellation across workers without blocking the next user turn."""
     values = {}
     events = []
+    activity = []
     clock = [10.0]
 
     class Redis:
@@ -55,6 +56,7 @@ def test_stop_clears_own_failure_and_old_requests_stay_cancelled_after_resume(mo
     monkeypatch.setattr(runtime_health, "get_sync_redis", Redis)
     monkeypatch.setattr(runtime_health.time, "time", lambda: clock[0])
     monkeypatch.setattr(runtime_health, "_publish", lambda _workspace, event: events.append(event))
+    monkeypatch.setattr(runtime_health, "touch_paper_workspace_active", lambda workspace, ts: activity.append((workspace, ts)))
     state_key = runtime_health._state_key("workspace")
     values[state_key] = {"session_id": "session", "failures": 9}
     runtime_health.record_runtime_chat_control("workspace", json.dumps({"type": "chat.abort", "sessionId": "session"}))
@@ -69,6 +71,7 @@ def test_stop_clears_own_failure_and_old_requests_stay_cancelled_after_resume(mo
     assert runtime_health._request_cancelled(control, 9.0)
     assert not runtime_health._request_cancelled(control, 13.0)
     assert events[-1]["type"] == "proxy_started"
+    assert activity[-1] == ("workspace", 12.0)
 
     values[state_key] = {"session_id": "other-stage", "failures": 1}
     clock[0] = 14.0

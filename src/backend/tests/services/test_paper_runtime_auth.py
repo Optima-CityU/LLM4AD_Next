@@ -154,6 +154,8 @@ def endpoint(monkeypatch, broker, tmp_path):  # noqa: ARG001 - broker installs t
     monkeypatch.setattr(runtime.httpx, "AsyncClient", forbidden)
     validate = Mock()
     monkeypatch.setattr(runtime.knowledge_service, "validate_parser_binding", validate)
+    needs_restart = Mock(return_value=False)
+    monkeypatch.setattr(runtime, "paper_workspace_runtime_needs_restart", needs_restart)
     ticket = AsyncMock()
     monkeypatch.setattr(runtime, "_store_runtime_ticket", ticket)
     issued = Mock(wraps=credential_broker.issue_token)
@@ -163,7 +165,7 @@ def endpoint(monkeypatch, broker, tmp_path):  # noqa: ARG001 - broker installs t
     return SimpleNamespace(
         runtime=runtime, owner=owner, workspace=workspace, provider=provider, run=run,
         db=db, objects=objects, forbidden=forbidden, validate=validate, ticket=ticket,
-        issued=issued, source=source,
+        issued=issued, source=source, needs_restart=needs_restart,
     )
 
 
@@ -186,7 +188,24 @@ def test_renew_endpoint_rejects_nonowners_before_issuing_credentials(endpoint, m
     endpoint.ticket.assert_not_called()
     endpoint.issued.assert_not_called()
     endpoint.validate.assert_not_called()
+    endpoint.needs_restart.assert_not_called()
     endpoint.forbidden.assert_not_called()
+
+
+def test_renew_endpoint_signals_stopped_runtime_without_minting_a_ticket(endpoint):
+    """The browser must reopen a stopped workspace before reconnecting."""
+    from fastapi import Response
+
+    endpoint.needs_restart.return_value = True
+    response = Response()
+    assert asyncio.run(endpoint.runtime.renew_runtime_session(
+        endpoint.workspace.id, response, endpoint.db, endpoint.owner,
+    )) == {"renewed": False}
+    endpoint.needs_restart.assert_called_once_with(endpoint.workspace.id)
+    endpoint.ticket.assert_not_called()
+    endpoint.issued.assert_not_called()
+    endpoint.forbidden.assert_not_called()
+    assert "set-cookie" not in response.headers
 
 
 def test_renew_endpoint_rebinds_expired_channel_without_changing_running_work(endpoint, broker):
