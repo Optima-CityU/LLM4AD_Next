@@ -234,15 +234,21 @@ COPY ./docker/knowledge-parser/plan_store.py                  /app/knowledge-par
 COPY ./docker/knowledge-parser/sdk_events.py                  /app/knowledge-parser/sdk_events.py
 COPY ./skills/document-knowledge-organizer                    /app/skills/document-knowledge-organizer
 COPY ./docker/knowledge-parser/CC-SWITCH-LICENSE              /usr/share/licenses/cc-switch/LICENSE
-COPY ./docker/paper-agent/stage_bridge.py                     /app/paper-agent/stage_bridge.py
-COPY ./docker/paper-agent/autodesign_bridge.py                /app/paper-agent/autodesign_bridge.py
-COPY ./docker/paper-agent/validate_cloud_task.py              /app/paper-agent/validate_cloud_task.py
-COPY ./docker/paper-agent/arxiv_entrypoint.py                 /app/paper-agent/arxiv_entrypoint.py
-COPY ./docker/paper-agent/searxng_entrypoint.py               /app/paper-agent/searxng_entrypoint.py
-COPY ./docker/paper-agent/protocol_adapter.py                 /app/paper-agent/protocol_adapter.py
-COPY ./src/backend/app/services/arxiv_coordination.py         /app/paper-agent/arxiv_coordination.py
-COPY ./src/backend/app/services/research_search.py            /app/paper-agent/research_search.py
-COPY ./src/backend/app/services/search_coordination.py        /app/paper-agent/search_coordination.py
+# The MCP bridge shares the API publication contract and runs as nobody.
+RUN install -d -m 0755 /app/backend/app /app/backend/app/schemas /app/paper-agent \
+    && chmod 0644 /app/backend/app/__init__.py
+COPY --chmod=0644 ./src/backend/app/schemas/__init__.py /app/backend/app/schemas/__init__.py
+COPY --chmod=0644 ./src/backend/app/schemas/paper.py /app/backend/app/schemas/paper.py
+COPY --chmod=0644 ./src/backend/app/schemas/paper_publication.py /app/backend/app/schemas/paper_publication.py
+COPY --chmod=0644 ./docker/paper-agent/stage_bridge.py                     /app/paper-agent/stage_bridge.py
+COPY --chmod=0644 ./docker/paper-agent/autodesign_bridge.py                /app/paper-agent/autodesign_bridge.py
+COPY --chmod=0644 ./docker/paper-agent/validate_cloud_task.py              /app/paper-agent/validate_cloud_task.py
+COPY --chmod=0644 ./docker/paper-agent/arxiv_entrypoint.py                 /app/paper-agent/arxiv_entrypoint.py
+COPY --chmod=0644 ./docker/paper-agent/searxng_entrypoint.py               /app/paper-agent/searxng_entrypoint.py
+COPY --chmod=0644 ./docker/paper-agent/protocol_adapter.py                 /app/paper-agent/protocol_adapter.py
+COPY --chmod=0644 ./src/backend/app/services/arxiv_coordination.py         /app/paper-agent/arxiv_coordination.py
+COPY --chmod=0644 ./src/backend/app/services/research_search.py            /app/paper-agent/research_search.py
+COPY --chmod=0644 ./src/backend/app/services/search_coordination.py        /app/paper-agent/search_coordination.py
 COPY --chmod=0755 ./docker/paper-agent/workspace-entrypoint.sh /app/paper-agent/workspace-entrypoint.sh
 COPY ./skills/llm4ad-task-builder                             /app/skills/llm4ad-task-builder
 COPY ./skills/autodesign/autodesign                          /app/skills/autodesign

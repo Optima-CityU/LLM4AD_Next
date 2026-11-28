@@ -144,6 +144,7 @@ import {
 } from "@/lib/researchAgentProgress"
 import { CLAUDE_RUNTIME_PROVIDER_TYPES } from "@/lib/researchModels"
 import {
+  initialResearchProjectPrompts,
   parseResearchWorkspaceMode,
   type ResearchWorkspaceMode,
 } from "@/lib/researchWorkspace"
@@ -159,9 +160,6 @@ export const Route = createFileRoute("/_layout/papers")({
   }),
   head: () => ({ meta: [{ title: "Research Studio - LLM4AD Next" }] }),
 })
-
-// Hand off the first turn across client navigation without making it replayable.
-const initialProjectPrompts = new Map<string, string>()
 
 function PaperProjectsPage() {
   const navigate = useNavigate()
@@ -180,7 +178,7 @@ function PaperProjectsPage() {
   return (
     <PaperProjectManager
       onOpen={(id, initialPrompt) => {
-        if (initialPrompt) initialProjectPrompts.set(id, initialPrompt)
+        if (initialPrompt) initialResearchProjectPrompts.set(id, initialPrompt)
         void navigate({
           to: "/papers/$workspaceId",
           params: { workspaceId: id },
@@ -1701,9 +1699,8 @@ export function PaperWorkbench({
     prompt: string
   } | null>(null)
   useEffect(() => {
-    const prompt = initialProjectPrompts.get(workspaceId)
+    const prompt = initialResearchProjectPrompts.get(workspaceId)
     if (!prompt) return
-    initialProjectPrompts.delete(workspaceId)
     setInitialProjectRequest({
       workspaceId,
       id: `project-start:${workspaceId}`,
@@ -3075,9 +3072,10 @@ export function PaperWorkbench({
                     null
                   }
                   onRequestAccepted={(id) => {
-                    if (initialRequest?.id === id)
+                    if (initialRequest?.id === id) {
+                      initialResearchProjectPrompts.delete(workspace.id)
                       setInitialProjectRequest(null)
-                    else if (resumeRequest?.id === id) setProposalResume(null)
+                    } else if (resumeRequest?.id === id) setProposalResume(null)
                     else void acceptRegionalRequest(id)
                   }}
                   stage={nativeStage}
