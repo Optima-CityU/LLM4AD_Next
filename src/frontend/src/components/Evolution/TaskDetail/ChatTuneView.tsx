@@ -371,7 +371,7 @@ export default function ChatTuneView({
     // `fresh` (not the closure `messages`) — the setMessages above is async,
     // so the closure still holds the prior, possibly-stale set.
     const activeTurn = sessionDetail.session.active_turn_id ?? null
-    if (!activeTurn || activeTurn === activeTurnId || stream.isStreaming)
+    if (readOnly || !activeTurn || activeTurn === activeTurnId || stream.isStreaming)
       return
     const generatingMsg = fresh.find(
       (m) =>
@@ -948,14 +948,18 @@ export default function ChatTuneView({
                   : "text-foreground",
               )}
             >
-              {readOnly
-                ? t("evolution.chatTune.headerReadOnlyTitle")
-                : t("evolution.chatTune.headerTitle")}
+              {isViewingAiBuildHistory
+                ? t("evolution.aiBuildHistory")
+                : readOnly
+                  ? t("evolution.chatTune.headerReadOnlyTitle")
+                  : t("evolution.chatTune.headerTitle")}
             </span>
             <span className="text-[11px] text-muted-foreground leading-tight truncate">
-              {readOnly
-                ? t("evolution.chatTune.headerReadOnlyHint")
-                : t("evolution.chatTune.headerHint")}
+              {isViewingAiBuildHistory
+                ? t("evolution.aiBuildHistoryDesc")
+                : readOnly
+                  ? t("evolution.chatTune.headerReadOnlyHint")
+                  : t("evolution.chatTune.headerHint")}
             </span>
           </div>
           {readOnly && (
@@ -1143,6 +1147,7 @@ export default function ChatTuneView({
 
           {/* Composer */}
           <div
+            hidden={isViewingAiBuildHistory}
             className="shrink-0 px-3 pb-3 pt-2"
             style={{
               background:

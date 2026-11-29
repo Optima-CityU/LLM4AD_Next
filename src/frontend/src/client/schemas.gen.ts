@@ -163,6 +163,129 @@ export const AppConfigSchemaResponseSchema = {
     description: '参数配置 JSON Schema 响应。'
 } as const;
 
+export const AutoDesignBuildHistorySchema = {
+    properties: {
+        messages: {
+            items: {
+                anyOf: [
+                    {
+                        '$ref': '#/components/schemas/AutoDesignBuildMessage'
+                    },
+                    {
+                        '$ref': '#/components/schemas/AutoDesignBuildTool'
+                    }
+                ]
+            },
+            type: 'array',
+            title: 'Messages'
+        },
+        next_offset: {
+            anyOf: [
+                {
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Next Offset'
+        }
+    },
+    type: 'object',
+    required: ['messages'],
+    title: 'AutoDesignBuildHistory',
+    description: 'A page of builder messages and the offset of any earlier messages.'
+} as const;
+
+export const AutoDesignBuildMessageSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            title: 'Id'
+        },
+        kind: {
+            type: 'string',
+            enum: ['text', 'error', 'tool_result'],
+            title: 'Kind'
+        },
+        role: {
+            type: 'string',
+            enum: ['user', 'assistant'],
+            title: 'Role'
+        },
+        content: {
+            type: 'string',
+            title: 'Content'
+        },
+        attachments: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Attachments'
+        }
+    },
+    type: 'object',
+    required: ['id', 'kind', 'role', 'content'],
+    title: 'AutoDesignBuildMessage',
+    description: 'One visible message in a saved AutoDesign conversation.'
+} as const;
+
+export const AutoDesignBuildToolSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            title: 'Id'
+        },
+        kind: {
+            type: 'string',
+            const: 'tool_use',
+            title: 'Kind'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        input: {
+            title: 'Input'
+        },
+        output: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Output'
+        },
+        failed: {
+            type: 'boolean',
+            title: 'Failed',
+            default: false
+        },
+        activity: {
+            items: {
+                anyOf: [
+                    {
+                        '$ref': '#/components/schemas/AutoDesignBuildMessage'
+                    },
+                    {
+                        '$ref': '#/components/schemas/AutoDesignBuildTool'
+                    }
+                ]
+            },
+            type: 'array',
+            title: 'Activity'
+        }
+    },
+    type: 'object',
+    required: ['id', 'kind', 'name'],
+    title: 'AutoDesignBuildTool',
+    description: 'A saved tool call with its paired result and any child agent activity.'
+} as const;
+
 export const AutoDesignDraftProjectSchema = {
     properties: {
         path: {
@@ -15377,6 +15500,23 @@ export const TaskResponseSchema = {
             type: 'boolean',
             title: 'Ai Build Started',
             default: false
+        },
+        has_autodesign_history: {
+            type: 'boolean',
+            title: 'Has Autodesign History',
+            default: false
+        },
+        ai_build_history_task_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Ai Build History Task Id'
         },
         active_status: {
             anyOf: [

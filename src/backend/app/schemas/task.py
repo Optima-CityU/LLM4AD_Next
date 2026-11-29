@@ -188,6 +188,8 @@ class TaskResponse(BaseModel):
     active_child_id: uuid.UUID | None = None
     ai_built: bool = False
     ai_build_started: bool = False
+    has_autodesign_history: bool = False
+    ai_build_history_task_id: uuid.UUID | None = None
     active_status: TaskStatus | None = Field(
         default=None,
         description="active_child_id 指向任务的状态；为空或指向自身时等于本任务自身的 status",

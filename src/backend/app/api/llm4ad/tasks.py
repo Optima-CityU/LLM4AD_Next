@@ -88,6 +88,12 @@ def get_task(db: SessionDep, current_user: CurrentUser, task_id: uuid.UUID):
     resp = schemas.TaskResponse.model_validate(task)
     resp.storage_usage = task_service.get_task_storage_usage(task)
     resp.active_status = task_service.get_active_status(db, task)
+    from app.services.autodesign_service import find_build_run
+    from app.services.chat_tune_service import find_build_history_task_id
+
+    resp.has_autodesign_history = find_build_run(db, current_user, task) is not None
+    if not resp.has_autodesign_history:
+        resp.ai_build_history_task_id = find_build_history_task_id(db, task)
     return resp
 
 

@@ -19,7 +19,7 @@ from fastapi import HTTPException, UploadFile
 from llm4ad.config.app import AppConfig
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app import models
 from app.core.config import settings
@@ -279,6 +279,97 @@ def create_session(db: Session, current_user: models.User, request: schemas.Auto
     prepare_paper_workspace_path(_source_root(workspace).parent)
     prepare_paper_workspace_path(_source_root(workspace))
     return _response(db, session, workspace)
+
+
+def _build_history_entry(row: dict[str, Any]) -> schemas.AutoDesignBuildMessage | schemas.AutoDesignBuildTool | None:
+    """Map a saved CloudCLI transcript row to a user-visible history entry."""
+    entry_id = row.get("id")
+    kind = row.get("kind")
+    if not isinstance(entry_id, str) or row.get("isCompactSummary"):
+        return None
+
+    if kind in ("tool_use", "tool") and isinstance(name := row.get("toolName"), str) and name.strip():
+        result = row.get("toolResult")
+        output = None
+        failed = False
+        if isinstance(result, dict):
+            content = result.get("content")
+            output = _redact_text(content) if isinstance(content, str) else ""
+            failed = bool(result.get("isError"))
+        activity = [
+            entry
+            for index, child in enumerate(row.get("subagentTools") or [])
+            if isinstance(child, dict)
+            and (entry := _build_history_entry({**child, "id": f"{entry_id}:{index}", "role": "assistant"})) is not None
+        ]
+        return schemas.AutoDesignBuildTool(
+            id=entry_id,
+            kind="tool_use",
+            name=name,
+            input=_redact(row.get("toolInput")),
+            output=output,
+            failed=failed,
+            activity=activity,
+        )
+
+    if kind not in ("text", "error", "tool_result"):
+        return None
+    role = row.get("role") if kind == "text" else "assistant"
+    if role not in ("user", "assistant"):
+        return None
+    attachments = [
+        _redact_text(item["name"])
+        for field in ("files", "images")
+        for item in row.get(field) or []
+        if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"].strip()
+    ]
+    content = row.get("content")
+    text = content if isinstance(content, str) else ""
+    if not text.strip() and not attachments:
+        return None
+    return schemas.AutoDesignBuildMessage(
+        id=entry_id, kind=kind, role=role, content=_redact_text(text), attachments=attachments,
+    )
+
+
+def build_history_page(history: dict[str, Any], offset: int) -> schemas.AutoDesignBuildHistory:
+    """Keep the original transcript order and paginate over upstream rows."""
+    rows = history.get("messages") or []
+    return schemas.AutoDesignBuildHistory(
+        messages=[entry for row in rows if (entry := _build_history_entry(row)) is not None],
+        next_offset=offset + len(rows) if rows and history.get("hasMore") else None,
+    )
+
+
+def find_build_run(
+    db: Session, current_user: models.User, task: models.Task
+) -> models.PaperAgentRun | None:
+    """Find the published builder conversation for this version or its root.
+
+    Prefer a version's own publication over the original build. A conversation
+    opened solely to analyze results does not qualify as a published build.
+    """
+    task_ids = [task.id, task.group_id] if task.group_id else [task.id]
+    return db.exec(
+        select(models.PaperAgentRun)
+        .join(models.PaperWorkspace, col(models.PaperWorkspace.id) == col(models.PaperAgentRun.workspace_id))
+        .join(models.AutoDesignSession, col(models.AutoDesignSession.workspace_id) == col(models.PaperWorkspace.id))
+        .where(
+            models.PaperWorkspace.user_id == current_user.id,
+            models.PaperWorkspace.mode == "autodesign",
+            models.AutoDesignSession.project_id == task.project_id,
+            models.PaperAgentRun.run_kind == models.PaperAgentRunKind.AUTODESIGN.value,
+            col(models.PaperAgentRun.session_id).is_not(None),
+            col(models.AutoDesignSession.published_task_id).is_not(None),
+            col(models.AutoDesignSession.published_task_id).in_(task_ids)
+            | col(models.AutoDesignSession.task_id).in_(task_ids),
+        )
+        .order_by(
+            (col(models.AutoDesignSession.published_task_id) == task.id).desc(),
+            (col(models.AutoDesignSession.task_id) == task.id).desc().nulls_last(),
+            col(models.AutoDesignSession.updated_time).desc(),
+        )
+    ).first()
 
 
 def resolve_task_session(db: Session, current_user: models.User, task_id: uuid.UUID) -> schemas.AutoDesignSessionResponse:

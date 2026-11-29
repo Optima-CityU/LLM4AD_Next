@@ -25,7 +25,7 @@ from loguru import logger
 from sqlalchemy import delete, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.attributes import flag_modified
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app import models
 from app.core.config import settings
@@ -200,6 +200,38 @@ _MAX_PAGE_LIMIT = 100
 # because the token is NOT explicitly revoked (it is task-scoped and an evolution
 # run for the same task issues its own token).
 _AGENT_BUILD_TOKEN_TTL = 2 * 3600
+
+
+def find_build_history_task_id(db: Session, task: models.Task) -> uuid.UUID | None:
+    """Locate saved legacy build messages for an authorized task or its root.
+
+    Args:
+        db: Database session.
+        task: Task already authorized for the current user.
+
+    Returns:
+        Task ID owning the conversation, preferring the selected version.
+    """
+    task_ids = [task.id, task.group_id] if task.group_id else [task.id]
+    has_conversation = (
+        select(ChatTuneMessage.id)
+        .where(
+            ChatTuneMessage.session_id == ChatTuneSession.id,
+            col(ChatTuneMessage.role).in_((ChatTuneMessageRole.USER, ChatTuneMessageRole.ASSISTANT)),
+        )
+        .exists()
+    )
+    return db.exec(
+        select(ChatTuneSession.task_id)
+        .join(models.Task, col(models.Task.id) == col(ChatTuneSession.task_id))
+        .where(
+            models.Task.project_id == task.project_id,
+            col(ChatTuneSession.task_id).in_(task_ids),
+            has_conversation,
+        )
+        .order_by((col(ChatTuneSession.task_id) == task.id).desc())
+        .limit(1)
+    ).first()
 
 
 def get_session_detail(

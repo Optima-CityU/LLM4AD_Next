@@ -16,7 +16,7 @@ import {
   Loader2,
   SquareTerminal,
 } from "lucide-react"
-import { memo, useState } from "react"
+import { memo, type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { ResearchMessageItem } from "@/client"
@@ -95,16 +95,28 @@ export function summarizeCollabToolInput(
 }
 
 /** 展开态展示入参：JSON 解析成功就 pretty-print，否则原样显示半截片段。 */
-function formatInput(call: CollabToolCall): string {
+function formatInput(call: CollabToolCall, showFullInput: boolean): string {
   const text =
     call.input != null
       ? JSON.stringify(call.input, null, 2)
       : call.inputRaw || ""
-  return text.length > IO_MAX_CHARS ? `${text.slice(0, IO_MAX_CHARS)}…` : text
+  return !showFullInput && text.length > IO_MAX_CHARS
+    ? `${text.slice(0, IO_MAX_CHARS)}…`
+    : text
 }
 
 /** 单条工具调用的可折叠卡片。 */
-function CollabToolCardInner({ call }: { call: CollabToolCall }) {
+function CollabToolCardInner({
+  call,
+  inputContent,
+  showFullInput = false,
+  children,
+}: {
+  call: CollabToolCall
+  inputContent?: ReactNode
+  showFullInput?: boolean
+  children?: ReactNode
+}) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
 
@@ -112,8 +124,8 @@ function CollabToolCardInner({ call }: { call: CollabToolCall }) {
   // 都按失败上色，方便一眼看出这轮里有没有工具调用被拒绝或被打断。
   const failed = call.done && !!call.state && call.state !== "success"
   const summary = summarizeCollabToolInput(call.input, call.inputRaw)
-  const inputText = formatInput(call)
-  const hasDetail = !!inputText || !!call.output
+  const hasInput = !!inputContent || call.input != null || !!call.inputRaw
+  const hasDetail = hasInput || !!call.output || !!children
 
   return (
     <div
@@ -126,6 +138,7 @@ function CollabToolCardInner({ call }: { call: CollabToolCall }) {
     >
       <button
         type="button"
+        aria-expanded={hasDetail ? open : undefined}
         onClick={() => hasDetail && setOpen((o) => !o)}
         className={cn(
           "flex w-full items-center gap-1.5 px-2 py-1 text-left",
@@ -148,7 +161,10 @@ function CollabToolCardInner({ call }: { call: CollabToolCall }) {
         ) : (
           <Loader2 className="size-3 shrink-0 animate-spin text-primary" />
         )}
-        <span className="shrink-0 font-mono text-foreground/90">
+        <span
+          className="min-w-0 truncate font-mono text-foreground/90"
+          title={call.name}
+        >
           {call.name}
         </span>
         <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground/70">
@@ -163,16 +179,19 @@ function CollabToolCardInner({ call }: { call: CollabToolCall }) {
 
       {open && hasDetail && (
         <div className="space-y-1 border-t border-border/40 px-2 py-1.5">
-          {inputText && (
+          {hasInput && (
             <div>
               <div className="text-[10px] uppercase tracking-wider text-muted-foreground/60">
                 {t("autoResearch.collab.toolInput")}
               </div>
-              <pre className="mt-0.5 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted/30 px-1.5 py-1 font-mono text-[11px] text-foreground/80">
-                {inputText}
-              </pre>
+              {inputContent ?? (
+                <pre className="mt-0.5 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted/30 px-1.5 py-1 font-mono text-[11px] text-foreground/80">
+                  {formatInput(call, showFullInput)}
+                </pre>
+              )}
             </div>
           )}
+          {children}
           {call.output && (
             <div>
               <div className="text-[10px] uppercase tracking-wider text-muted-foreground/60">

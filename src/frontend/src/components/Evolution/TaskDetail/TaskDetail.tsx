@@ -11,6 +11,7 @@ import { useEvolution } from "@/hooks/useEvolution"
 import { rememberAgentVersion, taskViewPanelId } from "@/lib/autoDesign"
 import { cn } from "@/lib/utils"
 
+import AutoDesignBuildHistory from "./AutoDesignBuildHistory"
 import ChatTuneView from "./ChatTuneView"
 import DemoBuildView from "./DemoBuildView"
 import InitializedView from "./InitializedView"
@@ -102,12 +103,47 @@ export default function TaskDetail({ taskId }: TaskDetailProps) {
   )
 }
 
+function LegacyBuildHistory({
+  taskId,
+  onClose,
+}: TaskDetailProps & { onClose: () => void }) {
+  const { t } = useTranslation()
+  const { data: task, isPending } = useQuery({
+    queryKey: ["getTask", taskId],
+    queryFn: () => Llm4AdTasksService.getTask({ taskId }),
+  })
+
+  if (task) return <ChatTuneView key={task.id} task={task} readOnly />
+
+  return (
+    <div className="flex items-center justify-center gap-3 py-32">
+      {isPending ? (
+        <Loader2
+          role="status"
+          aria-label={t("common.loading")}
+          className="size-8 animate-spin text-muted-foreground"
+        />
+      ) : (
+        <>
+          <p role="alert" className="text-muted-foreground">
+            {t("evolution.aiBuildHistoryFailed")}
+          </p>
+          <Button size="sm" variant="outline" onClick={onClose}>
+            {t("evolution.exitConfig")}
+          </Button>
+        </>
+      )}
+    </div>
+  )
+}
+
 function TaskExecutionView({ taskId }: TaskDetailProps) {
   const { t } = useTranslation()
   const {
     isConfiguring,
     isViewingParams,
     isViewingAiBuildHistory,
+    setIsViewingAiBuildHistory,
     taskAgentAvailable,
     setTaskView,
   } = useEvolution()
@@ -149,21 +185,34 @@ function TaskExecutionView({ taskId }: TaskDetailProps) {
   }
 
   // Legacy records remain readable; new turns use the native AutoDesign Agent.
-  if (isViewingAiBuildHistory) {
-    return <ChatTuneView key={task.id} task={task} readOnly />
-  }
-
-  if (isViewingParams || (isConfiguring && task.status === "uninitialized")) {
+  if (isViewingAiBuildHistory && task.ai_build_history_task_id) {
     return (
-      <UninitializedView
-        task={task}
-        readOnly={isViewingParams}
-        onSwitchToChat={
-          taskAgentAvailable ? () => setTaskView("agent") : undefined
-        }
+      <LegacyBuildHistory
+        taskId={task.ai_build_history_task_id}
+        onClose={() => setIsViewingAiBuildHistory(false)}
       />
     )
   }
 
-  return <InitializedView task={task} />
+  return (
+    <>
+      {isViewingParams || (isConfiguring && task.status === "uninitialized") ? (
+        <UninitializedView
+          task={task}
+          readOnly={isViewingParams}
+          onSwitchToChat={
+            taskAgentAvailable ? () => setTaskView("agent") : undefined
+          }
+        />
+      ) : (
+        <InitializedView task={task} />
+      )}
+      {isViewingAiBuildHistory && task.has_autodesign_history && (
+        <AutoDesignBuildHistory
+          taskId={task.id}
+          onClose={() => setIsViewingAiBuildHistory(false)}
+        />
+      )}
+    </>
+  )
 }

@@ -74,7 +74,8 @@ export default function UninitializedView({
 }: UninitializedViewProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const { setIsConfiguring, setIsViewingParams } = useEvolution()
+  const { setIsConfiguring, setIsViewingParams, isViewingAiBuildHistory } =
+    useEvolution()
   const [currentStep, setCurrentStep] = useState(0)
   const [isSaving, setIsSaving] = useState(false)
 
@@ -446,6 +447,7 @@ export default function UninitializedView({
     <div className="flex flex-col h-full">
       <OnboardingTour
         tourId="evolution-task-config"
+        enabled={!isViewingAiBuildHistory}
         startDelay={400}
         steps={[
           {

@@ -4,14 +4,23 @@ import asyncio
 import hmac
 import uuid
 
+import httpx
+from docker.errors import DockerException
 from fastapi import APIRouter, File, Form, Header, HTTPException, Query, Response, UploadFile, status
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from app import models
 from app.api.deps import CurrentUser, SessionDep
+from app.api.llm4ad.paper_runtime import _runtime_upstream_url, _wait_until_ready
 from app.schemas import autodesign as schemas
 from app.services import autodesign_service as service
-from app.services.paper_workspace_runtime import paper_workspace_runtime_token
+from app.services import paper_service, task_service
+from app.services.paper_workspace_runtime import (
+    PaperWorkspaceExecSpec,
+    ensure_paper_workspace_container,
+    paper_workspace_runtime_token,
+)
 
 router = APIRouter(prefix="/autodesign", tags=["llm4ad.autodesign"])
 
@@ -32,6 +41,48 @@ def list_sessions(db: SessionDep, current_user: CurrentUser, project_id: uuid.UU
 def get_task_session(task_id: uuid.UUID, db: SessionDep, current_user: CurrentUser):
     """Resolve the same session whenever a task version switches to Agent view."""
     return service.resolve_task_session(db, current_user, task_id)
+
+
+@router.get("/tasks/{task_id}/build-history", response_model=schemas.AutoDesignBuildHistory)
+async def get_task_build_history(
+    task_id: uuid.UUID,
+    db: SessionDep,
+    current_user: CurrentUser,
+    offset: int = Query(default=0, ge=0),
+) -> schemas.AutoDesignBuildHistory:
+    """Read the published conversation without enabling an editable session."""
+    task = task_service.get_task_with_auth(db, task_id, current_user)
+    run = service.find_build_run(db, current_user, task)
+    if run is None or not run.session_id:
+        raise HTTPException(status_code=404, detail="AutoDesign build history not found")
+
+    workspace_id, session_id = run.workspace_id, run.session_id
+    # The session is backend-created for this workspace and never supplied by the caller.
+    if session_id != f"{workspace_id.hex}-autodesign":
+        raise HTTPException(status_code=404, detail="AutoDesign build history not found")
+    headers = {"x-llm4ad-runtime-token": paper_workspace_runtime_token(workspace_id)}
+    history_url = _runtime_upstream_url(workspace_id, f"api/providers/sessions/{session_id}/messages")
+    try:
+        async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
+            try:
+                ready = (await client.get(_runtime_upstream_url(workspace_id, "health"))).is_success
+            except httpx.RequestError:
+                ready = False
+            if not ready:
+                spec = PaperWorkspaceExecSpec(
+                    workspace_id=workspace_id,
+                    user_id=current_user.id,
+                    host_workspace=str(paper_service.paper_workspace_root(current_user.id, workspace_id)),
+                )
+                await run_in_threadpool(ensure_paper_workspace_container, spec)
+                await _wait_until_ready(workspace_id)
+            response = await client.get(history_url, headers=headers, params={"limit": 50, "offset": offset})
+            response.raise_for_status()
+            history = response.json()["data"]
+    except (DockerException, httpx.HTTPError, KeyError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Could not read AutoDesign build history") from exc
+
+    return service.build_history_page(history, offset)
 
 
 @router.get("/sessions/{session_id}", response_model=schemas.AutoDesignSessionResponse)

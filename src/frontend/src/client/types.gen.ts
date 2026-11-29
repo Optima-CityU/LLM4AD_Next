@@ -131,6 +131,42 @@ export type autodesign_upload_materials = {
 };
 
 /**
+ * A page of builder messages and the offset of any earlier messages.
+ */
+export type AutoDesignBuildHistory = {
+    messages: Array<(AutoDesignBuildMessage | AutoDesignBuildTool)>;
+    next_offset?: (number | null);
+};
+
+/**
+ * One visible message in a saved AutoDesign conversation.
+ */
+export type AutoDesignBuildMessage = {
+    id: string;
+    kind: 'text' | 'error' | 'tool_result';
+    role: 'user' | 'assistant';
+    content: string;
+    attachments?: Array<(string)>;
+};
+
+export type kind = 'text' | 'error' | 'tool_result';
+
+export type role = 'user' | 'assistant';
+
+/**
+ * A saved tool call with its paired result and any child agent activity.
+ */
+export type AutoDesignBuildTool = {
+    id: string;
+    kind: "tool_use";
+    name: string;
+    input?: unknown;
+    output?: (string | null);
+    failed?: boolean;
+    activity?: Array<(AutoDesignBuildMessage | AutoDesignBuildTool)>;
+};
+
+/**
  * One real editable project and its redacted configuration preview.
  */
 export type AutoDesignDraftProject = {
@@ -3701,7 +3737,7 @@ export type ResearchArtifactItem = {
 /**
  * 产物类别，前端可据此选渲染方式
  */
-export type kind = 'paper_draft' | 'paper_final' | 'figure' | 'code' | 'data' | 'log' | 'state' | 'config' | 'other';
+export type kind2 = 'paper_draft' | 'paper_final' | 'figure' | 'code' | 'data' | 'log' | 'state' | 'config' | 'other';
 
 /**
  * 产物列表。
@@ -4051,7 +4087,7 @@ export type ResearchLLM4ADWorkspaceRef = {
 /**
  * task_ref: 引用现有调参任务；inline: 前端直接内联 LLM4AD AppConfig；upload: 走 upload-file 端点上传后传相对路径
  */
-export type kind2 = 'task_ref' | 'inline' | 'upload';
+export type kind3 = 'task_ref' | 'inline' | 'upload';
 
 /**
  * 单条日志（来自 ``research_log`` 表，与对话消息分家）。
@@ -4852,6 +4888,8 @@ export type TaskResponse = {
     active_child_id?: (string | null);
     ai_built?: boolean;
     ai_build_started?: boolean;
+    has_autodesign_history?: boolean;
+    ai_build_history_task_id?: (string | null);
     /**
      * active_child_id 指向任务的状态；为空或指向自身时等于本任务自身的 status
      */
@@ -5342,6 +5380,13 @@ export type Llm4AdAutodesignGetTaskSessionData = {
 };
 
 export type Llm4AdAutodesignGetTaskSessionResponse = (AutoDesignSessionResponse);
+
+export type Llm4AdAutodesignGetTaskBuildHistoryData = {
+    offset?: number;
+    taskId: string;
+};
+
+export type Llm4AdAutodesignGetTaskBuildHistoryResponse = (AutoDesignBuildHistory);
 
 export type Llm4AdAutodesignGetSessionData = {
     sessionId: string;

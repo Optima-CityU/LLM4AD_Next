@@ -1282,7 +1282,10 @@ async def test_stream_promote_task_memory_cards_uses_structured_sources_and_proj
                     "property_name": "good_algorithm",
                     "value": {
                         "description": "Nearest-neighbor construction benefits from bounded 2-opt.",
-                        "content": ["Apply 2-opt after nearest-neighbor construction."],
+                        "content": [{
+                            "subject": "2-opt refinement",
+                            "statement": "Apply 2-opt after nearest-neighbor construction.",
+                        }],
                         "artifacts": [],
                     },
                 },
@@ -1300,7 +1303,10 @@ async def test_stream_promote_task_memory_cards_uses_structured_sources_and_proj
                     "property_name": "error_reflection",
                     "value": {
                         "description": "Large instance limit",
-                        "content": ["For large instances, restrict the neighborhood size."],
+                        "content": [{
+                            "subject": "Large instance limit",
+                            "statement": "For large instances, restrict the neighborhood size.",
+                        }],
                     },
                 },
                 {"property_name": "tags", "value": "TSP"},

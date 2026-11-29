@@ -1391,6 +1391,12 @@ def _task_memory_promotion_item(card: MemoryCardResponse, *, source_task_id: uui
             "description": description,
             "content": [card.content.strip()],
         }
+    entity_name = card.title.strip() or description
+    # Pre-structured imports use the extractor's explicit-subject contract.
+    # Keep the original fact as the statement and preserve any attached artifacts.
+    structured_value["content"] = [
+        {"subject": entity_name, "statement": fact} for fact in structured_value["content"]
+    ]
     properties: list[dict[str, Any]] = [
         {"property_name": card.type, "value": structured_value}
     ]
@@ -1398,7 +1404,7 @@ def _task_memory_promotion_item(card: MemoryCardResponse, *, source_task_id: uui
         properties.append({"property_name": LLM4AD_MEMORY_TAG_PROPERTY, "value": ", ".join(card.tags)})
     return {
         "source_id": card.id,
-        "entity_name": card.title.strip() or description,
+        "entity_name": entity_name,
         "entity_type": LLM4AD_MEMORY_ENTITY_TYPE,
         "description": description,
         "properties": properties,

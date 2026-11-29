@@ -1284,7 +1284,7 @@ export default function MemoryCardManager({
 
       <Dialog open={isExtractionOpen} onOpenChange={handleExtractionOpenChange}>
         <DialogContent
-          className="max-h-[92vh] overflow-y-auto sm:max-w-4xl"
+          className="flex max-h-[92dvh] flex-col overflow-hidden p-0 sm:max-w-4xl"
           showCloseButton={false}
           data-tour="memory-extraction-dialog"
           inert={onboardingDemoActive}
@@ -1305,13 +1305,13 @@ export default function MemoryCardManager({
             <X />
             <span className="sr-only">{t("memory.cardManager.extraction.close")}</span>
           </button>
-          <DialogHeader>
+          <DialogHeader className="shrink-0 px-4 pt-4 pr-12 text-left sm:pl-6 sm:pt-6">
             <DialogTitle>
               {isPromotionMode ? t("memory.cardManager.preview.promoteTitle") : t("memory.cardManager.extraction.title")}
             </DialogTitle>
           </DialogHeader>
 
-          <div className="grid gap-5">
+          <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 content-start gap-5 overflow-y-auto overscroll-contain px-4 sm:px-6">
             <div className="rounded-md border bg-muted/30 p-3">
               <div className="flex items-start gap-2">
                 <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />
@@ -1451,9 +1451,9 @@ export default function MemoryCardManager({
             )}
 
             {previewItems.length > 0 && (
-              <div className="grid gap-3" data-tour="memory-extraction-preview">
+              <div className="grid min-w-0 grid-cols-1 gap-3" data-tour="memory-extraction-preview">
                 <div className="flex items-center justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-medium">
                       {isPromotionMode ? t("memory.cardManager.preview.projectTitle") : t("memory.cardManager.preview.title")}
                     </p>
@@ -1465,35 +1465,37 @@ export default function MemoryCardManager({
                   </div>
                   <Badge variant="secondary">{previewItems.length}</Badge>
                 </div>
-                <div className="grid gap-2">
+                <div className="grid min-w-0 grid-cols-1 gap-2">
                   {previewItems.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-start gap-3 rounded-md border bg-background p-3"
+                      className="min-w-0 rounded-md border bg-background p-3"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="min-w-0 truncate text-sm font-semibold">{item.title}</p>
-                          <Badge variant="outline">{memoryTypeLabel(item.type, t)}</Badge>
-                          {item.operation && (
-                            <Badge variant="secondary">
-                              {t(`memory.cardManager.operations.${item.operation}`)}
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-                          {item.content}
-                        </p>
-                        {item.tags.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {item.tags.map((tag) => (
-                              <Badge key={tag} variant="secondary" className="text-[10px]">
-                                {tag}
-                              </Badge>
-                            ))}
-                          </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">{item.title}</p>
+                        <Badge variant="outline">{memoryTypeLabel(item.type, t)}</Badge>
+                        {item.operation && (
+                          <Badge variant="secondary">
+                            {t(`memory.cardManager.operations.${item.operation}`)}
+                          </Badge>
                         )}
                       </div>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">
+                        {item.content}
+                      </p>
+                      {item.tags.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {item.tags.map((tag) => (
+                            <Badge
+                              key={tag}
+                              variant="secondary"
+                              className="max-w-full whitespace-normal text-[10px] [overflow-wrap:anywhere]"
+                            >
+                              {tag}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1501,7 +1503,7 @@ export default function MemoryCardManager({
             )}
           </div>
 
-          <DialogFooter className="gap-2">
+          <DialogFooter className="shrink-0 gap-2 px-4 pb-4 sm:px-6 sm:pb-6">
             {!isExtractionCompleted && (
               <Button
                 type="button"

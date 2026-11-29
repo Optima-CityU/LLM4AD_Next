@@ -57,7 +57,8 @@ export default function InitializedView({ task }: InitializedViewProps) {
   const [iframeKey, setIframeKey] = useState(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isDownloadingWorkspace, setIsDownloadingWorkspace] = useState(false)
-  const { activeTab, setActiveTab, selectedNodes } = useEvolution()
+  const { activeTab, setActiveTab, selectedNodes, isViewingAiBuildHistory } =
+    useEvolution()
   const { resolvedTheme } = useTheme()
   const loadCodeToken = useCallback(() => {
     setIdeState("loading")
@@ -158,6 +159,7 @@ export default function InitializedView({ task }: InitializedViewProps) {
     >
       <OnboardingTour
         tourId="evolution-results"
+        enabled={!isViewingAiBuildHistory}
         startDelay={600}
         steps={[
           {

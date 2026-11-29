@@ -4,7 +4,7 @@ import {
   Loader2,
   SquareTerminal,
 } from "lucide-react"
-import { memo, useState } from "react"
+import { memo, type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { cn } from "@/lib/utils"
@@ -16,7 +16,13 @@ import {
 } from "./CollabToolCard"
 
 /** A compact, expandable summary of adjacent calls to one tool. */
-function CollabToolGroupInner({ calls }: { calls: CollabToolCall[] }) {
+function CollabToolGroupInner({
+  calls,
+  renderCall,
+}: {
+  calls: CollabToolCall[]
+  renderCall?: (call: CollabToolCall, index: number) => ReactNode
+}) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const failedCount = calls.filter(
@@ -91,9 +97,13 @@ function CollabToolGroupInner({ calls }: { calls: CollabToolCall[] }) {
       </button>
       {open && (
         <div className="space-y-1 border-t border-border/40 p-1.5">
-          {calls.map((call) => (
-            <CollabToolCard key={call.id} call={call} />
-          ))}
+          {calls.map((call, index) =>
+            renderCall ? (
+              renderCall(call, index)
+            ) : (
+              <CollabToolCard key={call.id} call={call} />
+            ),
+          )}
         </div>
       )}
     </div>
