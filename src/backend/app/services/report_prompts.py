@@ -6,22 +6,6 @@
 注：Prompt 字面量保持英文，因其作为 LLM 指令直接使用，不在中文化范围内。
 """
 
-import json
-
-MAX_LOG_CHARS = 100_000
-
-
-def _truncate(text: str, max_chars: int = MAX_LOG_CHARS) -> str:
-    """将文本截断到 ``max_chars`` 长度，超出部分追加省略标记。"""
-    if len(text) <= max_chars:
-        return text
-    return text[:max_chars] + "\n\n... [truncated due to length] ..."
-
-
-def _serialize_nodes(nodes: list[dict]) -> str:
-    return json.dumps(nodes, ensure_ascii=False, indent=2, default=str)
-
-
 # ---- 1. Technical Change Report ----
 
 _TECH_CHANGE_SYSTEM = """\
@@ -243,25 +227,21 @@ _SYSTEM_PROMPTS: dict[str, str] = {
 
 def build_prompts(
     report_type: str,
-    log_data: list[dict] | str,
+    evidence: str,
     background: str,
 ) -> tuple[str, str]:
     """根据报告类型构建 ``(system_prompt, user_prompt)`` 二元组。
 
     Args:
         report_type: 报告类型标识，需为 ``_SYSTEM_PROMPTS`` 中的合法键。
-        log_data: 演化日志数据（字符串或节点列表）。
+        evidence: Serialized evidence for the current request.
         background: 任务背景/上下文描述字符串。
     """
     system = _SYSTEM_PROMPTS[report_type]
     template = REPORT_TEMPLATES[report_type]["user_prompt_template"]
     bg = background or "No additional background provided."
 
-    if report_type == "tech_change":
-        user = template.format(background=bg, logs_summary=_truncate(str(log_data)))
-    else:
-        data_str = _truncate(_serialize_nodes(log_data))  # type: ignore[arg-type]
-        variable_name = REPORT_TEMPLATES[report_type]["variables"][1]
-        user = template.format(background=bg, **{variable_name: data_str})
+    variable_name = REPORT_TEMPLATES[report_type]["variables"][1]
+    user = template.format(background=bg, **{variable_name: evidence})
 
     return system, user
