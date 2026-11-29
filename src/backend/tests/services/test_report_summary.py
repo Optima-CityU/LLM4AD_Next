@@ -1,6 +1,8 @@
 """Cover report evidence, context packing, and partial section recovery."""
 
+import asyncio
 import json
+import re
 import uuid
 from pathlib import Path
 
@@ -144,3 +146,60 @@ async def test_incomplete_report_reuses_only_completed_batches(monkeypatch, tmp_
     assert persisted["status"] == ReportStatus.COMPLETED
     assert events[-1]["type"] == "done"
     assert "8** generations" in persisted["content"]
+
+
+async def test_parallel_reports_emit_finished_batches_before_slow_first_batch(monkeypatch, tmp_path):
+    """A pending batch does not delay saved sections or refreshed SSE progress."""
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+    progress_refreshed = asyncio.Event()
+    persisted = []
+    events = []
+
+    class Provider:
+        def get_model_info(self):
+            return {"context_length": 2200}
+
+        async def generate(self, prompt, **_):
+            index = int(re.search(r"This is batch (\d+) of", prompt)[1])
+            if index == 1:
+                first_started.set()
+                await release_first.wait()
+            return GenerationResult(text=f"Analysis output {index}.")
+
+    def persist(_task_id, _report_type, status, content, *_args, **_kwargs):
+        persisted.append((status, content))
+        return True
+
+    def push(_task_id, _report_type, entry):
+        if events and entry == events[-1] and entry.get("completed", 0) > 0:
+            progress_refreshed.set()
+        events.append(entry)
+
+    monkeypatch.setattr(BaseProvider, "create", lambda *_args, **_kwargs: Provider())
+    monkeypatch.setattr(report_service, "get_report_generation_id", lambda *_: "owner")
+    monkeypatch.setattr(report_service, "clear_report_generation_id", lambda *_: None)
+    monkeypatch.setattr(report_service, "renew_report_generation_id", lambda *_: True)
+    monkeypatch.setattr(report_service, "_REPORT_LEASE_REFRESH_SECONDS", 0.01)
+    monkeypatch.setattr(report_service, "push_report_chunk", push)
+    monkeypatch.setattr(report_service, "_persist_report", persist)
+    request = ReportGenerateRequest(report_type=ReportType.TECH_CHANGE, language="en")
+    logs = [generated(f"node-{index}", index, description="text " * 160) for index in range(8)]
+    task = asyncio.create_task(report_service._run_report_generation(
+        uuid.uuid4(), "tech_change", {"type": "mock", "max_tokens": 256}, "owner", request, logs, "", tmp_path, {},
+    ))
+    try:
+        await asyncio.wait_for(first_started.wait(), timeout=2)
+        await asyncio.wait_for(progress_refreshed.wait(), timeout=2)
+        assert not task.done()
+        assert any("Analysis output 2." in event.get("content", "") for event in events)
+        assert all("Analysis output 1." not in event.get("content", "") for event in events)
+        assert any("Analysis output 2." in content for _, content in persisted)
+    finally:
+        release_first.set()
+        await asyncio.wait_for(task, timeout=2)
+
+    status, content = persisted[-1]
+    assert status == ReportStatus.COMPLETED
+    order = [int(index) for index in re.findall(r"Analysis output (\d+)\.", content)]
+    assert order == sorted(order) and len(order) > 1
