@@ -530,6 +530,7 @@ def run_task(
     task.reports = None
     task.result_render = None
     celery_task_id = str(uuid.uuid4())
+    task_args["execution_id"] = celery_task_id
     task.celery_task_id = celery_task_id
     task.updated_time = datetime.now(UTC)
     root = db.get(models.Task, task.group_id or task.id)

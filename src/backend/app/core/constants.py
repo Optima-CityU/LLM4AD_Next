@@ -53,6 +53,8 @@ def get_code_server_vscode_settings(dark: bool = True) -> dict:
 """任务容器名称前缀。"""
 TASK_CONTAINER_NAME_PREFIX = "llm4ad-task-"
 
+TASK_CONTAINER_EXECUTION_LABEL = "llm4ad.execution-id"
+
 """任务容器内的数据挂载路径。"""
 TASK_CONTAINER_DATA_DIR = "/task/data"
 

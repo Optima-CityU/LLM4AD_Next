@@ -9,7 +9,7 @@ import pytest
 from llm4ad.config.evaluator import EvalContext
 from llm4ad.evaluator.models import EvaluationArtifact, EvaluationResult
 from llm4ad.evaluator.records import complete_record, new_record
-from sqlmodel import Session
+from sqlmodel import Session, select
 from test_gateway_api import platform as platform
 
 from app.api.deps import get_current_user
@@ -336,7 +336,10 @@ def test_storage_failure_never_changes_container_completion(platform, tmp_path, 
         def __init__(self, *_args, **_kwargs):
             pass
 
-        def run(self):
+        def start(self):
+            pass
+
+        def wait(self):
             return SimpleNamespace(status=ContainerJobStatus.COMPLETED, exit_code=0)
 
     def unavailable():
@@ -781,6 +784,7 @@ def test_finalization_requests_recovery_after_terminal_commit(platform, monkeypa
     """A reconciliation queued before container exit must be retried after terminal ownership is known."""
     from contextlib import contextmanager
 
+    from app.models import TaskLog
     from app.tasks import evolution
     from app.tasks.evaluation_data import recover_uploads
 
@@ -801,14 +805,17 @@ def test_finalization_requests_recovery_after_terminal_commit(platform, monkeypa
     def recover():
         with Session(platform.engine) as db:
             queued.append(db.get(Task, platform.task.id).status)
+            log = db.exec(select(TaskLog).where(TaskLog.task_id == platform.task.id)).one()
+            assert log.type == "final_state"
 
     monkeypatch.setattr(evolution, "get_db_session", database)
-    monkeypatch.setattr(evolution, "read_all_logs", lambda *_: [])
     monkeypatch.setattr(evolution, "push_log_entry", lambda *_: None)
     monkeypatch.setattr("app.services.credential_broker.revoke_task_tokens", lambda *_: 0)
     monkeypatch.setattr(recover_uploads, "delay", recover)
-    evolution._finalize_task(execution_id, TaskStatus.FAILED)
-    assert queued == [TaskStatus.FAILED]
+    log = {"type": "final_state", "data": {"state": "completed"}}
+    assert evolution._finalize_task(execution_id, TaskStatus.COMPLETED, recovered_logs=[log])
+    assert not evolution._finalize_task(execution_id, TaskStatus.FAILED)
+    assert queued == [TaskStatus.COMPLETED]
 
 
 @pytest.mark.parametrize(

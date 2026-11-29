@@ -17,7 +17,12 @@ from pathlib import Path
 from loguru import logger
 
 from app.core.config import settings
-from app.core.constants import APP_CONFIG_FILENAME, EVENTS_FILENAME, TASK_CONTAINER_DATA_DIR
+from app.core.constants import (
+    APP_CONFIG_FILENAME,
+    EVENTS_FILENAME,
+    TASK_CONTAINER_DATA_DIR,
+    TASK_CONTAINER_EXECUTION_LABEL,
+)
 from app.core.redis import push_log_entry
 from app.services.container_runtime import (
     ContainerJob,
@@ -62,6 +67,10 @@ def _build_spec(data: dict, config_key: str) -> ContainerJobSpec:
     task_id = str(data["task_id"])
     run_dir = data["run_dir"]
     outbox = Path(run_dir).parent / ".evaluation-outbox" / task_id
+    execution_id = data.get("execution_id")
+    labels = {"task_id": task_id}
+    if execution_id:
+        labels[TASK_CONTAINER_EXECUTION_LABEL] = str(execution_id)
     env = {
         "PYTHONUNBUFFERED": "1",
         "NO_COLOR": "1",
@@ -70,7 +79,7 @@ def _build_spec(data: dict, config_key: str) -> ContainerJobSpec:
         "TASK_DEP_INSTALL_TIMEOUT": str(settings.TASK_DEP_INSTALL_TIMEOUT),
         "LLM4AD_EVALUATION_OUTBOX": "/task/evaluation-outbox",
         "LLM4AD_TASK_ID": task_id,
-        "LLM4AD_EXECUTION_ID": str(data.get("execution_id") or uuid.uuid4()),
+        "LLM4AD_EXECUTION_ID": str(execution_id or uuid.uuid4()),
     }
     remote = data["run_args"].get("evaluator", {}).get("type") == "remote"
     if remote:
@@ -87,7 +96,7 @@ def _build_spec(data: dict, config_key: str) -> ContainerJobSpec:
                 resolve_host_path(str(outbox)): "/task/evaluation-outbox"},
         env=env,
         events_file=os.path.join(run_dir, EVENTS_FILENAME),
-        labels={"task_id": task_id},
+        labels=labels,
     )
 
 
@@ -147,10 +156,18 @@ def run_evolution_container(data: dict, *, check_cancelled: Callable[[], bool]) 
             except Exception:
                 logger.warning("Evaluation transfer unavailable for task {}; retaining local snapshots", task_id)
 
+    job = ContainerJob(spec, callbacks)
     uploader = threading.Thread(target=upload_loop, name="evaluation-uploader", daemon=True)
     uploader.start()
     try:
-        result = ContainerJob(spec, callbacks).run()
+        job.start()
+        # Retain exit evidence until the platform has finalized the task.
+        result = job.wait()
+        if result.status in (ContainerJobStatus.CANCELLED, ContainerJobStatus.TIMED_OUT):
+            job.stop()
+    except BaseException:
+        job.stop()
+        raise
     finally:
         stop_uploads.set()
         uploader.join(timeout=10)
