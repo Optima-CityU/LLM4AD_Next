@@ -3110,7 +3110,8 @@
         "recommend": "AI Recommend",
         "manual": "Manual Annotation"
       },
-      "hintRecommend": "AI recommendations will clear existing evolve block markers. Proceed with caution.",
+      "hintRecommend": "Applying a recommendation replaces existing evolution markers in that file.",
+      "hintRecommendReadOnly": "Generate recommendations to review suggested evolution blocks.",
       "hintManual": "Select code lines to manually annotate evolve blocks.",
       "noData": "No data files",
       "noDataHint": "Please upload files in the Data Preparation step first",

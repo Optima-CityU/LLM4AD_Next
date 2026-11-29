@@ -3110,7 +3110,8 @@
         "recommend": "AI推荐",
         "manual": "人工标注"
       },
-      "hintRecommend": "AI 推荐将清空已有的演化块标注，请谨慎操作",
+      "hintRecommend": "应用推荐会替换该文件中已有的演化块标注。",
+      "hintRecommendReadOnly": "可生成推荐，查看候选演化块及分析。",
       "hintManual": "选中代码行即可手动标注演化块",
       "noData": "暂无数据文件",
       "noDataHint": "请先在数据准备步骤中上传文件",

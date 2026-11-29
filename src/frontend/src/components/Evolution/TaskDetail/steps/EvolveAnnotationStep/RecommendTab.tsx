@@ -373,7 +373,7 @@ export default function RecommendTab({ taskId, readOnly }: RecommendTabProps) {
             size="sm"
             className="h-8 shrink-0"
             onClick={handleGenerate}
-            disabled={isGenerating || isSubmitting || readOnly || !hasData}
+            disabled={isGenerating || isSubmitting || !hasData}
             title={
               !hasData
                 ? t("evolution.evolveAnnotation.dataNotReady")
@@ -458,10 +458,9 @@ export default function RecommendTab({ taskId, readOnly }: RecommendTabProps) {
                     recommendation={rec}
                     selected={getRecId(rec) === selectedId}
                     onSelect={() => setSelectedId(getRecId(rec))}
-                    onApply={() => handleApplyRec(rec)}
+                    onApply={readOnly ? undefined : () => handleApplyRec(rec)}
                     onViewDetail={() => setDetailRec(rec)}
                     isApplying={applyingId === getRecId(rec)}
-                    readOnly={readOnly}
                   />
                 ))}
 
