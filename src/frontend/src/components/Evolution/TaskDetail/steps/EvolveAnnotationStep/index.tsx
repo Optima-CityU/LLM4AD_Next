@@ -183,7 +183,6 @@ export default function EvolveAnnotationStep({
         taskId={taskId}
         open={summaryOpen}
         onOpenChange={setSummaryOpen}
-        readOnly={readOnly}
       />
     </div>
   )

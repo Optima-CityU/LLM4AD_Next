@@ -9,8 +9,7 @@ import TaskDetail from "@/components/Evolution/TaskDetail/TaskDetail"
 import AutoDesignPanel from "@/components/AutoDesign/AutoDesignPanel"
 import OnboardingTour from "@/components/Onboarding/OnboardingTour"
 import { useEvolution } from "@/hooks/useEvolution"
-
-const AUTO_COLLAPSE_WIDTH = 1600
+import { useIsMobile } from "@/hooks/useMobile"
 
 export const Route = createFileRoute("/_layout_evolution/evolution")({
   component: RouteComponent,
@@ -18,6 +17,7 @@ export const Route = createFileRoute("/_layout_evolution/evolution")({
 
 function RouteComponent() {
   const { t } = useTranslation()
+  const isMobile = useIsMobile()
   const {
     projectId,
     projectValid,
@@ -114,8 +114,7 @@ function RouteComponent() {
             projectId={projectId}
             onCreated={(task) => {
               setSelectedTask(task)
-              if (window.innerWidth < AUTO_COLLAPSE_WIDTH)
-                setLeftCollapsed(true)
+              if (isMobile) setLeftCollapsed(true)
             }}
             variant="large"
           />

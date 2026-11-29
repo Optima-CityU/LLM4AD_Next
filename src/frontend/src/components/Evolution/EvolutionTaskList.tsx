@@ -100,6 +100,7 @@ import {
 import useCustomToast from "@/hooks/useCustomToast"
 import { getDemoState, setDemoPhase, useDemoState } from "@/hooks/useDemoMode"
 import { useEvolution } from "@/hooks/useEvolution"
+import { useIsMobile } from "@/hooks/useMobile"
 import { autoDesignKeys } from "@/lib/autoDesign"
 import { taskKeys } from "@/lib/task-queries"
 import { taskListItemChanged } from "@/lib/task-version"
@@ -114,7 +115,6 @@ import {
 } from "./exampleTemplateGroups"
 import ImportTaskForm from "./ImportTaskForm"
 
-const AUTO_COLLAPSE_WIDTH = 1600
 
 export function getTasksQueryKey(projectId: string) {
   return ["listTasks", projectId]
@@ -1167,6 +1167,7 @@ export default function EvolutionTaskList() {
     effectiveStatus,
     designSessionId,
   } = useEvolution()
+  const isMobile = useIsMobile()
   const navigate = useNavigate()
   const designs = useAutoDesignSessions(
     projectId,
@@ -1327,8 +1328,7 @@ export default function EvolutionTaskList() {
             projectId={projectId}
             onCreated={(task) => {
               setSelectedTask(task)
-              if (window.innerWidth < AUTO_COLLAPSE_WIDTH)
-                setLeftCollapsed(true)
+              if (isMobile) setLeftCollapsed(true)
             }}
           />
         )}
@@ -1364,11 +1364,6 @@ export default function EvolutionTaskList() {
             const status =
               statusConfig[displayStatus] ?? statusConfig.uninitialized
             const StatusIcon = entry.kind === "design" ? Bot : status.icon
-            const openEntry = () => {
-              selectEntry(entry)
-              if (window.innerWidth < AUTO_COLLAPSE_WIDTH)
-                setLeftCollapsed(true)
-            }
 
             return (
               <div
@@ -1388,7 +1383,10 @@ export default function EvolutionTaskList() {
                 <button
                   type="button"
                   className="flex min-w-0 items-center gap-2.5 text-left"
-                  onClick={openEntry}
+                  onClick={() => {
+                    selectEntry(entry)
+                    if (isMobile) setLeftCollapsed(true)
+                  }}
                 >
                   <StatusIcon
                     className={cn(

@@ -95,7 +95,6 @@ const searchSchema = z.object({
 })
 
 const LEFT_PANEL_WIDTH = 256
-const AUTO_COLLAPSE_WIDTH = 1600
 
 const TASK_STATUS_DOT: Record<string, string> = {
   uninitialized: "#6b7280",
@@ -112,14 +111,12 @@ function CollapsedTaskSelector({
   selectedTask,
   setSelectedTask,
   setSelectedChildTaskId,
-  setLeftCollapsed,
 }: {
   projectId: string
   projectValid: boolean
   selectedTask: TaskResponse | null
   setSelectedTask: (task: TaskResponse | null) => void
   setSelectedChildTaskId: (taskId: string | null) => void
-  setLeftCollapsed: (v: boolean) => void
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -302,11 +299,7 @@ function CollapsedTaskSelector({
         <div className="hidden sm:block">
           <CreateTaskDialog
             projectId={projectId}
-            onCreated={(task) => {
-              setSelectedTask(task)
-              if (window.innerWidth < AUTO_COLLAPSE_WIDTH)
-                setLeftCollapsed(true)
-            }}
+            onCreated={setSelectedTask}
             variant="iconOnly"
           />
         </div>
@@ -488,10 +481,19 @@ function Layout() {
     [designSessionId, navigate],
   )
   const [selectedNodes, setSelectedNodes] = useState<SelectedNodeInfo[]>([])
-  const [leftCollapsed, setLeftCollapsed] = usePersistentState(
+  const isMobile = useIsMobile()
+  const [desktopLeftCollapsed, setDesktopLeftCollapsed] = usePersistentState(
     "evo:leftCollapsed",
     false,
   )
+  const [mobileLeftCollapsed, setMobileLeftCollapsed] = usePersistentState(
+    "evo:mobileLeftCollapsed",
+    false,
+  )
+  const leftCollapsed = isMobile ? mobileLeftCollapsed : desktopLeftCollapsed
+  const setLeftCollapsed = isMobile
+    ? setMobileLeftCollapsed
+    : setDesktopLeftCollapsed
   // Always show the left task panel in demo mode regardless of the user's
   // persisted preference — the walkthrough relies on the side-by-side layout.
   // The persisted preference is preserved for when the user returns to a real
@@ -619,11 +621,11 @@ function Layout() {
   const compactTaskHeader = Boolean(
     effectiveTaskId && !isDemo && !isDemoTaskId(effectiveTaskId),
   )
-  const isMobile = useIsMobile()
   useEffect(() => {
-    if (isMobile && (designSessionId || taskView === "agent"))
-      setLeftCollapsed(true)
-  }, [isMobile, designSessionId, taskView, setLeftCollapsed])
+    if (isMobile && (designSessionId || taskView === "agent")) {
+      setMobileLeftCollapsed(true)
+    }
+  }, [isMobile, designSessionId, taskView, setMobileLeftCollapsed])
   const [isConfiguring, setIsConfiguring] = useState(false)
   const [isViewingParams, setIsViewingParams] = useState(false)
   const [isViewingAiBuildHistory, setIsViewingAiBuildHistory] = useState(false)
@@ -1037,7 +1039,6 @@ function Layout() {
                 selectedTask={selectedTask}
                 setSelectedTask={setSelectedTask}
                 setSelectedChildTaskId={setSelectedChildTaskId}
-                setLeftCollapsed={setLeftCollapsed}
               />
             )}
           </div>

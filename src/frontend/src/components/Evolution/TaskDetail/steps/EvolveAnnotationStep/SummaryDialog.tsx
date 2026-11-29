@@ -21,6 +21,7 @@ import { Card } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
@@ -49,14 +50,12 @@ interface SummaryDialogProps {
   taskId: string
   open: boolean
   onOpenChange: (open: boolean) => void
-  readOnly?: boolean
 }
 
 export default function SummaryDialog({
   taskId,
   open,
   onOpenChange,
-  readOnly,
 }: SummaryDialogProps) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -174,6 +173,9 @@ export default function SummaryDialog({
             <BookOpen className="size-5 text-primary" />
             {t("evolution.evolveAnnotation.summaryDialog")}
           </DialogTitle>
+          <DialogDescription>
+            {t("evolution.evolveAnnotation.summaryDescription")}
+          </DialogDescription>
         </DialogHeader>
 
         {/* Config toolbar */}
@@ -262,7 +264,7 @@ export default function SummaryDialog({
               size="sm"
               className="h-8 shrink-0"
               onClick={handleGenerate}
-              disabled={isGenerating || isSubmitting || readOnly}
+              disabled={isGenerating || isSubmitting}
             >
               {isGenerating || isSubmitting ? (
                 <Loader2 className="size-3.5 mr-1.5 animate-spin" />
@@ -275,7 +277,7 @@ export default function SummaryDialog({
                 ? t("evolution.evolveAnnotation.generating")
                 : hasResult || hasFailed
                   ? t("evolution.evolveAnnotation.regenerate")
-                  : t("evolution.evolveAnnotation.generate")}
+                  : t("evolution.evolveAnnotation.analyze")}
             </Button>
           </div>
         </div>
