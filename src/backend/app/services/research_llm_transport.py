@@ -1,4 +1,4 @@
-"""Bound research model waits and retry before any response is forwarded."""
+"""Retry research model requests before forwarding data and honor cancellation."""
 
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ def _retry_delay(response: httpx.Response | None, attempt: int) -> float | None:
             except (ValueError, TypeError, OverflowError):
                 retry_after = delay
         delay = max(delay, retry_after)
-    return delay if delay <= settings.PAPER_MODEL_FIRST_RESPONSE_TIMEOUT_SECONDS else None
+    return delay if delay <= settings.PAPER_MODEL_MAX_RETRY_WAIT_SECONDS else None
 
 
 async def open_research_response(
@@ -96,7 +96,7 @@ async def open_research_response(
     """Open and prime a response, retrying only before downstream output.
 
     Args:
-        client: Owned upstream client with a separate stream idle timeout.
+        client: Upstream client owned by the model proxy.
         build_request: Builds a replayable request with the same body each time.
         workspace_id: Workspace whose health stream receives attempt progress.
         session_id: Native conversation used for terminal failure notices.
@@ -132,22 +132,16 @@ async def _open_research_response(
         first = None
         error = None
         try:
-            async with asyncio.timeout(settings.PAPER_MODEL_FIRST_RESPONSE_TIMEOUT_SECONDS):
-                request = build_request()
-                response = await client.send(request, stream=True)
-                iterator = response.aiter_bytes()
-                first = None
-                if response.is_success and response.status_code != 204 and request.method != "HEAD":
-                    first = await anext(iterator, b"")
-                    if not first:
-                        raise httpx.RemoteProtocolError("Upstream closed before sending response data")
+            request = build_request()
+            response = await client.send(request, stream=True)
+            iterator = response.aiter_bytes()
+            if response.is_success and response.status_code != 204 and request.method != "HEAD":
+                first = await anext(iterator, b"")
+                if not first:
+                    raise httpx.RemoteProtocolError("Upstream closed before sending response data")
         except BaseException as exc:
             if response is not None:
                 await response.aclose()
-            if isinstance(exc, TimeoutError):
-                exc = httpx.ReadTimeout(
-                    f"No response data within {settings.PAPER_MODEL_FIRST_RESPONSE_TIMEOUT_SECONDS:g}s"
-                )
             if not isinstance(exc, httpx.HTTPError):
                 raise
             error = exc

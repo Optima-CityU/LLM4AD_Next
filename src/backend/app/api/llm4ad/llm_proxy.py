@@ -26,7 +26,6 @@ from fastapi import APIRouter, Request, Response
 from starlette.background import BackgroundTask
 from starlette.responses import JSONResponse, StreamingResponse
 
-from app.core.config import settings
 from app.services import credential_broker
 from app.services.research_llm_transport import ResearchRequestCancelled, iter_research_response, open_research_response
 from app.services.runtime_health import (
@@ -156,9 +155,11 @@ async def proxy_llm(path: str, request: Request) -> Response:
     body = await request.body()
 
     runtime = bool(runtime_workspace_id and runtime_session_id)
-    timeout = httpx.Timeout(
-        settings.PAPER_MODEL_STREAM_IDLE_TIMEOUT_SECONDS if runtime else creds.get("timeout") or 60.0,
-        connect=10.0 if runtime else 30.0,
+    # Claude Code owns response deadlines for its workspace. Bound only connection setup.
+    timeout = (
+        httpx.Timeout(None, connect=10.0)
+        if runtime
+        else httpx.Timeout(creds.get("timeout") or 60.0, connect=30.0)
     )
     client = httpx.AsyncClient(timeout=timeout)
     request_started_at = time.time()

@@ -12,10 +12,10 @@ from app.services import research_llm_transport as transport
 
 @pytest.fixture
 def policy(monkeypatch):
-    """Use short real deadlines and isolated health notifications."""
-    monkeypatch.setattr(settings, "PAPER_MODEL_FIRST_RESPONSE_TIMEOUT_SECONDS", 0.02)
+    """Isolate transport retries and health notifications."""
     monkeypatch.setattr(settings, "PAPER_MODEL_MAX_RETRIES", 2)
     monkeypatch.setattr(settings, "PAPER_MODEL_RETRY_DELAY_SECONDS", 0)
+    monkeypatch.setattr(settings, "PAPER_MODEL_MAX_RETRY_WAIT_SECONDS", 60)
     failure, recovery = Mock(), Mock()
     monkeypatch.setattr(transport, "record_runtime_failure", failure)
     monkeypatch.setattr(transport, "record_runtime_recovery", recovery)
@@ -23,23 +23,27 @@ def policy(monkeypatch):
 
 
 @pytest.mark.parametrize("stall", ["headers", "body"])
-def test_retry_before_first_response_preserves_exact_output(policy, stall):
-    """Retry both delayed headers and stalled first bytes without duplicate output."""
+def test_delayed_first_response_does_not_trigger_proxy_timeout(policy, stall, monkeypatch):
+    """Forward delayed headers and first bytes from a single upstream request."""
+    monkeypatch.setattr(
+        transport,
+        "settings",
+        settings.model_copy(update={"PAPER_MODEL_FIRST_RESPONSE_TIMEOUT_SECONDS": 0.02}),
+    )
     calls = []
+    expected_body = b"data: response\n\n"
 
     class SlowBody(httpx.AsyncByteStream):
         async def __aiter__(self):
             await asyncio.sleep(0.1)
-            yield b"stale response"
+            yield expected_body
 
     async def handler(request):
         calls.append(request.content)
-        if len(calls) == 1:
-            if stall == "headers":
-                await asyncio.sleep(0.1)
-            else:
-                return httpx.Response(200, stream=SlowBody())
-        return httpx.Response(200, content=b"data: response\n\n")
+        if stall == "body":
+            return httpx.Response(200, stream=SlowBody())
+        await asyncio.sleep(0.1)
+        return httpx.Response(200, content=expected_body)
 
     async def exercise():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -51,12 +55,9 @@ def test_retry_before_first_response_preserves_exact_output(policy, stall):
             await response.aclose()
             return body
 
-    assert asyncio.run(exercise()) == b"data: response\n\n"
-    assert calls == [b"same payload", b"same payload"]
-    first_error = policy[0].call_args_list[0].kwargs
-    assert first_error["reason"] == "timeout"
-    assert first_error["retrying"] and first_error["attempt"] == 2
-    assert first_error["notify"] is False
+    assert asyncio.run(exercise()) == expected_body
+    assert calls == [b"same payload"]
+    policy[0].assert_not_called()
     policy[1].assert_called_once_with("workspace", "session")
 
 
@@ -159,9 +160,8 @@ def test_cancellation_is_not_retried(policy):
 
 
 def test_stopped_session_cancels_a_stalled_request_without_notifying(policy, monkeypatch):
-    """Stop a request before headers arrive instead of waiting for retry deadlines."""
+    """Stop a request while it is still waiting for upstream headers."""
     monkeypatch.setattr(transport, "_CANCEL_POLL_INTERVAL_SECONDS", 0.001, raising=False)
-    monkeypatch.setattr(settings, "PAPER_MODEL_FIRST_RESPONSE_TIMEOUT_SECONDS", 10)
 
     async def exercise():
         started, closed = asyncio.Event(), asyncio.Event()
@@ -196,7 +196,6 @@ def test_stopped_session_cancels_a_stalled_request_without_notifying(policy, mon
 def test_stop_interrupts_retry_sleep_without_another_model_call(policy, monkeypatch):
     """A pending backoff must not launch another paid request after a user stop."""
     monkeypatch.setattr(transport, "_CANCEL_POLL_INTERVAL_SECONDS", 0.001)
-    monkeypatch.setattr(settings, "PAPER_MODEL_FIRST_RESPONSE_TIMEOUT_SECONDS", 1)
     monkeypatch.setattr(settings, "PAPER_MODEL_RETRY_DELAY_SECONDS", 0.5)
     calls = []
 

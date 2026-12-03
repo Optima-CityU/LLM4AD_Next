@@ -69,7 +69,7 @@ def test_proxy_retries_only_research_calls_before_output(monkeypatch, runtime):
     monkeypatch.setattr(llm_proxy, "runtime_request_cancelled", AsyncMock(return_value=False))
     monkeypatch.setattr(research_llm_transport, "record_runtime_failure", Mock())
     monkeypatch.setattr(research_llm_transport, "record_runtime_recovery", Mock())
-    monkeypatch.setattr(llm_proxy.settings, "PAPER_MODEL_RETRY_DELAY_SECONDS", 0)
+    monkeypatch.setattr(research_llm_transport.settings, "PAPER_MODEL_RETRY_DELAY_SECONDS", 0)
 
     async def receive():
         return {"type": "http.request", "body": b'{"stream":true}', "more_body": False}
@@ -87,6 +87,8 @@ def test_proxy_retries_only_research_calls_before_output(monkeypatch, runtime):
 
     asyncio.run(exercise())
     assert len(requests) == (2 if runtime else 1)
+    assert {request.extensions["timeout"]["read"] for request in requests} == {None if runtime else 600}
+    assert {request.extensions["timeout"]["connect"] for request in requests} == {10 if runtime else 30}
 
 
 def test_cancelled_native_request_closes_without_gateway_failure(monkeypatch):
