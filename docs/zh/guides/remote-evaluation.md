@@ -34,6 +34,15 @@ llm4ad evaluator-gateway start --adapter example --docker \
 其镜像会准备编译工具与评估资源，宿主机无需 Android NDK 或 CMake。
 其他案例所需的资源和设备配置见各自说明。
 
+需要把内置示例和说明导出到本地查看时，可在同一个 `init` 入口选择案例：
+
+```bash
+llm4ad evaluator-gateway init ./filament-example --adapter filament
+```
+
+导出后直接打开 `filament-example/README.md`。Filament 的任务模板和起始着色器位于
+`task/config.yaml` 与 `task/algorithm/`，容器配置位于 `deployment/`。
+
 需要可编辑示例和 Docker 工程时，生成模板后启动：
 
 ```bash

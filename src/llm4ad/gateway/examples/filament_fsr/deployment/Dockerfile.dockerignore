@@ -2,6 +2,7 @@
 **/*.pyc
 deployment/.env*
 deployment/state/
+state/
 .llm4ad-managed.json
 deployment/downloads/
 deployment/wheels/*

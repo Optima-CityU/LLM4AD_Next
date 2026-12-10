@@ -54,15 +54,18 @@ def init_workspace(
     server: str | None = None,
     name: str = "local-evaluator",
     allow_user: Annotated[list[str] | None, typer.Option()] = None,
+    adapter: Annotated[str, typer.Option(help=ADAPTER_OPTIONS)] = "custom",
 ):
-    """Optionally create starter files; direct SDK startup does not require them."""
+    """Export an installed example or create an editable custom gateway workspace."""
     from llm4ad.gateway.scaffold import initialize
 
     try:
-        created = initialize(directory, server=server, name=name, allowed_users=allow_user or [])
+        created = initialize(directory, server=server, name=name, allowed_users=allow_user or [], adapter=adapter)
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     typer.echo(f"Created {len(created)} optional starter files in {directory.resolve()}")
+    if (directory / "README.md").is_file():
+        typer.echo(f"Read the example instructions: {directory.resolve() / 'README.md'}")
 
 
 @app.command()

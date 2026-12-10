@@ -8,6 +8,17 @@
 llm4ad evaluator-gateway source --adapter filament
 ```
 
+需要在本地直接查看完整示例与说明时，可通过通用初始化命令导出：
+
+```bash
+llm4ad evaluator-gateway init ./filament-example --adapter filament
+```
+
+导出目录的 `README.md` 是本说明，`task/config.yaml` 是任务模板，
+`task/algorithm/ffx_fsr1_mobile.glsl` 是起始代码，`deployment/` 包含现有 Docker 配置。
+`--server`、`--name`、`--allow-user` 会写入导出的 `deployment/.env`。
+初始化只导出文件，设备连接和启动步骤见下文。
+
 - **场景**　DamagedHelmet 固定轨道绕拍、Fox Walk 固定镜头。两者使用相同环境光，输入比例固定为 2/3，输出 1920×1080。
 - **性能**　每个场景交替运行 4 组基线和候选。每次预热 30 帧，再记录 120 帧 `Renderer::FrameInfo.gpuFrameDuration`。每组按 `100 × (基线 P50 − 候选 P50) / 基线 P50` 计算改善率。两个场景各自改善率中位数的平均值以 `improvement_pct` 提交。相同 Vulkan shader 的改善率记 0，原始测量仍可查阅。
 - **画质**　两个场景各取 12 个固定帧号。原版和候选各自与同一帧的原生 1080p 参考图计算 NVIDIA LDR-FLIP，固定 67 px/deg。任一场景的平均误差或最差帧误差上升时，按最大的误差增量返回 `−100 × (1 + 误差增量)`，并保留评分原因。画质合格时按性能改善率排序，负改善率单调映射至 `(−100, 0)`。

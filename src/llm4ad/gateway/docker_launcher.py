@@ -12,11 +12,9 @@ from pathlib import Path
 import yaml
 
 from llm4ad import __version__
-from llm4ad.gateway.scaffold import initialize
+from llm4ad.gateway.scaffold import example_contents, initialize
 from llm4ad.gateway.sdk.storage import persist
-from llm4ad.gateway.settings import GatewaySettings
-
-EXAMPLES = {"example": "basic", "hgamey": "hgamey", "filament": "filament_fsr"}
+from llm4ad.gateway.settings import ADAPTERS, GatewaySettings
 
 
 def prepare_workspace(root: Path, adapter: str = "example") -> Path:
@@ -41,21 +39,19 @@ def prepare_workspace(root: Path, adapter: str = "example") -> Path:
             ".env*\nstate/\ncompose.launch.json\n.llm4ad-managed.json\n**/__pycache__/\n",
             encoding="utf-8",
         )
-    if adapter in EXAMPLES:
-        source = Path(__file__).parent / "examples" / EXAMPLES[adapter]
+    if adapter in ADAPTERS:
         destination = workspace / "example"
         if destination.exists() and any(path.is_symlink() for path in destination.rglob("*")):
             raise ValueError(f"Docker workspace must not contain symlinks: {destination}")
         if destination.is_symlink():
             raise ValueError(f"Docker workspace must not contain symlinks: {destination}")
-        shutil.copytree(
-            source,
-            destination,
-            dirs_exist_ok=True,
-            ignore=shutil.ignore_patterns(
-                ".env*", ".git", "__pycache__", "*.pyc", "state", "wheels"
-            ),
-        )
+        modes: dict[str, int] = {}
+        for relative, content in example_contents(adapter, modes=modes).items():
+            path = destination / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+            if relative in modes:
+                path.chmod(modes[relative])
     (root / "state").mkdir(parents=True, exist_ok=True)
     persist(marker, {"adapter": adapter, "sdk_version": __version__})
     return workspace

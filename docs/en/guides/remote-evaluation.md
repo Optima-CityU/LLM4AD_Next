@@ -34,6 +34,15 @@ For Filament, select `--adapter filament` and set `FILAMENT_DEVICE` to an author
 phone. Its image prepares the compiler tools and evaluation resources without a
 host Android NDK or CMake installation. See each example for its resource and device requirements.
 
+Export a built-in example with its instructions through the same `init` command:
+
+```bash
+llm4ad evaluator-gateway init ./filament-example --adapter filament
+```
+
+Open `filament-example/README.md`. Its task configuration and initial shader are
+under `task/`, and its container recipe is under `deployment/`.
+
 Generate an editable example and Docker workspace when needed:
 
 ```bash
