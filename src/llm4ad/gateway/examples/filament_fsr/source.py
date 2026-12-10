@@ -11,8 +11,8 @@ SOURCE_NAME = "ffx_fsr1_mobile.glsl"
 START, END = "    // EVOLVE_START\n", "    // EVOLVE_END\n"
 EVALUATOR_ID = "filament-fsr1-android"
 PERFORMANCE_EVALUATOR_ID = "filament-fsr1-android-performance"
-CONTRACT_VERSION = "1"
-DATA_VERSION = "filament-v1.75.0-mali-helmet-orbit-fox-walk"
+CONTRACT_VERSION = "2"
+DATA_VERSION = "filament-v1.75.0-android-vulkan-helmet-orbit-fox-walk"
 
 
 class CandidateShaderError(EvaluationError):

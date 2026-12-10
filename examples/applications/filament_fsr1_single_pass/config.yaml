@@ -1,20 +1,23 @@
 project_name: filament_fsr1_single_pass
 description_en: >-
   Filament FSR1 mobile EASU on Android Vulkan.
-  Evolve the original single-pass shader on a Mali GPU.
+  Evolve the original mobile shader on the native Android Vulkan render path.
   Compare 24 aligned frames with native 1080p references using LDR-FLIP.
 description_zh: >-
-  Filament FSR1 移动版单遍超分。在 Mali 真机上演化原版 EASU 着色器，
+  Filament FSR1 移动版超分。在 Android Vulkan 真机上演化原版 EASU 着色器，
   用原生 1080p 参考图和 LDR-FLIP 验证两个场景的 24 帧画质，并测量 GPU 帧耗时。
 random_seed: 42
 base_dir: ./runs
 background: >-
   Optimize the marked FsrEasuL function body in the original Filament v1.75.0 mobile
-  EASU shader. The target is the single-pass Vulkan path on Android Mali GPUs.
+  EASU shader. The target is the native Vulkan path on Android GPUs. Filament selects
+  its original single-pass or split two-pass path for the device; keep that selection intact.
   Only the body between the EVOLVE markers in ffx_fsr1_mobile.glsl is editable.
   Preserve the FsrEasuL signature, sampling interfaces, precision qualifiers and every existing
-  preprocessor directive in its original order. In the single-pass path, every exit must
-  assign a valid RGB result to pix. Leave the reference renderer and test scenes unchanged.
+  preprocessor directive in its original order. Both material variants must compile.
+  Every non-split exit must assign a valid RGB result to pix. In the split variant,
+  preserve the depth-mask outputs that distinguish fast and slow pixels.
+  Leave the reference renderer and test scenes unchanged.
   The gateway compiles the source with the official Filament material compiler and
   substitutes only this material in the official native renderer.
   Baseline and candidate render DamagedHelmet orbit and Fox Walk on the same device.
@@ -76,8 +79,8 @@ evaluator:
   gateway_id: null
   contract:
     evaluator_id: filament-fsr1-android
-    version: "1"
-    data_version: filament-v1.75.0-mali-helmet-orbit-fox-walk
+    version: "2"
+    data_version: filament-v1.75.0-android-vulkan-helmet-orbit-fox-walk
     metrics:
     - name: improvement_pct
       type: maximize

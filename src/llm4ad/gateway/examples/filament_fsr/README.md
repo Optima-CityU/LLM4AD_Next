@@ -1,6 +1,6 @@
-# Filament FSR1 移动版单遍超分
+# Filament FSR1 移动版超分
 
-平台任务模板位于 `examples/applications/filament_fsr1_single_pass`，从 Filament v1.75.0 的原版 EASU shader 开始，只开放 `FsrEasuL` 函数体。候选由官方 `matc` 编译。评估程序在 Android Mali 的 Vulkan 单遍渲染路径上，只替换移动版 EASU 材质。 [官方发布版](https://github.com/google/filament/releases/tag/v1.75.0) · [原版 shader](https://github.com/google/filament/blob/v1.75.0/filament/src/materials/fsr/ffx_fsr1_mobile.fs)
+平台任务模板位于 `examples/applications/filament_fsr1_single_pass`，从 Filament v1.75.0 的原版 EASU shader 开始，只开放 `FsrEasuL` 函数体。候选由官方 `matc` 编译为单遍材质和分段材质，运行时沿用 Filament 为设备选择的 Android Vulkan 原生路径。评估程序只替换实际执行的移动版 EASU 材质，保留渲染器的设备适配逻辑。 [官方发布版](https://github.com/google/filament/releases/tag/v1.75.0) · [原版 shader](https://github.com/google/filament/blob/v1.75.0/filament/src/materials/fsr/ffx_fsr1_mobile.fs)
 
 安装匹配版本的 `llm4ad-next` 后，可以查看示例源码、容器部署文件和任务模板的路径。
 
@@ -19,10 +19,29 @@ llm4ad evaluator-gateway source --adapter filament
 
 同一个网关还注册 **Relaxed Quality** 评估器（`filament-fsr1-android-performance`）。它共用手机、场景和计时流程。每个场景的平均 FLIP 和最差帧 FLIP 都允许比基线增加最多 **0.10**。任一采样帧的 R、G、B 各通道在整帧内均只变化 0 或 1 个灰阶时，视为近似纯色。超限或出现近似纯色帧的候选记 `−100 × (1 + 最大超限量)`，保留实测性能、画质报告和一张对比图。合格候选仍按 GPU 帧耗时改善率排序。
 
-## 构建
+## 设备与连接方式
+
+SDK 1.2.2 已通过以下真机验证，设备信息均由 ADB 和 Vulkan 实际读取：
+
+| 机型 | 芯片与系统 | 连接方式 | 验证结果 |
+| --- | --- | --- | --- |
+| 一加 Ace 5 至尊版（PLC110） | 联发科天玑 9400+，Android 15；GPU `Mali-G925-Immortalis MC12` | 无线 ADB | 标准版与 Relaxed 版各通过 24 帧画质检查，GPU 计时有效 |
+| Google Pixel 8 | Tensor G3，Android 16；GPU `Mali-G715` | USB 有线 | 标准版与 Relaxed 版各通过 24 帧画质检查，GPU 计时有效 |
+
+上述验证以原版代码作为候选，每项评估均采集 1920 个有效的配对 GPU 帧计时样本，原版得分为 0。验证结论覆盖这两台设备；其他设备需要完成同样的启动自检。
+
+评估器不按芯片品牌或 GPU 名称筛选设备。Android arm64 手机需要支持 Filament 的 Vulkan 渲染和有效的 GPU 计时，并通过原版自检。运行报告中的 `render_path` 记录实际执行的 `single` 或 `split` 路径；基线与候选必须使用同一路径。分段路径同时替换快速阶段与后续阶段对应的候选材质，保留原生两遍处理。
+
+**USB 有线和已授权的无线 ADB 均可使用。** 有线连接时先在手机上确认 USB 调试授权，再通过宿主机的 `adb devices -l` 找到序列号并填入 `FILAMENT_DEVICE`。无线连接填入已授权的 ADB 地址。Docker 通过宿主机网络复用该 ADB 服务；默认端口为 5037，可用 `FILAMENT_ADB_PORT` 指定其他端口。
+
+此版评估契约为 `2`，数据版本为 `filament-v1.75.0-android-vulkan-helmet-orbit-fox-walk`。创建任务时使用本版模板并选择本版网关，避免把旧版单遍限定规则与新版本结果混用。
+
+## 原生运行时的手动构建
+
+使用下面的 Docker 启动方式时，无需在宿主机执行本节；编译工具和评估资源在镜像构建阶段准备。
 
 需要 Linux x86-64（官方宿主编译器需要 glibc 2.38 或更高）、Python 3.12+、
-Bubblewrap、CMake、Ninja、Android NDK 和已授权 ADB 的 Android arm64 Mali 真机。
+Bubblewrap、CMake、Ninja、Android NDK 和已授权 ADB 的 Android arm64 Vulkan 真机。
 以下构建步骤共用同一个工作目录，可以用于原生或 Docker 启动。
 
 ```bash
@@ -59,6 +78,7 @@ python -m pip install -r "$demo/requirements.txt"
 ```bash
 export FILAMENT_RUNNER="$work/build-android/filament_fsr_baseline"
 export FILAMENT_STOCK_MATERIAL="$work/build-android/stock-easu.filamat"
+export FILAMENT_STOCK_SPLIT_MATERIAL="$work/build-android/stock-easu-split.filamat"
 export FILAMENT_HOST_TOOLS="$work/sdk/host/bin"
 export FILAMENT_FSR_SOURCE="$work/filament/filament/src/materials/fsr"
 export FILAMENT_SCENE="$work/filament/third_party/models/DamagedHelmet/DamagedHelmet.glb"
@@ -80,22 +100,34 @@ llm4ad evaluator-gateway start --adapter filament --no-ui --name filament-fsr1 \
 
 ## Docker 启动
 
-先在 Linux 宿主机完成上述构建和 ADB 授权。容器复用宿主机的 ADB 服务和只读评估资源。
-将部署模板复制到可写目录，避免在 SDK 安装目录里保存本地配置。
+在 Linux x86-64 宿主机安装 Python 3.12+、匹配版本的 SDK、Docker/Compose 和 ADB，
+连接并授权手机。共用 CLI 的 `--docker` 入口会复用通用工程模板，加载所选案例已有的
+Dockerfile 和 Compose 配置，构建镜像并等待网关就绪：
 
 ```bash
-mkdir -p ./filament-gateway
-cp "$demo/requirements.txt" ./filament-gateway/
-cp -R "$demo/deployment" ./filament-gateway/
-cd ./filament-gateway/deployment
-cp env.example .env
-mkdir -p state
+FILAMENT_DEVICE=YOUR_DEVICE_SERIAL \
+llm4ad evaluator-gateway start --adapter filament --docker \
+  --allow-user YOUR_USER_UUID --name filament-fsr1 \
+  --state-dir ~/.llm4ad/filament-gateway
 ```
+
+同一个入口可选择 `--adapter example` 启动基础案例，或用 `--evaluator FILE.py:Class`
+启动自定义评估器。额外参数使用各案例声明的环境变量，Filament 通过 `FILAMENT_DEVICE`
+选择手机。原有 `evaluator-gateway init` 仍可用于创建可编辑的自定义工程。
+
+Filament 的现有 Dockerfile 在构建阶段下载并校验固定版本的 Filament、Android NDK 和 FLIP，
+编译手机端评估程序与原版材质。宿主机无需 NDK、CMake 或 Ninja，也无需准备
+`FILAMENT_WORK_DIR`。首次构建需要联网并下载较大的资源；后续复用镜像层和下载缓存。
+运行容器只挂载持久化状态目录，编译资源与固定模型位于镜像内，ADB 连接复用宿主机服务。
+
+需要手动维护 Compose 工程时，将整个 Filament 案例复制到可写目录，在其 `deployment/`
+中复制 `env.example` 为 `.env`，填写配置后执行原有的 `docker compose up -d --build`。
 
 | `.env` 项 | 设置 |
 | --- | --- |
-| `FILAMENT_WORK_DIR` | 构建步骤中的绝对工作路径，包含 `build-android`、`sdk` 和 `filament` |
+| `FILAMENT_BUILD_JOBS` | 镜像构建时的并行编译数量，默认 2 |
 | `FILAMENT_DEVICE` / `FILAMENT_ADB_PORT` | 已授权的设备序列号或无线 ADB 地址，宿主机 ADB 服务端口 |
+| `FILAMENT_STATE_DIR` | 手动使用 Compose 时的持久化状态目录，默认 `./state` |
 | `FILAMENT_GATEWAY_UID` / `FILAMENT_GATEWAY_GID` | 对 `state` 有写权限的非 root 用户与组，可用 `id -u` 和 `id -g` 查到 |
 | `LLM4AD_ALLOWED_USER_IDS` | 允许使用网关的平台用户 UUID |
 | `LLM4AD_SERVER_URL` | 默认官网，可指定测试或私有站点 |
@@ -108,7 +140,8 @@ mkdir -p state
 sudo apparmor_parser -r apparmor.profile
 ```
 
-然后在 `.env` 设 `FILAMENT_APPARMOR_PROFILE=llm4ad-filament-gateway`。已经加载了允许
+然后设置 `FILAMENT_APPARMOR_PROFILE=llm4ad-filament-gateway`，CLI 启动时将其作为环境变量传入。
+手动使用 Compose 时可在 `.env` 中设置。已经加载了允许
 `userns` 的适用配置时，也可以设置为该配置的名字。
 
 SDK 尚未发布时，创建 `deployment/wheels/` 并放入一个匹配的 wheel。也可以通过

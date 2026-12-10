@@ -5,3 +5,9 @@
 fsr_original:
 .incbin "@STOCK_MATERIAL@"
 fsr_original_end:
+.balign 16
+.global fsr_split_original
+.global fsr_split_original_end
+fsr_split_original:
+.incbin "@STOCK_SPLIT_MATERIAL@"
+fsr_split_original_end:

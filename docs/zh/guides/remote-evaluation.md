@@ -22,6 +22,18 @@ llm4ad evaluator-gateway start --no-ui --name lab --allow-user YOUR_USER_UUID --
 
 ### Docker 启动
 
+可直接用共用 CLI 准备 Docker 工程、构建并启动所选评估器：
+
+```bash
+llm4ad evaluator-gateway start --adapter example --docker \
+  --name lab --allow-user YOUR_USER_UUID --state-dir ~/.llm4ad/example-gateway
+```
+
+`--docker` 复用通用工程模板和案例已有的部署配置。选择 Filament 时使用
+`--adapter filament`，并通过环境变量 `FILAMENT_DEVICE` 指定已授权的手机。
+其镜像会准备编译工具与评估资源，宿主机无需 Android NDK 或 CMake。
+其他案例所需的资源和设备配置见各自说明。
+
 需要可编辑示例和 Docker 工程时，生成模板后启动：
 
 ```bash

@@ -12,7 +12,7 @@ render() {
     variant="$2"
     folder="$3"
     case "$variant" in
-        candidate) set -- ./candidate.filamat ;;
+        candidate) set -- ./candidate.filamat ./candidate-split.filamat ;;
         native) set -- --native-reference ;;
         stock) set -- ;;
     esac

@@ -59,7 +59,7 @@ int compare_images(const char* reference, const char* candidate);
 #ifdef FILAMENT_EVALUATE_FLIP
 int compare_flip_images(const char* reference, const char* stock, const char* candidate, const char* preview_prefix);
 #endif
-void load_candidate_material(const char* path);
+void load_candidate_material(const char* path, const char* split_path);
 void verify_easu_material(bool upscaling);
 
 int main(int argc, char** argv) {
@@ -74,15 +74,18 @@ int main(int argc, char** argv) {
             throw std::runtime_error("Rebuild with FILAMENT_FLIP_INCLUDE for LDR-FLIP");
 #endif
         }
-        if ((argc != 5 && argc != 6)
+        if ((argc != 5 && argc != 6 && argc != 7)
                 || (std::string_view(argv[4]) != "DamagedHelmet" && std::string_view(argv[4]) != "Fox")) {
             throw std::invalid_argument(
                     "Usage: filament_fsr_baseline SCENE.glb LIGHT.ktx OUTPUT_DIR DamagedHelmet|Fox "
-                    "[CANDIDATE|--native-reference]");
+                    "[CANDIDATE CANDIDATE_SPLIT|--native-reference]");
         }
         const bool native = argc == 6 && std::string_view(argv[5]) == "--native-reference";
         if (argc == 6 && !native) {
-            load_candidate_material(argv[5]);
+            throw std::invalid_argument("Provide both candidate material variants");
+        }
+        if (argc == 7) {
+            load_candidate_material(argv[5], argv[6]);
         }
         const bool fox = std::string_view(argv[4]) == "Fox";
         const auto glb = readFile(argv[1]);
