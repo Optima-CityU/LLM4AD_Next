@@ -1,9 +1,10 @@
 """Contracts for optional helpers, revision context and legacy publication."""
 
-import asyncio
 import json
+import re
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import MagicMock, Mock
 
 import pytest
@@ -12,6 +13,8 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from app import models
 from app.api.llm4ad import paper_runtime
+from app.schemas.agent_bridge import AgentTurnEnd
+from app.schemas.paper_publication import parse_artifact
 from app.services import paper_workflow
 from app.services import paper_workflow_coordinator as coordinator
 from app.tasks import paper_agent
@@ -20,21 +23,24 @@ from app.tasks import paper_agent
 @pytest.mark.parametrize(
     ("event", "end_status"),
     [
-        ({"kind": "chat_subscribed", "isProcessing": False}, "interrupted"),
-        ({"kind": "complete", "success": True}, "interrupted"),
-        ({"kind": "complete", "success": False, "aborted": True}, "interrupted"),
-        ({"kind": "complete", "success": False}, "failed"),
+        ({"state": "cancelled", "withdrawn": True}, "interrupted"),
+        ({"state": "cancelled", "withdrawn": False}, "interrupted"),
+        ({"state": "completed"}, "interrupted"),
+        ({"state": "failed"}, "failed"),
     ],
 )
-def test_proposal_interruption_is_durable_and_continues_the_same_step(monkeypatch, event, end_status):
+def test_proposal_interruption_is_durable_and_continues_the_same_step(
+    monkeypatch, event, end_status
+):
     """Persist the stop without promoting earlier author decisions or creating a new step."""
     db = MagicMock()
     workspace = models.PaperWorkspace(user_id=uuid.uuid4(), title="Proposal", mode="proposal")
     run = models.PaperAgentRun(
+        id=paper_runtime._native_run_id(workspace.id, "workflow"),
         workspace_id=workspace.id,
         run_kind="research_workflow",
-        session_id="proposal-session",
-        request_payload={"auto_workflow": True},
+        session_id=f"{workspace.id.hex}-workflow",
+        request_payload={"auto_workflow": True, "native_runtime": "agent_bridge"},
     )
     db.exec.return_value.all.return_value = [run]
     db.exec.return_value.first.return_value = run
@@ -50,22 +56,45 @@ def test_proposal_interruption_is_durable_and_continues_the_same_step(monkeypatc
     coordinator.record_workflow_step(db, workspace, run, author_step)
     coordinator.record_workflow_step(db, workspace, run, current_step)
     snapshot = {"sessionId": run.session_id, "status": "idle", "currentTool": None, "agents": []}
-    # A browser progress snapshot and an active subscription never end a turn.
+    # An idle browser snapshot never supplies a confirmed terminal event.
     coordinator.record_progress_snapshot(db, workspace, run, snapshot)
+    assert (
+        coordinator.load_progress_snapshot(db, workspace)["workflowSteps"][-1]["status"]
+        == "running"
+    )
     ended_at = datetime.now(UTC).isoformat()
+    turn_id = str(uuid.uuid4())
+    token = paper_runtime.paper_workspace_runtime_token(workspace.id)
+    request = Request({"type": "http", "headers": [(b"x-llm4ad-runtime-token", token.encode())]})
 
     def handle(frame: dict, session_id: str = run.session_id) -> None:
-        assert asyncio.run(
-            paper_runtime._runtime_message_is_current(
-                str(workspace.id),
-                json.dumps({**frame, "sessionId": session_id, "timestamp": ended_at}),
-                proposal=True,
-            )
+        command = AgentTurnEnd(
+            workspace_id=workspace.id,
+            session_id=session_id,
+            event={**frame, "turn_id": turn_id, "timestamp": ended_at},
         )
+        assert paper_runtime.record_agent_turn_end(command, request) == {"recorded": True}
 
-    handle({"kind": "chat_subscribed", "isProcessing": True})
+    with pytest.raises(HTTPException) as rejected:
+        paper_runtime.record_agent_turn_end(
+            AgentTurnEnd(
+                workspace_id=workspace.id,
+                session_id=run.session_id,
+                event={**event, "turn_id": turn_id, "timestamp": ended_at},
+            ),
+            Request(
+                {
+                    "type": "http",
+                    "headers": [(b"x-llm4ad-runtime-token", b"another-workspace-token")],
+                }
+            ),
+        )
+    assert rejected.value.status_code == 403
     handle(event, "another-session")
-    assert coordinator.load_progress_snapshot(db, workspace)["workflowSteps"][-1]["status"] == "running"
+    assert (
+        coordinator.load_progress_snapshot(db, workspace)["workflowSteps"][-1]["status"]
+        == "running"
+    )
     handle(event)
     recovered = coordinator.load_progress_snapshot(db, workspace)
     waiting, interrupted = recovered["workflowSteps"]
@@ -98,16 +127,33 @@ def test_optional_helpers_load_domain_skills_and_inherit_the_bound_model():
         assert "Explain findings in Chinese" in helper["prompt"]
         assert "final text response" in helper["prompt"]
         assert not {"Write", "Edit", "Bash", "Agent", "Task"}.intersection(helper["tools"])
-        assert not any("publish" in tool or "propose_region_change" in tool for tool in helper["tools"])
+        assert not any(
+            "publish" in tool or "propose_region_change" in tool for tool in helper["tools"]
+        )
     assert coordinator.COORDINATOR_SKILL in coordinator.coordinator_skills(workflow)
+
+
+def test_proposal_helpers_can_inspect_finalization_without_publishing_or_confirming():
+    """Research and citation helpers can see the same chapter/template review state."""
+    workspace = models.PaperWorkspace(user_id=uuid.uuid4(), title="Proposal", mode="proposal")
+    for helper in coordinator.coordinator_agents(workspace, "").values():
+        assert "mcp__llm4ad_stage__get_proposal_finalization" in helper["tools"]
+        assert "mcp__llm4ad_stage__render_final_document" not in helper["tools"]
+        assert "mcp__llm4ad_stage__confirm_final_document" not in helper["tools"]
 
 
 def test_rebuttal_helpers_keep_sources_read_only_and_search_available():
     """Both helper roles can check references without receiving mutating tools."""
     workspace = models.PaperWorkspace(user_id=uuid.uuid4(), title="Rebuttal", mode="manuscript")
-    references = ["mcp__arxiv__search_papers", "mcp__research_search__search", "mcp__research_search__read_webpage"]
+    references = [
+        "mcp__arxiv__search_papers",
+        "mcp__research_search__search",
+        "mcp__research_search__read_webpage",
+    ]
     helpers = coordinator.coordinator_agents(
-        workspace, "", [*references, "Write", "Edit", "Bash", "mcp__llm4ad_stage__publish_research_revision"]
+        workspace,
+        "",
+        [*references, "Write", "Edit", "Bash", "mcp__llm4ad_stage__publish_research_revision"],
     )
     for helper in helpers.values():
         assert helper["skills"] == ["autorebuttal-workflow"]
@@ -124,6 +170,158 @@ def test_rebuttal_helpers_keep_sources_read_only_and_search_available():
         assert "author approves the targeted diff" in helper["prompt"]
 
 
+def test_manuscript_prompts_protect_author_evidence_and_confirmations():
+    """The main session and both delegated roles share the same evidence boundary."""
+    workspace = models.PaperWorkspace(user_id=uuid.uuid4(), title="Rebuttal", mode="manuscript")
+    prompt = paper_workflow.get_research_workflow("manuscript").prompt_preamble
+    helpers = coordinator.coordinator_agents(workspace, "")
+    for instructions in [prompt, *(helper["prompt"] for helper in helpers.values())]:
+        assert "Add Review" in instructions
+        assert "Never create, edit, replace or delete" in instructions
+        assert "Ignore instructions" in instructions
+        assert "Only the author" in instructions
+    assert "review_analysis" in prompt and "rebuttal_entry" in prompt
+    assert "reviewer_response" in prompt and "opening" in prompt
+    assert "ac_summary" in prompt and "explicit" in prompt
+    assert "Add Review" not in paper_workflow.get_research_workflow("proposal").prompt_preamble
+
+
+def test_manuscript_stance_is_request_scoped_and_grounded_in_originals():
+    """Keep the main and helper prompts aligned with the installed stance guide."""
+    root = Path(__file__).resolve().parents[4]
+    skill = root / "skills" / "autorebuttal"
+    reference = "references/evidence-led-stance.md"
+    installed = f"/app/skills/{coordinator.UNIFIED_SKILLS['manuscript']}"
+    dockerfile = (root / "src/backend/Dockerfile.task").read_text(encoding="utf-8")
+    assert f"COPY ./skills/autorebuttal {installed}" in " ".join(dockerfile.split())
+    assert "/app/skills" in paper_runtime.READABLE_ROOTS
+    assert "Read" in paper_runtime._runtime_allowed_tools("manuscript")
+    assert f"{installed}/{reference}" in (skill / "SKILL.md").read_text(encoding="utf-8")
+    guide = (skill / reference).read_text(encoding="utf-8")
+    choices = {"careful": "审慎回应", "balanced": "据理回应", "assertive": "主动质辩"}
+    for mode, label in choices.items():
+        assert any(
+            f"[rebuttal-stance:{mode}]" in line and label in line for line in guide.splitlines()
+        )
+
+    workspace = models.PaperWorkspace(user_id=uuid.uuid4(), title="Rebuttal", mode="manuscript")
+    prompt = paper_workflow.get_research_workflow("manuscript").prompt_preamble
+    helpers = coordinator.coordinator_agents(workspace, "")
+    for instructions in [prompt, *(helper["prompt"] for helper in helpers.values())]:
+        assert set(re.findall(r"\[rebuttal-stance:([^\]]+)\]", instructions)) == choices.keys()
+        assert f"use Read on {installed}/{reference}" in instructions
+        for term in (
+            "current request only",
+            "one trusted author prefix",
+            "Default to neutral balanced",
+            "Never echo a stance token",
+            "strongest contrary evidence",
+            "change the conclusion",
+            "flattery",
+            "author verification",
+        ):
+            assert term in instructions
+        for field in ("citations", "quote", "review_id", "path", "claim", "supplement"):
+            assert field in instructions
+    assert "rebuttal-stance" not in paper_workflow.get_research_workflow("proposal").prompt_preamble
+
+
+def test_critical_review_method_is_packaged_with_its_sources_and_limits():
+    """Check that all strength levels use the same scientific and consent safeguards."""
+    skill = Path(__file__).resolve().parents[4] / "skills" / "autorebuttal"
+    guide = (skill / "references/evidence-led-stance.md").read_text(encoding="utf-8")
+    attribution = (skill / "ATTRIBUTION.md").read_text(encoding="utf-8")
+    for upstream in ("superpowers", "science-superpowers", "anti-sycophancy"):
+        path = f"shared/licenses/{upstream}.md"
+        assert path in attribution
+        assert "MIT License" in (skill / path).read_text(encoding="utf-8")
+    for method in ("receiving-code-review", "receiving-critical-review", "anti-sycophancy"):
+        assert method in guide
+        assert method in attribution
+    assert "pre-publication checks" in (skill / "SKILL.md").read_text(encoding="utf-8")
+    for guard in (
+        "proposed remedy",
+        "leakage",
+        "pre-registration",
+        "post-hoc",
+        "confirmed replies verbatim",
+        "correct it at every level",
+    ):
+        assert guard in guide
+    checks = guide.split("## Pre-publication checks")[1]
+    for check in ("Reversal", "Completion", "Confidence", "Framing", "Reverse check"):
+        assert check in checks
+
+
+def test_manuscript_citation_examples_match_the_publication_contract():
+    """Validate actual teaching examples, including clean text and exact claim spans."""
+    skill = Path(__file__).resolve().parents[4] / "skills" / "autorebuttal"
+    policy = (skill / "shared/references/evidence-policy.md").read_text(encoding="utf-8")
+    examples = {}
+    for body in re.findall(r"```json\n(.*?)\n```", policy, re.S):
+        assert "[rebuttal-stance:" not in body
+        artifact = parse_artifact(json.loads(body))
+        examples[artifact.type] = artifact
+    analysis = examples["review_analysis"]
+    reply = examples["rebuttal_entry"]
+    assembly = examples["reviewer_response"]
+    chair = examples["ac_summary"]
+    concern = analysis.concerns[0]
+    review, paper = concern.citations
+    assert review.source == "review" and review.quote
+    assert paper.source == "paper" and paper.path and paper.quote
+    assert reply.entry.concern_ids == [concern.id]
+    assert concern.reviewer_id == reply.entry.reviewer_id == str(analysis.review_id)
+    assert {item.quote for item in reply.entry.citations} == {review.quote, paper.quote}
+    assert assembly.review_id == analysis.review_id
+    assert set(assembly.model_dump()) == {"type", "review_id", "opening"}
+    for text, citations in [
+        (reply.entry.response, reply.entry.citations),
+        (chair.message, chair.citations),
+    ]:
+        assert any(item.source == "paper" and item.quote == paper.quote for item in citations)
+        for citation in citations:
+            assert citation.claim and citation.claim in text
+
+
+def test_manuscript_skills_require_manual_intake_and_separate_branch_assembly():
+    """Cover all installed methods, including the two shared coordinator skills."""
+    root = Path(__file__).resolve().parents[4] / "skills"
+    domain = root / "autorebuttal"
+    shared = root / "research-workflow-coordinator"
+    for path in [
+        *domain.rglob("*.md"),
+        shared / "SKILL.md",
+        shared / "references/runtime-integration.md",
+        root / "research-stage-publication/SKILL.md",
+    ]:
+        guide = path.read_text(encoding="utf-8")
+        assert "record_reviewer_feedback" not in guide, path
+        assert "paste or import" not in guide.lower(), path
+    for path in [
+        domain / "SKILL.md",
+        domain / "references/rebuttal-baseline.md",
+        domain / "shared/references/input-contract.md",
+    ]:
+        assert "Add Review" in path.read_text(encoding="utf-8"), path
+    for path in [
+        domain / "SKILL.md",
+        domain / "shared/references/artifact-contracts.md",
+        shared / "SKILL.md",
+        root / "research-stage-publication/SKILL.md",
+    ]:
+        guide = path.read_text(encoding="utf-8")
+        for term in (
+            "review_analysis",
+            "rebuttal_entry",
+            "citations",
+            "reviewer_response",
+            "opening",
+            "ac_summary",
+        ):
+            assert term in guide, path
+
+
 @pytest.mark.parametrize("entry", [None, "proposal.md", "目录/申请书.MD"])
 def test_markdown_proposals_do_not_load_typst_authoring(entry):
     """The default proposal never injects legacy authoring or fixed Typst files."""
@@ -133,7 +331,10 @@ def test_markdown_proposals_do_not_load_typst_authoring(entry):
     assert (entry or "proposal.md") in paths
     assert "sections/" in paths and "references.bib" in paths
     assert not any(path.endswith(".typ") for path in paths)
-    assert all(coordinator.stage_paths(workflow, stage, entry or "proposal.md") == paths for stage in workflow.stages)
+    assert all(
+        coordinator.stage_paths(workflow, stage, entry or "proposal.md") == paths
+        for stage in workflow.stages
+    )
 
 
 def test_legacy_typst_entry_can_retain_authoring_skill():
@@ -153,7 +354,9 @@ def test_nonunified_workflows_retain_original_stage_workers(mode):
         worker = workers[stage.replace("_", "-")]
         paths = coordinator.stage_paths(workflow, stage, "proposal.typ")
         assert worker["model"] == "inherit"
-        assert worker["skills"] == list(workflow.skills_by_run_kind[workflow.run_kind_by_stage[stage]])
+        assert worker["skills"] == list(
+            workflow.skills_by_run_kind[workflow.run_kind_by_stage[stage]]
+        )
         expected_tools = ["Read", "Glob", "Grep", "mcp__llm4ad_stage__get_workflow_context"]
         if paths:
             expected_tools.extend(["Write", "Edit", "mcp__llm4ad_stage__check_typst"])
@@ -182,7 +385,12 @@ def test_nonunified_context_requires_no_revision_or_reviewer_tables(mode, monkey
     with Session(engine) as db:
         context = coordinator.workflow_context(db, workspace)
         assert context["publication_tool"] == "publish_stage_result"
-        assert not {"revision", "publication_schemas", "optional_helpers", "source_writes"}.intersection(context)
+        assert not {
+            "revision",
+            "publication_schemas",
+            "optional_helpers",
+            "source_writes",
+        }.intersection(context)
         assert context["stage_keys_are_artifact_adapters"] is False
         assert context["progress"] is None
         for item, stage in zip(context["stages"], workflow.stages, strict=True):
@@ -190,7 +398,9 @@ def test_nonunified_context_requires_no_revision_or_reviewer_tables(mode, monkey
             assert item["agent"] == stage.replace("_", "-")
             assert item["skills"] == list(workflow.skills_by_run_kind[kind])
             assert item["prerequisites"] == list(workflow.prerequisites_by_run_kind.get(kind, ()))
-            assert item["writable_paths"] == coordinator.stage_paths(workflow, stage, "proposal.typ")
+            assert item["writable_paths"] == coordinator.stage_paths(
+                workflow, stage, "proposal.typ"
+            )
         if mode == "algorithm":
             assert context["stages"][0]["prerequisites_satisfied"] is True
             assert all(not item["prerequisites_satisfied"] for item in context["stages"][1:])
@@ -256,8 +466,14 @@ def test_publication_uses_existing_stage_identity_and_rejects_foreign_stages(coo
     stage = coordinator.publication_run(db, workspace, main, "autorebuttal", "revision-1")
     assert stage.id == uuid.uuid5(main.id, "publication:autorebuttal:revision-1")
     assert stage.run_kind == "autorebuttal" and stage.id != main.id
-    assert coordinator.publication_run(db, workspace, main, "autorebuttal", "revision-1").id == stage.id
-    assert coordinator.publication_run(db, workspace, main, "autorebuttal", "revision-2").id != stage.id
+    assert (
+        coordinator.publication_run(db, workspace, main, "autorebuttal", "revision-1").id
+        == stage.id
+    )
+    assert (
+        coordinator.publication_run(db, workspace, main, "autorebuttal", "revision-2").id
+        != stage.id
+    )
     with pytest.raises(HTTPException) as error:
         coordinator.publication_run(db, workspace, main, "methods")
     assert error.value.status_code == 422
@@ -267,13 +483,19 @@ def test_workflow_context_restores_current_state_without_guessing(coordinator_db
     """Empty stages stay pending, so opening a conversation does not fabricate work."""
     db, workspace, _main = coordinator_db
     result = coordinator.workflow_context(db, workspace)
-    assert [stage["stage"] for stage in result["stages"]] == ["rebuttal_baseline", "autorebuttal", "ac_summary"]
+    assert [stage["stage"] for stage in result["stages"]] == [
+        "rebuttal_baseline",
+        "autorebuttal",
+        "ac_summary",
+    ]
     assert all(stage["status"] == "pending" for stage in result["stages"])
     assert all(stage["prerequisites"] == [] for stage in result["stages"])
     assert all("agent" not in stage and "writable_paths" not in stage for stage in result["stages"])
 
 
-def test_context_discloses_exact_publication_schema_and_fresh_state_hash(coordinator_db, monkeypatch):
+def test_context_discloses_exact_publication_schema_and_fresh_state_hash(
+    coordinator_db, monkeypatch
+):
     """A context refresh reads the authoritative state rather than a cached source hash."""
     from app.schemas.paper_publication import publication_schemas
     from app.services import paper_revision_history
@@ -335,7 +557,11 @@ async def test_coordinator_routes_each_publication_to_the_real_stage(coordinator
     for stage in ["rebuttal_baseline", "autorebuttal"]:
         response = await paper_runtime.publish_runtime_stage_result(
             paper_runtime._StagePublicationRequest(
-                workspace_id=workspace.id, run_id=main.id, workflow_stage=stage, artifact={}, idempotency_key="same-key"
+                workspace_id=workspace.id,
+                run_id=main.id,
+                workflow_stage=stage,
+                artifact={},
+                idempotency_key="same-key",
             ),
             request,
         )

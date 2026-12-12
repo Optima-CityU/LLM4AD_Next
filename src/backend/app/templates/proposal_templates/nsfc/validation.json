@@ -1,0 +1,67 @@
+{
+  "status": "passed",
+  "typst_python_version": "0.13.7",
+  "pdf_creator": "Typst 0.13.1",
+  "worker_sha256": "c57547c57790bd7397669c1d7006e38a568aca0856b27123d95d809b952b27bd",
+  "style_sha256": "e6432543bbf48cc2dbd7e75ea7468cdd67e6e8e797bc2f744361958b3c6d4224",
+  "actual_application_worker": true,
+  "ignore_system_fonts": true,
+  "network_isolated": true,
+  "sample": {
+    "pages": 1,
+    "text_markers": [
+      "NSFC 兼容排版样例",
+      "模板样例",
+      "立项依据",
+      "研究内容",
+      "研究基础"
+    ],
+    "embedded_fonts": [
+      "name                                 type              encoding         emb sub uni object ID",
+      "------------------------------------ ----------------- ---------------- --- --- --- ---------",
+      "XJXPBJ+NotoSerifCJKsc-Bold-Identity-H CID Type 0C       Identity-H       yes yes yes      5  0",
+      "ACCEHA+LibertinusSerif-Bold-Identity-H CID Type 0C       Identity-H       yes yes yes     10  0",
+      "YJDQWA+NotoSerifCJKsc-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     15  0",
+      "RKTCVV+LibertinusSerif-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     20  0",
+      "BQQRZI+NewCMMath-Book-Identity-H     CID Type 0C       Identity-H       yes yes yes     25  0"
+    ]
+  },
+  "geometry": [
+    {
+      "heading": "段落标题甲",
+      "heading_page": 1,
+      "body_page": 1,
+      "heading_lines": 1,
+      "gap_pt": 8.21821
+    },
+    {
+      "heading": "列表标题乙",
+      "heading_page": 1,
+      "body_page": 1,
+      "heading_lines": 1,
+      "gap_pt": 7.21521
+    },
+    {
+      "heading": "表格标题丙",
+      "heading_page": 1,
+      "body_page": 1,
+      "heading_lines": 1,
+      "gap_pt": 13.21818
+    },
+    {
+      "heading": "长标题丁",
+      "heading_page": 1,
+      "body_page": 1,
+      "heading_lines": 3,
+      "gap_pt": 8.2182
+    },
+    {
+      "heading": "页末标题戊",
+      "heading_page": 3,
+      "body_page": 3,
+      "heading_lines": 1,
+      "gap_pt": 8.2182
+    }
+  ],
+  "warnings": []
+}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from unittest.mock import Mock
 
 import pytest
 
@@ -91,3 +92,44 @@ async def test_terminal_rate_limit_delays_the_next_workspace_request() -> None:
     assert await second.run_async(successful) == "ok"
     assert called is True
     assert sleeps == [60.0]
+
+
+def test_advisory_read_includes_shared_spacing_without_taking_lock():
+    """Consult shared spacing and cooldown without reserving a request."""
+    client = Mock()
+    gate = RedisArxivRateLimiter(sync_client=client, clock=lambda: 100.0)
+    for last, until, expected in [(None, None, 0), (b"99", None, 2), ("99", "115", 15)]:
+        client.get.side_effect = [last, until]
+        assert gate.seconds_until_next_slot() == expected
+    client.lock.assert_not_called()
+    client.set.assert_not_called()
+
+
+def test_gate_timeout_does_not_start_an_operation_or_shorten_lock_ttl():
+    """Honor the pinned acquisition timeout and preserve the existing lock owner."""
+    class GateTimeout(Exception):
+        """Represent the exception caught by the MCP download handler."""
+
+    client = Mock()
+    operation = Mock()
+    gate = RedisArxivRateLimiter(sync_client=client, gate_timeout_error=GateTimeout)
+    client.lock.return_value.acquire.return_value = False
+    with pytest.raises(GateTimeout):
+        gate.run_sync(operation, timeout=0.5)
+    client.lock.assert_called_once_with(gate.lock_key, timeout=900, blocking_timeout=0.5)
+    operation.assert_not_called()
+    client.set.assert_not_called()
+    client.lock.return_value.release.assert_not_called()
+
+
+def test_bounded_acquisition_still_respects_spacing_under_lock():
+    """Use the newer shared deadline even after a successful advisory check."""
+    client = Mock()
+    client.get.side_effect = [None, None, "99", "103"]
+    sleep = Mock()
+    gate = RedisArxivRateLimiter(sync_client=client, clock=lambda: 100, sync_sleep=sleep)
+    assert gate.seconds_until_next_slot() == 0
+    assert gate.run_sync(lambda: 17, timeout=0) == 17
+    client.lock.return_value.acquire.assert_called_once_with(blocking=False)
+    sleep.assert_called_once_with(3)
+    client.lock.return_value.release.assert_called_once_with()

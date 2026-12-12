@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "id": "research-document",
+  "name": "Research document",
+  "category": "proposal",
+  "version": "2",
+  "origin": "builtin",
+  "verified": true,
+  "description": "Neutral research document with the author’s actual title, authors and source structure.",
+  "upstream_url": "https://github.com/Optima-CityU/LLM4AD_Next",
+  "upstream_revision": "research-document-v2",
+  "discovery_url": "https://github.com/Optima-CityU/LLM4AD_Next",
+  "license": "BSD-3-Clause",
+  "attribution": "LLM4AD contributors; original neutral presentation.",
+  "entry_path": "research-document.typ",
+  "exported_function": "research-document",
+  "api": {
+    "title": "Literal document title, also visible on the first page.",
+    "authors": "Tuple of literal author names; omitted names produce no placeholder.",
+    "body": "Author-owned content; no outline, year, instructions or page limit is inserted."
+  },
+  "style_paths": [
+    "research-document.typ",
+    "LICENSE.txt",
+    "ATTRIBUTION.md",
+    "metadata.json",
+    "markdown.typ",
+    "layout-plan.json"
+  ],
+  "dependencies": {
+    "remote_packages": [],
+    "fonts": []
+  },
+  "sample": {
+    "source": "sample.typ",
+    "pdf": "sample.pdf",
+    "thumbnail": "sample.png",
+    "resources": [],
+    "content_label": "Demonstration only; not user content.",
+    "pages": 1
+  },
+  "adapter_version": "2",
+  "numbering_owner": "source",
+  "asset_sha256": {
+    "ATTRIBUTION.md": "bbe0657cac8a43fc449a81bdb9de6b157083811c38094afdfa2e254251bcc2e2",
+    "LICENSE.txt": "7e5f0b6a9d74fe7d431286b8fdb5d31cc8182a2f7df3eb302897ee95a338b206",
+    "layout-plan.json": "89ab4d2b306caa4c6b7b070b20b0447e52e5790cf2f00abb8a8bac5215264fa1",
+    "markdown.typ": "2b420bdf14662578d89d1808301a2fc424ac9a3830106a97a8ec5f90964ba89e",
+    "research-document.typ": "17e83a911dc7b3a8c61526c49cfbec09040b23b43dc1263ee34b3f674abd654d",
+    "sample.pdf": "a140ab14b2967367118571104921faafcd6b7b52e49870a77b1b3f06e43a07df",
+    "sample.png": "eebc860f90ba73270633a2aa7fd1f072e2aa3746a593b89999be1c5f1185caf7",
+    "sample.typ": "8015e74c212e1730599386a9b72a1c9e42efc945b12ef2bcd9158dd99651a162",
+    "validation.json": "c3c5bd515cf0ca8b328f718238f852d6584942cb538e73d1da891d8364049415"
+  },
+  "is_default": true
+}

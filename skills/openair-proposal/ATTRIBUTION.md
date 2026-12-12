@@ -35,8 +35,9 @@ submission rules were checked.
 
 The coordinator and unified assistant implement the upstream `write-proposal`
 guidance in one conversation, selecting grouped methods instead of dispatching
-writing subskills. Each meaningful phase ends with a summary and options, then
-waits for the author's choice. The upstream README's optional autonomous mode
+writing subskills. The five milestones group related phases under the author's
+explicit instruction. Summarize outcomes and pause for unresolved choices
+or work outside the authorized scope. The upstream README's optional autonomous mode
 is not the proposal policy here. Available approved research tools supply
 evidence and verified citation metadata. Upstream examples of length, venue,
 literature counts, date windows or percentages are not imposed as constraints.
@@ -67,7 +68,8 @@ boundary.
 
 - OpenAIR_proposal writes nine Markdown sections under one orchestration skill;
   new LLM4AD proposals retain their exact filenames at the workspace root plus
-  `proposal-state.json` and `proposal-log.md`.
+  `proposal-state.json` and the append-only `proposal-log.json`; existing
+  `proposal-log.md` files remain historical records.
 - LLM4AD groups closely related methods under one assistant entry, using official
   Phase 0–6 as author-paced guidance rather than mandatory frontend stages.
 - Historical stage keys and artifact contracts remain compatible with saved work;

@@ -7,7 +7,7 @@ Identify concerns shared across reviewers and answer them consistently. Choose
 priority reviewers by severity, movability, and overlap with central claims.
 For each concern select one primary move from the upstream playbook: correct a
 misunderstanding, point to existing evidence, clarify wording, acknowledge a
-limitation, promise a specific revision, propose future work, insert an
+limitation, describe an author-approved revision, propose future work, insert an
 author-supplied result placeholder, or respectfully decline an unreasonable or
 out-of-scope request.
 

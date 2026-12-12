@@ -23,7 +23,8 @@ def test_new_proposals_preserve_upstream_sections_and_exact_author_context():
     assert state["current_phase"] == 0
     assert all(item["status"] == "not_started" for item in state["sections"].values())
     assert "proposal.md" not in entries and "references.bib" not in entries
-    assert entries["proposal-log.md"] == "# 申报书撰写日志\n".encode()
+    assert json.loads(entries["proposal-log.json"]) == {"schemaVersion": 1, "entries": []}
+    assert "proposal-log.md" not in entries
     assert paper_proposal.default_sectioned_proposal("Research topic", description) == list(entries.items())
     assert all(not item.has_content for item in paper_proposal.chapter_index(list(entries.items())))
 

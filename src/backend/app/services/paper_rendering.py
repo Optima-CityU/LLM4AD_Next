@@ -12,18 +12,26 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass, field
-from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Literal
 
 from fastapi import HTTPException
 
-from app.schemas.paper_rendering import PaperRenderDiagnostic, PaperRenderFile, PaperRenderResponse
+from app.schemas.paper_rendering import (
+    PaperRenderCheck,
+    PaperRenderDiagnostic,
+    PaperRenderFile,
+    PaperRenderResponse,
+    PaperRenderValidation,
+)
+from app.services import paper_document, paper_pdf_checks, paper_templates
 from app.services.paper_archives import safe_archive_path
 
 if TYPE_CHECKING:
     import uuid
+    from collections.abc import Callable
 
     from sqlmodel import Session
 
@@ -44,21 +52,26 @@ class RenderedProposal:
     diagnostics: list[PaperRenderDiagnostic] = field(default_factory=list)
     typst: bytes | None = None
     pdf: bytes | None = None
+    validation: PaperRenderValidation | None = None
+    layout_plan: dict | None = None
+    layout_plan_hash: str | None = None
+    layout_adapter_hash: str | None = None
+    layout_adapter: str | None = None
 
 
 def default_markdown_proposal(title: str, description: str | None) -> list[tuple[str, bytes]]:
-    """Create the sectioned author draft with the existing editable Typst style.
+    """Create a sectioned author draft with the explicit neutral template.
 
     Args:
         title: Author-supplied workspace title, preserved verbatim.
         description: Initial author brief, retained by the proposal generator.
 
     Returns:
-        Official chapters, proposal state and log, and the editable Typst style.
+        Official chapters, proposal state and log, and neutral template resources.
     """
     from app.services.paper_proposal import default_sectioned_proposal
 
-    return [*default_sectioned_proposal(title, description), (_STYLE_ENTRY, _STYLE_PATH.read_bytes())]
+    return [*default_sectioned_proposal(title, description), *paper_templates.default_template_entries(title)]
 
 
 def _font_paths() -> list[Path]:
@@ -89,14 +102,21 @@ def _converter_version() -> str:
         return "pandoc-unavailable"
 
 
-@lru_cache(maxsize=8)
-def _renderer_fingerprint(converter: str, fonts: tuple[str, ...]) -> str:
-    """Identify renderer code, compiler, template and the actual bundled fonts."""
-    digest = hashlib.sha256(Path(__file__).read_bytes() + _STYLE_PATH.read_bytes() + converter.encode())
+def _renderer_fingerprint(converter: str, fonts: tuple[str, ...], catalog_identity: str = "") -> str:
+    """Identify renderer code, compiler, complete templates and actual bundled fonts."""
+    digest = hashlib.sha256(
+        Path(__file__).read_bytes() + _STYLE_PATH.read_bytes() + converter.encode() + catalog_identity.encode()
+    )
+    for module in (paper_document, paper_pdf_checks):
+        digest.update(Path(module.__file__).read_bytes())
     try:
         digest.update(importlib.metadata.version("typst").encode())
     except importlib.metadata.PackageNotFoundError:
         digest.update(b"typst-unavailable")
+    try:
+        digest.update(importlib.metadata.version("pymupdf").encode())
+    except importlib.metadata.PackageNotFoundError:
+        digest.update(b"pymupdf-unavailable")
     for directory in fonts:
         for font in sorted(Path(directory).iterdir()):
             if font.suffix.lower() in {".otf", ".ttf", ".ttc"} and font.is_file():
@@ -127,7 +147,9 @@ def _validated_entries(entries: list[tuple[str, bytes]]) -> dict[str, bytes]:
 # A killable process bounds both Pandoc and the native Typst compiler's runtime.
 _RENDER_WORKER = r'''
 import ctypes
+import contextlib
 import errno
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -172,6 +194,15 @@ def diagnostic(message, severity="error", path=None):
     return value
 
 
+def module_from_path(name, path):
+    """Load only the fixed renderer modules supplied by the application."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 job = json.load(sys.stdin)
 root = Path(job["root"])
 entry = root / job["entry"]
@@ -179,13 +210,22 @@ output = Path(job["output"])
 result = {"status": "failed", "diagnostics": []}
 try:
     isolate_network()
+    pdf_checks = module_from_path("llm4ad_paper_pdf_checks", job["pdf_checks_module"])
+    if job.get("mode") == "check":
+        with contextlib.redirect_stdout(sys.stderr):
+            result["validation"] = pdf_checks.validate_pdf((output / "proposal.pdf").read_bytes(), job["expectations"])
+        result["status"] = "ready" if result["validation"]["status"] != "failed" else "failed"
+        print(json.dumps(result))
+        sys.exit(0)
     import typst
+    document = module_from_path("llm4ad_paper_document", job["document_module"])
+    expectations = None
     if entry.suffix.lower() in {".md", ".markdown"}:
         if not job["pandoc"]:
             raise RuntimeError("Pandoc is unavailable; install the pinned converter in the build image")
         process = subprocess.run(
             [job["pandoc"], "--sandbox", "--from=markdown-raw_html-raw_tex-raw_attribute",
-             "--to=typst", "--wrap=none", "--data-dir=" + job["state"],
+             "--to=json", "--data-dir=" + job["state"],
              "--log=" + str(Path(job["state"]) / "conversion.json"), "--",
              *[str(root / path) for path in job["entries"]]],
             cwd=entry.parent, capture_output=True, timeout=job["timeout"], check=False,
@@ -193,6 +233,24 @@ try:
         stderr = process.stderr.decode("utf-8", "replace").strip()
         if process.returncode:
             raise RuntimeError("Markdown conversion failed: " + stderr)
+        original_ast = json.loads(process.stdout)
+        prepared_ast, expectations = document.prepare_document(original_ast, job["layout_plan"])
+        expectations["document_title"] = job["document_title"]
+        reference_indices = expectations.pop("bibliography_indices")
+        prepared_ast, block_ids = document.mark_canonical_blocks(
+            prepared_ast, bibliography_indices=reference_indices, layout_plan=job["layout_plan"]
+        )
+        expectations["canonical_blocks_expected"] = block_ids
+        document.validate_layout_adapter(job.get("layout_adapter"), set(job["allowed_adapter_imports"]))
+        process = subprocess.run(
+            [job["pandoc"], "--sandbox", "--from=json", "--to=typst", "--wrap=none",
+             "--data-dir=" + job["state"], "--log=" + str(Path(job["state"]) / "conversion.json")],
+            input=json.dumps(prepared_ast, ensure_ascii=False).encode("utf-8"),
+            cwd=entry.parent, capture_output=True, timeout=job["timeout"], check=False,
+        )
+        stderr = process.stderr.decode("utf-8", "replace").strip()
+        if process.returncode:
+            raise RuntimeError("Document AST conversion failed: " + stderr)
         conversion_log = Path(job["state"]) / "conversion.json"
         messages = json.loads(conversion_log.read_text()) if conversion_log.exists() else []
         unsupported = [item for item in messages if item.get("type") == "CouldNotConvertTeXMath"]
@@ -201,10 +259,13 @@ try:
                                "\n".join(item.get("pretty", item.get("message", "")) for item in unsupported))
         if stderr:
             result["diagnostics"].append(diagnostic(stderr, "warning"))
-        # Pandoc owns Markdown conversion. The wrapper only selects editable styling.
-        wrapper = ('#import "/styles/nsfc-proposal.typ": nsfc-proposal\n'
-                   '#show: nsfc-proposal.with(title: "报告正文")\n\n').replace("\\n", "\n")
-        generated = wrapper.encode("utf-8") + process.stdout
+        # The catalog adapter calls the complete project-local template implementation.
+        preamble = (
+            job["wrapper"]
+            + document.complete_layout_adapter(job["layout_plan"], job.get("layout_adapter"))
+            + job["typography"]
+        )
+        generated = preamble.encode("utf-8") + process.stdout
         bibliography = root / "references.bib"
         if job["legacy_bibliography"] and bibliography.exists() and any(
             line.strip() and not line.lstrip().startswith("%")
@@ -224,6 +285,15 @@ try:
     for warning in warnings:
         result["diagnostics"].append(diagnostic(getattr(warning, "message", str(warning)), "warning"))
     (output / "proposal.pdf").write_bytes(pdf)
+    if expectations is not None:
+        queried = json.loads(typst.query(str(compile_entry), "metadata", format="json", root=str(root),
+                                        font_paths=job["fonts"], ignore_system_fonts=True))
+        expectations["canonical_blocks_observed"] = [
+            {"id": item["value"]["llm4ad_block"], "edge": item["value"].get("edge")}
+            for item in queried
+            if isinstance(item.get("value"), dict) and "llm4ad_block" in item["value"]
+        ]
+    result["expectations"] = expectations
     result["status"] = "ready"
 except Exception as exc:
     trace = getattr(exc, "trace", None)
@@ -232,12 +302,23 @@ print(json.dumps(result, ensure_ascii=False))
 '''
 
 
+def _effective_layout_plan(template, resources: dict[str, bytes], requested: dict | None) -> dict:
+    """Resolve the same bounded typography for rendering and cache identity."""
+    if requested is not None:
+        return paper_document.normalize_layout_plan(requested)
+    defaults = paper_templates.typography_defaults(template, resources)
+    return paper_document.normalize_layout_plan({**paper_document.normalize_layout_plan(None), **defaults})
+
+
 def render_proposal(
     entries: list[tuple[str, bytes]],
     entry_path: str | None = None,
     *,
     entry_paths: list[str] | None = None,
     timeout_seconds: float = _RENDER_TIMEOUT,
+    layout_plan: dict | None = None,
+    on_phase: Callable[[str], None] | None = None,
+    layout_adapter: str | None = None,
 ) -> RenderedProposal:
     """Convert an immutable source snapshot into in-memory Typst and PDF bytes.
 
@@ -246,6 +327,9 @@ def render_proposal(
         entry_path: Markdown or legacy Typst entry within the resource tree.
         entry_paths: Ordered Markdown inputs, overriding the single entry default.
         timeout_seconds: Wall-clock bound for conversion and native compilation.
+        layout_plan: Validated declarative presentation data, never executable Typst.
+        on_phase: Observer called before the isolated all-page quality check starts.
+        layout_adapter: Bounded model-authored presentation code, never body text.
 
     Returns:
         Generated bytes and actual diagnostics, including partial Typst on failure.
@@ -253,6 +337,7 @@ def render_proposal(
     from app.services.paper_proposal import proposal_entry_paths
 
     result = RenderedProposal(status="failed", entry_path=entry_path or "proposal.md")
+    started = time.monotonic()
     try:
         resources = _validated_entries(entries)
         section_paths = proposal_entry_paths(entries)
@@ -265,18 +350,45 @@ def render_proposal(
         entry_path = selected[0]
         result.entry_path = entry_path
         legacy_bibliography = len(selected) == 1 and not section_paths
+        legacy = PurePosixPath(entry_path).suffix.lower() == ".typ"
+        if legacy and (layout_plan is not None or layout_adapter is not None):
+            raise ValueError("A native Typst source owns its layout; declarative Markdown plans cannot rewrite it")
+        template = paper_templates.resolve_template(resources, legacy=legacy)
+        plan = _effective_layout_plan(template, resources, layout_plan)
+        result.layout_plan = plan
+        result.layout_plan_hash = paper_document.layout_plan_hash(plan)
+        result.layout_adapter = paper_document.validate_layout_adapter(layout_adapter)
+        result.layout_adapter_hash = hashlib.sha256(
+            paper_document.complete_layout_adapter(plan, layout_adapter).encode()
+        ).hexdigest()
+        wrapper = "" if legacy else paper_templates.markdown_wrapper(template)
         fonts = _font_paths()
         if not fonts:
             raise ValueError("Bundled Typst fonts are unavailable; build the verified frontend font cache")
+        paper_templates.validate_template_dependencies(template, fonts)
         with tempfile.TemporaryDirectory(prefix="llm4ad-paper-render-") as temporary:
             directory = Path(temporary)
             root, output, state = directory / "source", directory / "build", directory / "state"
             for path in (root, output, state):
                 path.mkdir()
-            for relative, content in resources.items():
+            compiler_resources = dict(resources)
+            if not legacy:
+                # Historical snapshots can predate a catalog's Markdown entry helper.
+                # Saved author resources always win; only missing trusted files are added.
+                for relative, content in paper_templates.template_resources(template.id).items():
+                    compiler_resources.setdefault(relative, content)
+            for relative, content in compiler_resources.items():
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
+            prefix = f"styles/templates/{template.id}/"
+            allowed_imports = {
+                path
+                for path in compiler_resources
+                if path.endswith(".typ")
+                and (path.startswith(prefix) or (template.id == "nsfc" and path == _STYLE_ENTRY))
+            }
+            paper_document.validate_layout_adapter(layout_adapter, allowed_imports)
             if _STYLE_ENTRY not in resources:
                 target = root / _STYLE_ENTRY
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -286,12 +398,20 @@ def render_proposal(
                 "entry": entry_path,
                 "entries": selected,
                 "legacy_bibliography": legacy_bibliography,
+                "wrapper": wrapper,
+                "document_title": template.parameters.title or "",
+                "typography": paper_templates.manuscript_typography(template),
                 "output": str(output),
                 "state": str(state),
                 "pandoc": shutil.which("pandoc"),
                 "fonts": [str(path) for path in fonts],
                 "timeout": timeout_seconds,
                 "generated_name": f".render-{os.urandom(12).hex()}.typ",
+                "layout_plan": plan,
+                "layout_adapter": layout_adapter,
+                "allowed_adapter_imports": sorted(allowed_imports),
+                "document_module": str(Path(paper_document.__file__).resolve()),
+                "pdf_checks_module": str(Path(paper_pdf_checks.__file__).resolve()),
             }
             environment = {
                 "PATH": os.defpath,
@@ -337,9 +457,74 @@ def render_proposal(
             payload = json.loads(stdout)
             result.status = payload["status"]
             result.diagnostics = [PaperRenderDiagnostic.model_validate(item) for item in payload["diagnostics"]]
+            if result.status == "ready":
+                if on_phase is not None:
+                    on_phase("checking")
+                check_job = {**job, "mode": "check", "expectations": payload.get("expectations")}
+                remaining = timeout_seconds - (time.monotonic() - started)
+                if remaining <= 0:
+                    raise TimeoutError("Proposal quality validation exceeded its time limit")
+                checker = subprocess.Popen(
+                    [sys.executable, "-I", "-c", _RENDER_WORKER],
+                    cwd=root,
+                    env=environment,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    start_new_session=os.name == "posix",
+                )
+                try:
+                    checked, check_error = checker.communicate(json.dumps(check_job).encode(), timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    try:
+                        if os.name == "posix":
+                            os.killpg(checker.pid, signal.SIGKILL)
+                        else:
+                            checker.kill()
+                    except ProcessLookupError:
+                        pass
+                    checker.communicate()
+                    raise TimeoutError("Proposal quality validation exceeded its time limit") from None
+                if checker.returncode:
+                    raise RuntimeError(
+                        "PDF quality worker did not complete: " + check_error.decode("utf-8", "replace")[:300]
+                    )
+                checked_payload = json.loads(checked)
+                if "validation" not in checked_payload:
+                    raise RuntimeError("PDF quality worker returned no full-document validation")
+                result.validation = PaperRenderValidation.model_validate(checked_payload["validation"])
+                for item in result.diagnostics:
+                    if item.severity == "warning":
+                        result.validation.checks.append(
+                            PaperRenderCheck(
+                                code="compiler_warning",
+                                severity="warning",
+                                message=item.message,
+                            )
+                        )
+                        if result.validation.status == "passed":
+                            result.validation.status = "needs_review"
+                result.status = "failed" if result.validation.status == "failed" else "ready"
     except (HTTPException, ValueError, OSError, RuntimeError, TimeoutError) as exc:
+        result.status = "failed"
         message = str(exc.detail) if isinstance(exc, HTTPException) else str(exc)
         result.diagnostics.append(PaperRenderDiagnostic(message=message, path=result.entry_path))
+    if result.validation is None:
+        result.validation = PaperRenderValidation(
+            status="failed",
+            counts={"validation_incomplete" if result.pdf is not None else "compilation_failed": 1},
+            checks=[
+                PaperRenderCheck(
+                    code="validation_incomplete" if result.pdf is not None else "compilation_failed",
+                    severity="error",
+                    message=(
+                        "Complete PDF quality validation did not finish"
+                        if result.pdf is not None
+                        else "Document conversion or compilation did not complete"
+                    ),
+                )
+            ],
+        )
     return result
 
 
@@ -353,7 +538,18 @@ def _stored_render(storage, prefix: str) -> PaperRenderResponse | None:
     from botocore.exceptions import ClientError
 
     try:
-        return PaperRenderResponse.model_validate_json(storage.download(f"{prefix}/manifest.json"))
+        response = PaperRenderResponse.model_validate_json(storage.download(f"{prefix}/manifest.json"))
+        if response.layout_plan is not None:
+            plan = paper_document.normalize_layout_plan(response.layout_plan)
+            adapter_hash = hashlib.sha256(
+                paper_document.complete_layout_adapter(plan, getattr(response, "layout_adapter", None)).encode()
+            ).hexdigest()
+            if (
+                response.layout_plan_hash != paper_document.layout_plan_hash(plan)
+                or response.layout_adapter_hash != adapter_hash
+            ):
+                return None
+        return response
     except KeyError:
         return None
     except ClientError as exc:
@@ -428,6 +624,45 @@ def _selection_prefix(source_prefix: str, selected: list[str]) -> str:
     return f"{source_prefix}/selections/{_selection_hash(selected)}"
 
 
+def _expected_build_id(
+    source: models.PaperSourceVersion,
+    selected: list[str],
+    layout_plan: dict | None = None,
+    layout_adapter: str | None = None,
+) -> str:
+    """Identify the exact current compiler, fonts, catalog, source, and ordered inputs."""
+    fingerprint = _renderer_fingerprint(
+        _converter_version(), tuple(str(path) for path in _font_paths()), paper_templates.catalog_fingerprint()
+    )
+    plan_hash = paper_document.layout_plan_hash(layout_plan)
+    adapter = paper_document.complete_layout_adapter(layout_plan, layout_adapter)
+    return hashlib.sha256(
+        f"{source.content_hash}\0{fingerprint}\0{_selection_hash(selected)}\0{plan_hash}\0{adapter}".encode()
+    ).hexdigest()
+
+
+def _build_identity(
+    response: PaperRenderResponse, expected: str, *, recorded_build: str | None = None
+) -> PaperRenderResponse:
+    """Project build provenance without changing a stored or legacy manifest."""
+    identities = set()
+    for value in (response.build_id, recorded_build):
+        if value and re.fullmatch(r"[a-f0-9]{64}", value):
+            identities.add(value)
+    for url in (response.pdf_url, response.typst_url, *(item.url for item in response.files)):
+        match = _ARTIFACT_NAME.fullmatch(url.rsplit("/", 1)[-1]) if url else None
+        if match:
+            identities.add(match["build"])
+    actual = next(iter(identities)) if len(identities) == 1 else None
+    return response.model_copy(
+        update={
+            "build_id": actual,
+            "expected_build_id": expected,
+            "is_current_build": actual == expected if actual else None,
+        }
+    )
+
+
 def _matching_render(
     stored: PaperRenderResponse | None, source: models.PaperSourceVersion, selected: list[str]
 ) -> bool:
@@ -457,6 +692,8 @@ def get_source_version_render(
     *,
     entry_path: str | None = None,
     entry_paths: list[str] | None = None,
+    layout_plan: dict | None = None,
+    layout_adapter: str | None = None,
 ) -> PaperRenderResponse | None:
     """Read a matching stored result without running tools or writing history.
 
@@ -466,6 +703,8 @@ def get_source_version_render(
         source_version_id: Current or historical immutable source revision.
         entry_path: Legacy explicit single input.
         entry_paths: Optional ordered Markdown inputs to match.
+        layout_plan: Optional expected plan; otherwise verify the stored plan identity.
+        layout_adapter: Optional expected adapter; otherwise verify the saved code.
 
     Returns:
         A persisted ready or failed result, or None when no match exists.
@@ -480,7 +719,15 @@ def get_source_version_render(
     source_prefix = _render_prefix(current_user.id, workspace.id, source)
     stored = _stored_render(storage, _selection_prefix(source_prefix, selected))
     if _matching_render(stored, source, selected):
-        return stored
+        return _build_identity(
+            stored,
+            _expected_build_id(
+                source,
+                selected,
+                layout_plan if layout_plan is not None else stored.layout_plan,
+                layout_adapter if layout_adapter is not None else getattr(stored, "layout_adapter", None),
+            ),
+        )
     references = ((workspace.rebuttal_context or {}).get("_paper_exports") or {}).get(str(source.id), [])
     for key in reversed(references):
         if (
@@ -492,7 +739,16 @@ def get_source_version_render(
             continue
         stored = _stored_render(storage, key.removesuffix("/manifest.json"))
         if _matching_render(stored, source, selected):
-            return stored
+            return _build_identity(
+                stored,
+                _expected_build_id(
+                    source,
+                    selected,
+                    layout_plan if layout_plan is not None else stored.layout_plan,
+                    layout_adapter if layout_adapter is not None else getattr(stored, "layout_adapter", None),
+                ),
+                recorded_build=key.removesuffix("/manifest.json").rsplit("/", 1)[-1],
+            )
     return None
 
 
@@ -534,6 +790,10 @@ def render_source_version(
     entry_path: str | None = None,
     entry_paths: list[str] | None = None,
     expected_source_hash: str | None = None,
+    layout_plan: dict | None = None,
+    register_export: bool = True,
+    on_phase: Callable[[str], None] | None = None,
+    layout_adapter: str | None = None,
 ) -> PaperRenderResponse:
     """Persist derived build outputs without altering a source version.
 
@@ -544,6 +804,10 @@ def render_source_version(
         entry_path: Optional explicit Markdown or Typst entry path.
         entry_paths: Optional explicit ordered Markdown inputs.
         expected_source_hash: Author-observed source hash checked before conversion.
+        layout_plan: Validated declarative presentation plan for this candidate.
+        register_export: Register only confirmed exports, not provisional AI candidates.
+        on_phase: Observer invoked when real PDF validation begins.
+        layout_adapter: Actual model presentation code included in build identity.
 
     Returns:
         Owner-authenticated artifact URLs and real build diagnostics.
@@ -555,19 +819,44 @@ def render_source_version(
         raise HTTPException(status_code=409, detail="Paper source changed; confirm the current source before rendering")
     entries = paper_service._source_entries(source)
     selected = _entries_for_source(entries, entry_path, entry_paths, workspace.proposal_entry_path or source.filename)
-    fingerprint = _renderer_fingerprint(_converter_version(), tuple(str(path) for path in _font_paths()))
-    build_hash = hashlib.sha256(
-        f"{source.content_hash}\0{fingerprint}\0{_selection_hash(selected)}".encode()
-    ).hexdigest()
+    resources = dict(entries)
+    resolved = None
+    try:
+        resolved = paper_templates.resolve_template(
+            resources, legacy=PurePosixPath(selected[0]).suffix.lower() == ".typ"
+        )
+        plan = _effective_layout_plan(resolved, resources, layout_plan)
+    except (ValueError, OSError, HTTPException):
+        # The compiler path returns a scoped diagnostic for invalid project files.
+        plan = paper_document.normalize_layout_plan(layout_plan)
+    build_hash = _expected_build_id(source, selected, plan, layout_adapter)
     source_prefix = _render_prefix(current_user.id, workspace.id, source)
     prefix = f"{source_prefix}/{build_hash}"
     storage = paper_service._storage()
     stored = _stored_render(storage, prefix)
     if stored is not None and stored.status == "ready" and _matching_render(stored, source, selected):
-        _remember_render(storage, source_prefix, selected, stored)
-        _register_export(db, workspace, source, prefix)
-        return stored
-    rendered = render_proposal(entries, selected[0], entry_paths=selected)
+        stored = _build_identity(stored, build_hash, recorded_build=build_hash)
+        if stored.is_current_build:
+            if not register_export:
+                stored.confirmation_required = True
+                storage.upload(
+                    f"{prefix}/manifest.json", stored.model_dump_json().encode(), content_type="application/json"
+                )
+            _remember_render(storage, source_prefix, selected, stored)
+            if register_export and (not stored.confirmation_required or stored.confirmed):
+                _register_export(db, workspace, source, prefix)
+            return stored
+    render_options = {"entry_paths": selected}
+    if layout_plan is not None:
+        render_options["layout_plan"] = layout_plan
+    if on_phase is not None:
+        render_options["on_phase"] = on_phase
+    if layout_adapter is not None:
+        render_options["layout_adapter"] = layout_adapter
+    rendered = render_proposal(entries, selected[0], **render_options)
+    # Early failures can precede compiler metadata. Save the resolved request
+    # with its build so reads also identify the latest failed attempt correctly.
+    recorded_plan = rendered.layout_plan or plan
     response = PaperRenderResponse(
         status=rendered.status,
         source_version_id=source.id,
@@ -575,7 +864,26 @@ def render_source_version(
         entry_path=selected[0],
         entry_paths=selected,
         diagnostics=rendered.diagnostics,
+        build_id=build_hash,
+        expected_build_id=build_hash,
+        is_current_build=True,
+        validation=rendered.validation,
+        layout_plan=recorded_plan,
+        layout_plan_hash=rendered.layout_plan_hash or paper_document.layout_plan_hash(recorded_plan),
+        layout_adapter_hash=rendered.layout_adapter_hash
+        or hashlib.sha256(
+            paper_document.complete_layout_adapter(recorded_plan, rendered.layout_adapter).encode()
+        ).hexdigest(),
+        confirmation_required=not register_export,
+        confirmed=False,
+        layout_adapter=rendered.layout_adapter,
     )
+    if resolved is not None:
+        response.resolved_template = resolved
+        response.template_id = resolved.id
+        response.template_version = resolved.version
+        response.template_name = resolved.name
+        response.template_customized = resolved.customized
     route = f"{paper_service.settings.API_V1_STR}/llm4ad/papers/source-versions/{source.id}/render"
     for extension, content, mime_type in (
         ("typ", rendered.typst, "text/plain"),
@@ -593,7 +901,7 @@ def render_source_version(
             response.typst_url = url
     storage.upload(f"{prefix}/manifest.json", response.model_dump_json().encode(), content_type="application/json")
     _remember_render(storage, source_prefix, selected, response)
-    if response.status == "ready":
+    if response.status == "ready" and register_export and (not response.confirmation_required or response.confirmed):
         _register_export(db, workspace, source, prefix)
     return response
 
@@ -617,6 +925,6 @@ def rendered_source_file(db: Session, current_user: models.User, source_version_
         or not any(item.path == artifact for item in manifest.files)
     ):
         raise HTTPException(status_code=404, detail="Rendered paper file not found")
-    return storage.iter_download(f"{prefix}/{artifact}"), "application/pdf" if match[
-        "extension"
-    ] == "pdf" else "text/plain"
+    return storage.iter_download(f"{prefix}/{artifact}"), (
+        "application/pdf" if match["extension"] == "pdf" else "text/plain"
+    )

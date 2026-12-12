@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "adapter_version": "1",
+  "template_id": "ieee",
+  "entry_wrapper": "markdown.typ",
+  "entry_function": "render-document",
+  "numbering_owner": "source",
+  "preserve_source_bytes": true,
+  "structure": "author-defined",
+  "tables": {
+    "pagination": "breakable",
+    "long_tokens": "wrap-without-changing-source"
+  },
+  "title": {
+    "visible": true,
+    "source": "parameters.title"
+  },
+  "authors": {
+    "visible": true,
+    "source": "parameters.authors"
+  }
+}

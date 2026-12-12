@@ -6,22 +6,23 @@ description: Develop, brainstorm, draft, assess or revise a research proposal th
 # Proposal assistant
 
 New projects use the nine root Markdown chapters S1–S9 from the pinned official
-`write-proposal`, plus `proposal-state.json` and `proposal-log.md`. Read
+`write-proposal`, plus `proposal-state.json` and `proposal-log.json`. Read
 [the author-paced workflow](references/author-paced-workflow.md) when starting,
-resuming or advancing a proposal; it defines exact filenames, Phase 0–6,
-author choices and recovery. Do not create a second hand-maintained `proposal.md`
+resuming, saving or advancing a proposal; it defines exact filenames, Phase 0–6,
+author choices, recovery and the append-only JSON log schema. Do not create a second hand-maintained `proposal.md`
 aggregate. Existing single-Markdown, sectioned Markdown and Typst projects keep
 their files, citation style, format and editing workflow; do not migrate them
 automatically. Use the installed `typst-author` reference for legacy Typst edits.
 The same revision publication and author-edit protection apply to every format.
 
 Work with the author in one coordinator conversation. One main agent selects
-the grouped research methods needed within the author-agreed phase. Use the
-official Phase 0–6 progression as iterative guidance, summarizing outcomes and
-offering concrete next options for author confirmation before advancing each
-meaningful phase. Reuse confirmed facts and keep unresolved choices open.
-These are conversation checkpoints, not mandatory frontend stages, separate
-stage agents or backend scientific quality gates. AutoRebuttal retains its
+the grouped methods within the author's requested scope. Follow the
+[phase map](references/author-paced-workflow.md) for the five visible milestones.
+A request to complete a milestone covers its related phases. Reuse explicit
+decisions, finish the authorized work and summarize the saved outcome together.
+Ask once about the consequential choices still missing. Stop before going
+outside the requested scope. A phase ID alone does not require a new question.
+AutoRebuttal retains its
 existing policy; this author-paced exception applies to proposals.
 
 ## Begin with the author's conversation
@@ -69,18 +70,60 @@ sources, candidates and output history.
 Inspect the returned state and distinguish a saved revision from a proposed
 candidate awaiting author acceptance. A successful tool call, saved chapter,
 completed research step or `draft_done` is not author finalization and does not
-authorize advancing a phase or exporting. The author makes the final decision
-with **确认并排版** in the UI. Only that explicit action asks the platform to
-convert the ordered chapters using its presentation assets. The model never
-automatically generates Typst/PDF, invokes an export or requires a compiler.
-Report saved draft, pending author decisions and any actual export outcome
-separately. A failed export preserves saved chapters and earlier outputs.
+authorize advancing a phase or final approval. For requested Phase 6 work,
+continue in the existing left Claude conversation and follow
+[the final review contract](references/proposal-final-review.md). The right
+panel exposes **章审阅 → 模板 → 排版确认**; the same assistant reads the chapters,
+asks native questions, adapts the selected template and invokes the platform's
+compiler tools. `confirm_final_document` always requires the author's native
+permission card. Report saved draft, pending author decisions and actual PDF
+outcomes separately. Failed rendering preserves saved chapters and earlier outputs.
 Scientific and editorial weaknesses remain actionable guidance, not backend
 save or export restrictions.
+
+For layout discussion, read the saved `proposal-layout.json` when present and
+the selected project-local files under `styles/templates/<template-id>/`.
+Use the template ID/version, actual config/style paths, source revision and
+PDF revision supplied with the author's request; distinguish a bundled sample
+from the author's generated PDF. Generic projects use the neutral
+`research-document` default. Projects without config that contain an existing
+`styles/nsfc-proposal.typ` retain that legacy selection; native Typst projects
+retain their own imports. Ask about the author's actual template choice through
+the UI or native `AskUserQuestion` only if unresolved. Reuse the saved template
+and `resolved_template.parameters.layout_language`. This controls Chinese or
+English typography independently of conversation and manuscript language.
+Do not translate, switch templates or ask again for an applied choice.
+The catalog groups research-proposal and academic-paper layouts. Conference
+choices reuse the complete ACL, IEEE, ICML, ICLR or NeurIPS community sources;
+selecting a layout does not change the research scope, rewrite the content or
+establish compliance with a particular conference year.
+Do not replace a selected upstream implementation with a reconstructed layout
+or silently reset customized files. Preserve its license, attribution and
+upstream provenance. Requested changes to these editable sources use the main
+conversation and normal guarded revision publication, not the regional-edit
+protocol for multi-file installation. Generated PDF/Typst downloads are derived
+outputs; a Typst file with imports needs its source bundle and documented fonts.
+Saving layout edits makes the prior PDF stale. During requested Phase 6 work,
+the main assistant writes only a derived scratch adapter and calls
+`render_final_document` as described in the final review contract. Use the
+current native session, model/profile and language preferences; do not start a
+side conversation, hidden layout-model job or new model-selection flow.
+
+Complete user-requested scientific edits and their ordinary guarded publication
+before the final render. Chapter review acknowledgements bind individual content
+hashes: changed chapter bytes require renewed review, while template-only source
+changes retain unchanged chapter acknowledgements. After approved
+`confirm_final_document`, the server records finalization separately. Do not
+rewrite `proposal-state.json` or `proposal-log.json`, or call
+`publish_research_revision`, merely to record completion after confirmation;
+that would invalidate the checked source/PDF identity. This Phase 6 contract
+governs finalization when a general authoring reference describes UI-only export.
+
 Publisher protection targets actual manual author edits since the last agent
 publication. Ordinary chapter saves need no extra approval absent conflicts or
 manual edits; rely on the returned save/candidate state. This save policy does
-not remove the author's phase confirmations or final UI action. Explicit scoped
+not remove the author's phase confirmations or final confirmation permission
+card. Explicit scoped
 author requests retain their own diff-acceptance flow.
 
 Report meaningful research work with `report_workflow_step` under the
@@ -170,7 +213,13 @@ license/adaptation boundaries.
 
 ## Scoped author requests
 
-For a queued right-panel request, call `read_region_request` with its exact ID.
+For an annotation batch, call `read_annotation_batch(request_id)` once for its
+exact ID. Use the returned passages, notes and frozen identities. Submit
+`propose_annotation_batch(request_id, changes)` with one `annotation_id`,
+`replacement_text` and `reason` per annotation. Keep the result pending author
+review. Never split a batch into single edits or apply it through publication.
+
+For a legacy single-region request, call `read_region_request` with its exact ID.
 Preserve its selection, current author text, linked evidence and base revision;
 read only the additional context needed. Submit a localized candidate with
 `propose_region_change(request_id=..., replacement_text=..., reason=...)`.

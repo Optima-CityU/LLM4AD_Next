@@ -28,7 +28,7 @@ workspace is already established. The canonical text consists of these files:
 | S9 | `9-创新点与计划.md` | Innovation and work plan |
 
 Save chapters as their work is undertaken; missing future chapters are not
-completed work. Keep `proposal-state.json` and `proposal-log.md` beside them.
+completed work. Keep `proposal-state.json` and `proposal-log.json` beside them.
 They record workflow context, not a second copy of the proposal. Do not
 hand-maintain an aggregate `proposal.md` or a parallel Typst source.
 
@@ -50,7 +50,7 @@ conversion is a separate scoped change.
 | 3 — 研究方案纲领 | Define objectives, content and key problems; revisit S1/S2/S3 where the bounded design changes their argument. | S6; related S1–S3 |
 | 4 — 研究方法 | Develop the technical route, formulation, evaluation and failure paths; reconcile references. | S7, S4 |
 | 5 — 收尾 | Derive innovations, schedule and expected outcomes; substantiate feasibility and real research foundation. Independent read-only analysis may run in parallel. | S9, S8, S5 |
-| 6 — 全文审查 | Review the whole argument, references, terminology, notation and cross-section consistency; present findings and targeted revisions for author review. | S1–S9 |
+| 6 — 全文审查 | Review the actual whole document in the existing conversation; clarify author materials, obtain content-hash chapter acknowledgements, adapt the chosen template, compile/check and request explicit final approval. | S1–S9 |
 
 These phases guide research, not frontend stage locks or backend save/export
 gates. S4 remains a continuing evidence task; S5 can use confirmed facts whenever
@@ -59,16 +59,26 @@ request for a particular chapter, iteration or different order. A local edit
 does not restart all phases. Do not invent mandatory iteration counts, length,
 venue, publication-count or percentage constraints from upstream examples.
 
-Within the agreed phase, carry out authorized research and ordinary saves.
-Before advancing each meaningful phase, summarize what was actually saved or
-remains a candidate, the evidence and open choices, and offer concrete options:
-continue with a recommended next phase, revise the current work, supply missing
-facts, or change/defer the route. Wait for the author's choice before advancing;
-do not treat silence, tool success, a helper response, a completed progress step
-or `draft_done` as that choice. A confirmation to proceed does not settle an
-unanswered scientific choice or authorize final typesetting. Ask within a phase
-when consequential alternatives require the author's decision, rather than
-requesting approval for each tool call or ordinary chapter save.
+## Matching the five visible milestones
+
+| Author request | Phases in scope | Useful handoff |
+| --- | --- | --- |
+| 明确方向 / Direction | 0 | State the question, scope, known constraints and evidence to locate. Reuse existing materials. |
+| 梳理依据 / Evidence | 1–2 | Link key claims to verified references, explain the remaining gap and value, and reconcile S1–S4. |
+| 形成方案 / Plan | 3 | Connect objectives and key questions in S6 to the approach and how each will be tested. Separate tentative assumptions. |
+| 完成草稿 / Draft | 4–5 | Check all nine chapters. Complete the authorized gaps in methods, resources, feasibility and plans. Keep missing facts explicit. |
+| 审阅导出 / Review | 6 | Reuse current review marks and template settings. Show the checked proof before the separate author approval. |
+
+A request to complete a milestone covers its grouped phases. Respect narrower
+requests, such as a single paragraph or a comparison only. Use the author's
+existing instruction when it already covers the next phase. Report progress
+without asking for a second permission between Phases 1 and 2 or 4 and 5.
+When a decision is needed, finish independent work first, then ask the related
+questions together with a recommendation and its trade-offs. Pause for missing
+facts that change the science or when the next work exceeds the agreed scope.
+An explicit request to continue across milestones is valid within that scope.
+Neither silence nor a tool result grants that instruction. Never infer chapter
+review, diff acceptance, rendering or final approval from a request to draft.
 
 ## Durable state, author choices and recovery
 
@@ -89,12 +99,12 @@ completion percentage. Preserve existing state fields and recorded evidence.
 | `revised` | A revision is saved; the author has not necessarily finalized it. |
 | `finalized` | The author explicitly accepted this section as final at the recorded revision. |
 
-Increment `iteration` for a saved draft/revision, update timestamps and append
-the actual transition to `proposal-log.md`. Record pending candidates separately;
-an unapplied diff is not a saved chapter. Keep `current_phase` at the current
-phase while awaiting its author decision; record confirmation before changing
-it. Draft readiness can justify recommending a transition, never automatic
-advancement. Phase 6 review does not automatically mark sections `finalized`.
+Increment `iteration` for a saved draft/revision and update known timestamps.
+Append the actual transition to `proposal-log.json` as part of the same save.
+Record pending candidates separately; an unapplied diff is not a saved chapter. Keep `current_phase` at the current
+phase while awaiting a real author decision. Reuse a prior explicit instruction
+to continue within scope. Do not record a separate confirmation that never
+happened. Draft readiness alone cannot grant permission. Phase 6 review does not automatically mark sections `finalized`.
 
 Use existing context fields when available; otherwise the main agent can add
 `author_context` and `phase_reviews` to this local state. For example, these are
@@ -119,6 +129,13 @@ extension fields, not a backend request schema:
 }
 ```
 
+Use `awaiting_author` only for an actual open choice. Provide a short summary
+and concrete option strings when useful. In the same save, append a ledger
+event with the matching phase and unresolved `openQuestions`. On resolution,
+record the selected answer, update the review status, and list only remaining
+questions (use `[]` when none remain). A missing field does not clear questions.
+Do not repeat a live native question in parallel or republish a resolved one.
+
 Record each confirmed fact with its author/source locator. Record selected and
 discarded routes, reasons, unresolved alternatives and the exact author message
 or decision reference and source revision when available. Preserve confirmed
@@ -126,14 +143,9 @@ prior facts and choices across turns; do not repeatedly ask for supplied facts
 or silently turn a hypothesis or open choice into a settled design. A later
 author correction supersedes the earlier fact explicitly, with its provenance
 retained. A phase confirmation records permission to advance, separately from
-section finalization and the final UI action.
+section finalization and the final confirmation permission card.
 
-Append log entries for saved work, status changes, author decisions and recovery
-events, including time, phase, method, affected chapters, summary and remaining
-questions. Preserve prior entries and evidence locators. Do not copy proposal
-text into the log as another editable source.
-
-On resume, read fresh workflow/region context, state, log and the actual existing
+On resume, read fresh workflow/region context, state, both log paths (if present), and the actual existing
 chapters or legacy sources. Compare their revisions and manual edits; current
 author text and explicit author decisions take precedence over stale ledger
 claims. If a save was interrupted, reconcile the files and publication response
@@ -159,13 +171,85 @@ cited final references. Legacy BibTeX and existing keys remain supported; do not
 force a new `references.bib` or copy its contents into a competing bibliography.
 Evidence coverage follows research claims, without numeric literature quotas.
 
-After Phase 6, present the saved chapters, remaining findings and author options
-for revision or finalization. Only the author's explicit **确认并排版** UI action
-requests platform conversion of the ordered canonical chapters to Typst/PDF.
-The model must not click it for the author, automatically generate/export
-Typst/PDF, require a compiler or treat `draft_done`/successful publication as
-final approval. Phase confirmation in chat alone does not trigger conversion.
-The platform owns generated presentation files; they are not editable duplicate
-proposal sources. Preserve saved chapters and prior successful outputs if that
-explicit export fails. Legacy documents keep their existing sources and editing
-workflow without automatic migration.
+For requested Phase 6 work, follow
+[the final review contract](proposal-final-review.md) in the existing left
+Claude conversation. The right panel shows **章审阅 → 模板 → 排版确认**.
+Start from fresh `get_proposal_finalization` context, read the complete chapters
+and clarify consequential missing facts through native `AskUserQuestion` using
+the current conversation's language preferences. The proposal's requested
+writing language remains separate. Do not infer answers or fabricate author
+materials. User UI chapter acknowledgements bind individual content hashes;
+scientific edits require normal guarded publication and renewed marks for
+changed chapters before rendering. Template-only changes retain unchanged
+chapter acknowledgements.
+
+The main assistant reads the actual selected template resources/API, writes a
+derived adapter to
+`/workspace/.research/drafts/typesetting/<source-id>/layout.typ` and calls
+`render_final_document` with the current source ID/hash. Canonical Markdown is
+read-only during adaptation; no second proposal body is authored. Show the
+actual whole-PDF findings and preserve earlier outputs on failure. Use the
+current conversation/profile rather than a hidden model job or another chat.
+
+`confirm_final_document` ALWAYS requires its native user permission card for
+the exact checked source/build. Phase confirmation, `draft_done`, saved source
+or successful rendering cannot substitute for that approval. After it succeeds,
+server finalization metadata records completion separately. Do not rewrite
+`proposal-state.json` or `proposal-log.json`, or publish another source revision,
+for post-confirmation bookkeeping. Complete permitted source/state/log saves
+before the final render. Existing legacy documents retain their source format
+and editing workflow without automatic migration.
+
+## Writing log entries
+
+Write only to `writing_log_path` from workflow context (the exact source-root
+`proposal-log.json`). Read the saved file first. Start with
+`{"schemaVersion": 1, "entries": []}` only if it is absent. Read any
+`legacy_writing_log_path` (`proposal-log.md`) for recovery; keep its bytes and
+evidence locators intact. Do not copy old Markdown entries into JSON or write to
+both logs. If an existing JSON log is invalid, do not replace it with an empty
+one; flag the problem and check the saved history.
+
+Append records in order, leaving every existing record unchanged. Use
+`checkpoint` for meaningful saves, `status_change` for actual transitions,
+`author_decision` for an explicit author choice, and `recovery` for a substantive
+recovery after reconciling saved sources. Each entry must have a unique nonblank
+string `id`, one of those `kind` values, and a nonblank string `title`. `id`
+identifies the event, not the logical step; use `stepId` only when it links to a
+known `report_workflow_step` record. Optional `stepId`, `recordedAt`, `phase`,
+`method`, `status` and `summary` must be nonblank strings when present.
+Keep recorded time verbatim (ISO or recorded text); omit it when unknown.
+Optional `affectedChapters`, `evidence` and `openQuestions` are arrays of strings.
+Omit unknown fields rather than guessing, using null, or inventing placeholders.
+Do not add undocumented keys or duplicate proposal text in the log.
+
+```json
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "methods-checkpoint-01",
+      "kind": "checkpoint",
+      "title": "保存研究方法初稿",
+      "recordedAt": "2026-09-14T14:20:00+08:00",
+      "phase": "Phase 4",
+      "method": "Methods and evaluation",
+      "status": "draft_done",
+      "affectedChapters": ["S7", "S4"],
+      "summary": "Saved the evaluation plan and reconciled its citations.",
+      "evidence": ["Author notes, evaluation discussion, paragraph 2"],
+      "openQuestions": ["Confirm the primary evaluation metric with the author."]
+    }
+  ]
+}
+```
+
+Publish the log with ordinary source/state changes using `publish_research_revision`.
+Phase 6 layout/confirmation uses server finalization metadata; do not publish a
+log-only completion revision after the final render or confirmation.
+Batch meaningful events instead of publishing every live progress signal. An
+unaccepted candidate is not saved timeline history; never log its contents as
+accepted in a separate revision. If publication conflicts, take the current
+saved ledger as the base, keep its ordered entries, and reconcile only the new
+records before retrying. Neither a successful save nor a live step implies
+phase approval or finalization.

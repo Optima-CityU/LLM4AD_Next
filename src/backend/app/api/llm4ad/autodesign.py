@@ -61,7 +61,7 @@ async def get_task_build_history(
     if session_id != f"{workspace_id.hex}-autodesign":
         raise HTTPException(status_code=404, detail="AutoDesign build history not found")
     headers = {"x-llm4ad-runtime-token": paper_workspace_runtime_token(workspace_id)}
-    history_url = _runtime_upstream_url(workspace_id, f"api/providers/sessions/{session_id}/messages")
+    history_url = _runtime_upstream_url(workspace_id, f"sessions/{session_id}")
     try:
         async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
             try:
@@ -78,11 +78,39 @@ async def get_task_build_history(
                 await _wait_until_ready(workspace_id)
             response = await client.get(history_url, headers=headers, params={"limit": 50, "offset": offset})
             response.raise_for_status()
-            history = response.json()["data"]
+            history = response.json()
     except (DockerException, httpx.HTTPError, KeyError, ValueError) as exc:
         raise HTTPException(status_code=502, detail="Could not read AutoDesign build history") from exc
 
-    return service.build_history_page(history, offset)
+    page = service.build_history_page(history, offset)
+    if isinstance(getattr(task, "id", None), uuid.UUID):
+        session = db.get(models.AutoDesignSession, workspace_id)
+        if session:
+            source = session.published_task_id
+            page.source_task_id = source
+            page.inherited = source is not None and source != task.id
+    return page
+
+
+@router.get("/journal")
+def read_design_journal(
+    db: SessionDep, current_user: CurrentUser, task_id: uuid.UUID | None = None, workspace_id: uuid.UUID | None = None
+) -> dict:
+    """Read the selected version's trace without preparing a live runtime."""
+    from app.services.autodesign_journal import read_journal
+
+    return read_journal(db, current_user, task_id=task_id, workspace_id=workspace_id)
+
+
+@router.get("/journal/{event_id}/snapshot")
+def read_design_snapshot(
+    event_id: str, path: str, db: SessionDep, current_user: CurrentUser,
+    task_id: uuid.UUID | None = None, workspace_id: uuid.UUID | None = None,
+) -> dict:
+    """Read one redacted file from an authorized historical manifest."""
+    from app.services.autodesign_journal import read_snapshot
+
+    return read_snapshot(db, current_user, event_id=event_id, path=path, task_id=task_id, workspace_id=workspace_id)
 
 
 @router.get("/sessions/{session_id}", response_model=schemas.AutoDesignSessionResponse)

@@ -57,6 +57,13 @@ def transport(bridge, monkeypatch):
     ("tool", "kwargs", "operation", "task_id", "arguments"),
     [
         ("get_task_context", {}, "context", None, {}),
+        (
+            "publish_design_artifact",
+            {"kind": "design_brief", "content": {"objective": "Minimize cost"}, "base_revision": "current", "task_id": TASK_ID},
+            "record_artifact",
+            TASK_ID,
+            {"kind": "design_brief", "content": {"objective": "Minimize cost"}, "base_revision": "current"},
+        ),
         ("get_memory_context", {}, "memory_context", None, {}),
         ("get_memory_context", {"task_id": TASK_ID}, "memory_context", TASK_ID, {}),
         ("list_memory_cards", {}, "memory_list", None, {"scope": "user", "page": 1, "page_size": 20}),
@@ -257,6 +264,7 @@ def test_official_mcp_stdio_startup_and_schemas():
     schemas = asyncio.run(inspect())
     assert set(schemas) == {
         "get_task_context",
+        "publish_design_artifact",
         "get_memory_context",
         "list_memory_cards",
         "save_memory_card",

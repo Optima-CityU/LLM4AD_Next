@@ -1,0 +1,79 @@
+--- upstream/neurips.typ
++++ neurips.typ
+@@ -10,11 +10,11 @@
+  */
+ 
+ // Re-export `neurips2023` rule as a general one.
+-#import "/neurips2023.typ": neurips2023 as neurips
++#import "neurips2023.typ": neurips2023 as neurips
+ 
+-#import "/neurips2023.typ": font, neurips2023, paragraph, url
+-#import "/neurips2024.typ": neurips2024
+-#import "/neurips2025.typ": neurips2025
++#import "neurips2023.typ": font, neurips2023, paragraph, url
++#import "neurips2024.typ": neurips2024
++#import "neurips2025.typ": neurips2025
+ 
+ // Horizontal lines in table taken from booktabs.
+-#import "/neurips2024.typ": botrule, midrule, toprule
++#import "neurips2024.typ": botrule, midrule, toprule
+--- upstream/neurips2024.typ
++++ neurips2024.typ
+@@ -7,7 +7,7 @@
+  * [1]: https://neurips.cc/Conferences/2024
+  */
+ 
+-#import "/neurips2023.typ": font, neurips2023, paragraph, url
++#import "neurips2023.typ": font, neurips2023, paragraph, url
+ 
+ // Workaround for the lack of an `std` scope.
+ #let std-bibliography = bibliography
+--- upstream/neurips2025.typ
++++ neurips2025.typ
+@@ -7,7 +7,7 @@
+  * [1]: https://neurips.cc/Conferences/2024
+  */
+ 
+-#import "/neurips2023.typ": font, neurips2023, paragraph, url
++#import "neurips2023.typ": font, neurips2023, paragraph, url
+ 
+ // Workaround for the lack of an `std` scope.
+ #let std-bibliography = bibliography
+
+--- neurips2023.typ (local dependencies and fonts)
++++ neurips2023.typ
+@@ -453,16 +453,18 @@
+-  // Render abstract.
+-  block(width: 100%, {
+-    set text(size: 10pt)
+-    set text(size: font.normal)
+-    set par(leading: 0.43em)  // Original 0.55em (or 0.45em?).
+-
+-    // NeurIPS instruction tels that font size of `Abstract` must equal to 12pt
+-    // but there is not predefined font size.
+-    align(center, text(size: 12pt)[*Abstract*])
+-    v(0.215em)  // Original 0.5ex.
+-    show: lineno.with(accepted, aux)
+-    pad(left: 0.5in, right: 0.5in, abstract)
+-    v(0.43em)  // Original 0.5ex.
+-  })
+-
+-  v(0.43em / 2)  // No idea.
++  if abstract != none and abstract != [] {
++    // Render abstract.
++    block(width: 100%, {
++      set text(size: 10pt)
++      set text(size: font.normal)
++      set par(leading: 0.43em)  // Original 0.55em (or 0.45em?).
++
++      // NeurIPS instruction tels that font size of `Abstract` must equal to 12pt
++      // but there is not predefined font size.
++      align(center, text(size: 12pt)[*Abstract*])
++      v(0.215em)  // Original 0.5ex.
++      show: lineno.with(accepted, aux)
++      pad(left: 0.5in, right: 0.5in, abstract)
++      v(0.43em)  // Original 0.5ex.
++    })
++
++    v(0.43em / 2)  // No idea.
++  }

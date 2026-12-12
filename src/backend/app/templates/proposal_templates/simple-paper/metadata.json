@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "id": "simple-paper",
+  "name": "SimplePaper",
+  "description": "Complete upstream Chinese academic/report template with documented licensed offline-font substitutions; real sample content, not an institutional compliance claim.",
+  "version": "2e72c65032ef8ab19bc24fdd0cdb182f8cec27a7-open-fonts.3",
+  "verified": true,
+  "category": "academic",
+  "upstream_url": "https://github.com/jinhao-huang/SimplePaper",
+  "upstream_revision": "2e72c65032ef8ab19bc24fdd0cdb182f8cec27a7",
+  "upstream_commit_date": "2025-04-16T10:39:53+08:00",
+  "discovery_url": "https://github.com/typst-cn/awesome-typst-cn",
+  "license": "MIT",
+  "attribution": "Copyright (c) 2024 1bitbool. Local changes cover licensed offline fonts, block headings and compatible paragraph spacing.",
+  "entry_path": "simplepaper.typ",
+  "exported_function": "project",
+  "api": {
+    "signature": "project(title: \"\", authors: (), abstract: none, keywords: (), body)",
+    "authors": "Tuple of dictionaries: name required, organization and email optional; never bare strings.",
+    "bibliography": "Sets gb-7714-2015-numeric; body must emit bibliography once when needed.",
+    "other_exports": [
+      "problem-counter",
+      "problem",
+      "solution"
+    ]
+  },
+  "style_paths": [
+    "simplepaper.typ",
+    "LICENSE.txt",
+    "ATTRIBUTION.md",
+    "metadata.json",
+    "upstream/simplepaper.typ",
+    "upstream/README.md",
+    "patches/open-fonts.patch.txt",
+    "validation.json",
+    "markdown.typ",
+    "layout-plan.json"
+  ],
+  "sample": {
+    "source": "sample.typ",
+    "pdf": "sample.pdf",
+    "thumbnail": "sample.png",
+    "content_label": "Demonstration only / 模板样例，不是用户的研究计划",
+    "resources": [
+      "sample-image.svg",
+      "sample-references.bib"
+    ],
+    "pages": 2
+  },
+  "adaptation": {
+    "patch": "patches/open-fonts.patch.txt",
+    "changed_lines": [
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      37,
+      38,
+      47,
+      48,
+      50,
+      52,
+      91,
+      92
+    ],
+    "layout_logic_changed": true,
+    "limitations": [
+      "Five FangZheng typeface distinctions replaced by one Noto Serif CJK SC family; metrics and line breaks differ."
+    ],
+    "changes": "Offline fonts, block-level headings and paragraph-safe indentation. The Markdown adapter preserves authored heading labels."
+  },
+  "dependencies": {
+    "remote_packages": [],
+    "local_imports": [],
+    "proprietary_fonts_required": false,
+    "typst_python_binding": "0.13.7",
+    "font_provisioning_script": "src/frontend/scripts/fetch-typst-fonts.sh",
+    "font_provisioning_sha256": "bd2dc8a03db8cb57385b468f60e6386bc42c6668d7218ea28658d60c8c0fcc7a",
+    "font_paths": [
+      "TYPST_FONT_DIR",
+      "/app/typst-fonts",
+      "src/frontend/public/typst-fonts"
+    ],
+    "fonts": [
+      {
+        "file": "DejaVuSansMono-Bold.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono-Bold.ttf"
+      },
+      {
+        "file": "DejaVuSansMono-BoldOblique.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "91713a71d550bba22c2a6b2bb2a9ad8f9a159e12e4e9f0a5b2677998ba21213e",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono-BoldOblique.ttf"
+      },
+      {
+        "file": "DejaVuSansMono-Oblique.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "742097840c541870e8d6dc5c9b37bb1ceeea6c0dedd1d475faf903ef9df734b0",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono-Oblique.ttf"
+      },
+      {
+        "file": "DejaVuSansMono.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono.ttf"
+      },
+      {
+        "file": "LibertinusSerif-Bold.otf",
+        "family": "Libertinus Serif",
+        "sha256": "0264914210ed51b3231ebc92ce529e9f2e166ba9eebf0cd4a579558690a27b64",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/LibertinusSerif-Bold.otf"
+      },
+      {
+        "file": "LibertinusSerif-BoldItalic.otf",
+        "family": "Libertinus Serif",
+        "sha256": "47a665259f09f554f5d133d7718cdad43ff462c6a6b2328f38023465e62d57ce",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/LibertinusSerif-BoldItalic.otf"
+      },
+      {
+        "file": "LibertinusSerif-Italic.otf",
+        "family": "Libertinus Serif",
+        "sha256": "9a393d63d6e05f620d3dc0190dfd35a8ede58c0808cf0fc9de7fcb9c723e4c24",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/LibertinusSerif-Italic.otf"
+      },
+      {
+        "file": "LibertinusSerif-Regular.otf",
+        "family": "Libertinus Serif",
+        "sha256": "fcf06307a77367394fcb0ccb241e59eea70dba3d732be309647611224679c733",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/LibertinusSerif-Regular.otf"
+      },
+      {
+        "file": "LibertinusSerif-Semibold.otf",
+        "family": "Libertinus Serif,Libertinus Serif Semibold",
+        "sha256": "a4b3f28e85881db34695c1f005e4c79233a6caf3a2bd286c9b418c025fb99308",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/LibertinusSerif-Semibold.otf"
+      },
+      {
+        "file": "LibertinusSerif-SemiboldItalic.otf",
+        "family": "Libertinus Serif,Libertinus Serif Semibold Italic",
+        "sha256": "397f0d7aba35ae6a988948ae046c14c6b1e0d270fcc6e292b8bc29fd625c6101",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/LibertinusSerif-SemiboldItalic.otf"
+      },
+      {
+        "file": "NewCMMath-Bold.otf",
+        "family": "NewComputerModernMath",
+        "sha256": "8956f7ef6c212ea647fe689abb66a3f3359126abcbb673fb58f3ecf033c7d1a7",
+        "license": "GUST-Font-License",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/NewCMMath-Bold.otf"
+      },
+      {
+        "file": "NewCMMath-Book.otf",
+        "family": "NewComputerModernMath",
+        "sha256": "b2e655d5cae5ab9569fa6f5d94e929156fe70bd3548d916b4b23d1a1c1a55693",
+        "license": "GUST-Font-License",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/NewCMMath-Book.otf"
+      },
+      {
+        "file": "NewCMMath-Regular.otf",
+        "family": "NewComputerModernMath",
+        "sha256": "bfd2f9b22caacd41b8b29cfe3f6d72f976f221a65362e07eda35cbae863721b7",
+        "license": "GUST-Font-License",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/NewCMMath-Regular.otf"
+      },
+      {
+        "file": "NotoSerifCJKsc-Bold.otf",
+        "family": "Noto Serif CJK SC",
+        "sha256": "0feeb1eab90b813be5fb493324b3bebbe6ef8d8e35ba562601587e5f7a26d052",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Bold.otf"
+      },
+      {
+        "file": "NotoSerifCJKsc-Regular.otf",
+        "family": "Noto Serif CJK SC",
+        "sha256": "9ccb922287f4b4a941ace82321ee6e1ff6340eb53f1c13b0e6285a117d1b0057",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Regular.otf"
+      }
+    ]
+  },
+  "source_sha256": {
+    "simplepaper.typ": "d84f37dea47ca38f3a08cd44ab1925415343612f6f0e1c5eaefa30aa6558fcb5",
+    "LICENSE": "9910e65012bf17ae3bf7c2a57e5f752b60245e8648d53eda4954278efc7609d5",
+    "README.md": "2dce3708d28639773b73da9a604f13d1c8db1451096e243dc670cabbf3fa866e",
+    "examples/example.typ": "5cd3aa88ef03595b44a8bfb55d94066fdc67c08f2cc8ebeb34c2d7ceba289a37",
+    "examples/homework.typ": "cc551129ea9c1069cdaff783e5e318445b2f25cd9f064145cfb963dc57de2f31",
+    "examples/simplepaper.typ": "d84f37dea47ca38f3a08cd44ab1925415343612f6f0e1c5eaefa30aa6558fcb5",
+    "examples/ref.bib": "b0f2aa732b532efceee13917ac6d2b8dac9ae097653fe2c4645708d9d5923433"
+  },
+  "verification": {
+    "report": "validation.json",
+    "command": "python -I src/backend/app/templates/proposal_templates/simple-paper/validate_sample.py",
+    "actual_application_worker": true,
+    "fresh_root_and_empty_cache": true,
+    "network_isolated": true,
+    "system_fonts_ignored": true,
+    "root_escape_denied": true,
+    "features": [
+      "Chinese",
+      "formula",
+      "local SVG image",
+      "table",
+      "cross-references",
+      "BibTeX bibliography",
+      "multi-row authors",
+      "problem and solution",
+      "header and pagination"
+    ],
+    "warnings": []
+  },
+  "hash_manifest_excludes": [
+    "metadata.json"
+  ],
+  "asset_sha256": {
+    ".gitignore": "18a7916d0f086495382dda5e73d0d35c2c06dddfbc7c6d0aad2da6485e222e70",
+    "ATTRIBUTION.md": "aeef922ef3590c953e4bf6cc92931525ead3415449888c6a15e015cca33fe3eb",
+    "LICENSE.txt": "9910e65012bf17ae3bf7c2a57e5f752b60245e8648d53eda4954278efc7609d5",
+    "layout-plan.json": "661ea42cd0f29357860a7ee9dc865dc9e81609c741f8058bf1912ee3ddc12627",
+    "markdown.typ": "37b0b8b827ab5f01b3e2e69b21b9a0d9c57d9ded654693d763c334adaf83dfae",
+    "patches/open-fonts.patch.txt": "035ea95057a4657adb4fbc7acff89987ba2bcb14cb044f2a32c422b8b9f21d47",
+    "sample-image.svg": "f8658cfd76cf1c494c27821d24aef99d48c9073bd09d1643b11c089f52437996",
+    "sample-references.bib": "0cf4646877b4cda7cad750073c703f89c65eb265893134e598f0f4732d537dff",
+    "sample.pdf": "a8fc52c87077102ef11c897eb5170efe4f22dd719c4782328cc5ba2d130af4cb",
+    "sample.png": "69266602861c01f95f19594165f6f52eb4c12a33deb02b51d33b3f11de80e8bf",
+    "sample.typ": "45d39380e223a579c28737499f445bd0141c71cc6b45f5f88ad73576504115d4",
+    "simplepaper.typ": "d7c9e10b79d5eb32844f0593dc970751842fbe73101ac0a45d2ced7a5427e3bd",
+    "upstream/README.md": "2dce3708d28639773b73da9a604f13d1c8db1451096e243dc670cabbf3fa866e",
+    "upstream/simplepaper.typ": "d84f37dea47ca38f3a08cd44ab1925415343612f6f0e1c5eaefa30aa6558fcb5",
+    "validate_sample.py": "7905819e2e5dfd35b033d9f2e1508bf5204ee3467cbcb5c6e5782d3c0575a7f8",
+    "validation.json": "d961c76195a520066caa8505381280f9d3b304012ce3a3377ec8e7971af6d188"
+  },
+  "adapter_version": "1",
+  "numbering_owner": "source"
+}

@@ -29,10 +29,11 @@ CACHE_DIR="${TYPST_FONT_CACHE_DIR:-}"
 
 TYPST_ASSETS="https://cdn.jsdelivr.net/gh/typst/typst-assets@v0.13.1/files/fonts"
 TYPST_DEV_ASSETS="https://cdn.jsdelivr.net/gh/typst/typst-dev-assets@v0.13.1/files/fonts"
+TEX_GYRE_ASSETS="${TYPST_TEX_GYRE_BASE_URL:-https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype}"
+INCONSOLATA_ASSETS="${TYPST_INCONSOLATA_BASE_URL:-https://cdn.jsdelivr.net/gh/googlefonts/Inconsolata@39212f90dae56b526abc65121a7039a542eb11f9/fonts/ttf}"
 
-# Entries are <file name>:<assets|dev>:<sha256>. `assets` and `dev` are the two
-# upstream repositories, which do not hold the same files, so the source of each
-# file matters.
+# Entries are <file name>:<assets|dev|tex-gyre|inconsolata>:<sha256>. Conference templates
+# use GUST TeX Gyre 2.501 static fonts; source identity and checksums matter.
 FONTS=(
   "DejaVuSansMono-Bold.ttf:assets:bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769"
   "DejaVuSansMono-BoldOblique.ttf:assets:91713a71d550bba22c2a6b2bb2a9ad8f9a159e12e4e9f0a5b2677998ba21213e"
@@ -63,6 +64,20 @@ FONTS=(
   "NotoSerifCJKtc-Regular.otf:dev:9bfeda3cf71ff41ebdcfe0b61ca8284564b8d23fe458ff151eb8739236d5dd7a"
   "Roboto-Regular.ttf:dev:797e35f7f5d6020a5c6ea13b42ecd668bcfb3bbc4baa0e74773527e5b6cb3174"
   "Ubuntu-Regular.ttf:dev:66fea9c00091f25eb8a526548023b6154785876a900af2d8f472922689698163"
+  "texgyretermes-regular.otf:tex-gyre:cc3fe7c707b81428d23d54df3eadd9228a2bf6a4d43125d94df56f5f63134659"
+  "texgyretermes-bold.otf:tex-gyre:2fb3e952065fa153c7e4e64e04b98b9d79225739b6025aa3f0f0782d299ff61e"
+  "texgyretermes-italic.otf:tex-gyre:6dd103a1672e50568cd2f8a706ccd48443d44d7d073a59d2286f4e6f746575d6"
+  "texgyretermes-bolditalic.otf:tex-gyre:1bf6af99cb0e26c12951317032d79b96ae009551e59ccf02a5b24f325ecfec87"
+  "texgyreheros-regular.otf:tex-gyre:6ae1a09d5a940367b7aaaa91ee8bd8a2c333bfe193e7096e23f931357d62081f"
+  "texgyreheros-bold.otf:tex-gyre:b170162835f4efc288886dd4231406dc47e19b614cf4416836635599d44a7d60"
+  "texgyreheros-italic.otf:tex-gyre:6473df7fa107b3fb4be38973710afe22b0640c2ac076d5337cf126bed9aa108c"
+  "texgyreheros-bolditalic.otf:tex-gyre:166fc6d068d9c9974281555cb3d730365537a9b676ab269bb5163f5a75496505"
+  "texgyrecursor-regular.otf:tex-gyre:0667deb48aa0e88be8f499c4d308e8b9116f290e7f969b0f5a34ee15c9644272"
+  "texgyrecursor-bold.otf:tex-gyre:95e9755bfa05759e8d1f8fba21a919ba46091e1275aeb5bf831dffd9c93b041e"
+  "texgyrecursor-italic.otf:tex-gyre:545f24a2a9e5dd5ace865fe5e80134f55a37794b36e26abae5424aebff600056"
+  "texgyrecursor-bolditalic.otf:tex-gyre:6aa5c41f489b898aa890c543e7dcd5e732c63894babc65569e01ee7e46533d82"
+  "Inconsolata-Regular.ttf:inconsolata:ab56ea18c5c24d2b909261f0c63a14f9576dfabaf2e9ebd353062aa4149cefc7"
+  "Inconsolata-Bold.ttf:inconsolata:a33bab199e02c06da55d8136746659686f1974c6a390c3bd1ada6361c607ee9a"
 )
 
 mkdir -p "$DEST"
@@ -101,6 +116,10 @@ for entry in "${FONTS[@]}"; do
   base="$TYPST_ASSETS"
   if [ "$repo" = "dev" ]; then
     base="$TYPST_DEV_ASSETS"
+  elif [ "$repo" = "tex-gyre" ]; then
+    base="$TEX_GYRE_ASSETS"
+  elif [ "$repo" = "inconsolata" ]; then
+    base="$INCONSOLATA_ASSETS"
   fi
 
   target="$DEST/$name"

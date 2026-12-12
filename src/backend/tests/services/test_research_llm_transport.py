@@ -110,6 +110,33 @@ def test_retryable_statuses_do_not_retry_auth_or_ignore_cooldowns(policy, status
     assert policy[0].call_args.kwargs["notify"] is True
 
 
+@pytest.mark.parametrize("retry", [True, False])
+def test_explicit_upstream_no_retry_is_terminal(policy, retry):
+    """Do not override a provider's explicit terminal retry policy."""
+    calls = []
+
+    async def handler(request):
+        calls.append(request)
+        return httpx.Response(504, headers={"x-should-retry": "false"}, content=b"terminal")
+
+    async def exercise():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            response, _, first = await transport.open_research_response(
+                client,
+                lambda: client.build_request("POST", "https://model.invalid"),
+                workspace_id="workspace",
+                session_id="session",
+                retry=retry,
+            )
+            assert response.status_code == 504
+            assert first is None
+            await response.aclose()
+
+    asyncio.run(exercise())
+    assert len(calls) == 1
+    assert policy[0].call_args.kwargs["retrying"] is False
+
+
 def test_partial_output_is_not_replayed(policy):
     """A stream failure after output must not duplicate a response or tool request."""
     calls = []

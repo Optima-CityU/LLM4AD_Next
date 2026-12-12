@@ -1,0 +1,5 @@
+# NSFC compatibility sample
+
+This is the existing LLM4AD compatibility presentation layer, not a newly imported complete NSFC template and not a claim of funder or institution compliance. `nsfc-proposal.typ` is an exact copy of `../../nsfc-proposal.typ`; its embedded MIT notice credits Copyright (c) 2024 Readon and commit `39e6baf84a3db6691c2e3c95134a7dbb97f1de6b` of https://github.com/Readon/NSFC-application-template-typst . Existing customized project copies are not replaced by these sample assets.
+
+`sample.typ` is clearly labeled demonstration content. `sample.pdf` is genuinely compiled with the supported root/network-isolated worker and existing licensed bundled fonts; `sample.png` is its rasterized first page. The SimplePaper sibling's `validate_sample.py` exercises both samples. Font provisioning remains the pinned existing `src/frontend/scripts/fetch-typst-fonts.sh`; no new or proprietary fonts are required. See the sibling `simple-paper/ATTRIBUTION.md` for font licenses and offline reproduction instructions.

@@ -264,7 +264,10 @@ def test_utf16_selection_applies_only_the_exact_occurrence(regions):
     assert region(regions).content == "A😀B old text new text C"
     db.refresh(workspace)
     assert workspace.rebuttal_context["chair_message"] == before_context["chair_message"]
-    assert workspace.rebuttal_context["rendered"] == before_context["rendered"]
+    assert workspace.rebuttal_context["rendered"] == {
+        **before_context["rendered"],
+        "needs_assembly": True,
+    }
     assert (
         paper_regions.apply_request(
             db, user, workspace.id, request.id, schemas.PaperRegionApply(base_revision=target.revision)

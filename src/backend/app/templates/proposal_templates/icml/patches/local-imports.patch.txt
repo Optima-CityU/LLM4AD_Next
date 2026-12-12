@@ -1,0 +1,59 @@
+--- upstream/icml.typ
++++ icml.typ
+@@ -5,14 +5,14 @@
+  */
+ 
+ // Reexport styling rule.
+-#import "/icml2024.typ": icml2024
+-#import "/icml2025.typ": icml2025
++#import "icml2024.typ": icml2024
++#import "icml2025.typ": icml2025
+ 
+ // Reexport utility routine.
+-#import "/icml2024.typ": vruler
++#import "icml2024.typ": vruler
+ 
+ // Reexport constants and definitions.
+-#import "/icml2024.typ": font
++#import "icml2024.typ": font
+ 
+ // Tickness values are taken from booktabs.
+ #let toprule = table.hline(stroke: (thickness: 0.08em))
+@@ -23,7 +23,7 @@
+  * Initialize and customize @preview/lemmify package.
+  */
+ 
+-#import "@preview/lemmify:0.1.7": (
++#import "vendor/lemmify-0.1.7/src/lib.typ": (
+   default-theorems, new-theorems, thm-numbering-heading)
+ 
+ #let thm-styling(
+--- upstream/icml2025.typ
++++ icml2025.typ
+@@ -4,7 +4,7 @@
+  * International Conference on Machine Learning (ICML) 2025.
+  */
+ 
+-#import "/icml2024.typ": icml2024
++#import "icml2024.typ": icml2024
+ 
+ #let public-notice = [
+   _Proceedings of the 42#super[nd] International Conference on Machine
+
+--- icml2024.typ (local dependencies and fonts)
++++ icml2024.typ
+@@ -455,6 +455,8 @@
+-    // Render abstract.
+-    // ICML instruction tels that font size of `Abstract` must equal to 11 but
+-    // it does not like so.
+-    align(center, text(size: font.large, [*Abstract*]))
+-    pad(left: 2em, right: 2em, abstract)
+-    v(0.12in)
++    if abstract != none and abstract != [] {
++      // Render abstract.
++      // ICML instruction tels that font size of `Abstract` must equal to 11 but
++      // it does not like so.
++      align(center, text(size: font.large, [*Abstract*]))
++      pad(left: 2em, right: 2em, abstract)
++      v(0.12in)
++    }

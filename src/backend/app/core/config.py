@@ -410,13 +410,17 @@ class Settings(BaseSettings):
     PAPER_WORKSPACE_IDLE_TIMEOUT_SECONDS: int = 2 * 60 * 60
     PAPER_WORKSPACE_CLEANUP_INTERVAL_SECONDS: int = 10 * 60
 
-    # Research chats retry transport failures before forwarding response bytes.
-    PAPER_MODEL_MAX_RETRIES: int = Field(default=2, ge=0)
+    # Native clients or legacy gateways own bounded retries, never both layers.
+    PAPER_MODEL_MAX_RETRIES: int = Field(default=4, ge=0)
     PAPER_MODEL_RETRY_DELAY_SECONDS: float = Field(default=1, ge=0)
+    PAPER_MODEL_NATIVE_RETRY_DELAY_SECONDS: float = Field(default=5, ge=0, allow_inf_nan=False)
+    # Bound stalled uploads without imposing a model response deadline.
+    PAPER_MODEL_WRITE_TIMEOUT_SECONDS: float = Field(default=30, gt=0)
     # The former first-response setting also capped retry delays.
     PAPER_MODEL_MAX_RETRY_WAIT_SECONDS: float = Field(
         default=60,
         gt=0,
+        allow_inf_nan=False,
         validation_alias=AliasChoices(
             "PAPER_MODEL_MAX_RETRY_WAIT_SECONDS",
             "PAPER_MODEL_FIRST_RESPONSE_TIMEOUT_SECONDS",

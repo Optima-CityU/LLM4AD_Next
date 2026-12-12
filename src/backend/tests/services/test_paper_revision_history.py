@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import uuid
 
 import pytest
 from fastapi import FastAPI, HTTPException
@@ -230,6 +231,37 @@ def test_restore_copies_source_and_all_outputs_forward(revision_db):
     assert workspace.rebuttal_entries[0]["id"] == "reply-a"
     assert review.object_key == "original-review.md"
     assert all(storage.objects[key] == raw for key, raw in old_objects.items())
+
+
+@pytest.mark.parametrize("legacy_entry", ["proposal.md", "legacy.typ"])
+def test_restore_legacy_proposal_log_without_synthesizing_json(revision_db, legacy_entry):
+    """Restoring a predecessor copies its original Markdown log without migration."""
+    db, user, _workspace, _source, _review, storage = revision_db
+    from app.services.paper_workflow_coordinator import workflow_context
+
+    workspace = models.PaperWorkspace(user_id=user.id, title="Legacy proposal", mode="proposal")
+    workspace.proposal_entry_path = legacy_entry
+    db.add(workspace)
+    db.flush()
+    legacy_log = b"# Old writing log\r\n\r\n## Recorded at author meeting\r\nEvidence.\r\n"
+    entries = [(legacy_entry, b"Author's proposal"), ("proposal-log.md", legacy_log)]
+    legacy = paper_service._create_source_version(db, workspace, entries, change_summary="Legacy proposal")
+    target = history.get_history(db, user, workspace.id).current_revision_id
+    ledger = b'{"schemaVersion":1,"entries":[{"id":"later","kind":"checkpoint","title":"A later draft"}]}'
+    newer = paper_service._create_source_version(
+        db, workspace, [*entries, ("proposal-log.json", ledger)], parent=legacy, change_summary="New ledger"
+    )
+    originals = dict(storage.objects)
+    request = PaperHistoryRestoreRequest(expected_state_hash=history.current_state_hash(db, workspace))
+    restored = history.restore_revision(db, user, workspace.id, target, request)
+    current = db.get(models.PaperSourceVersion, restored.source_version_id)
+    assert restored.origin == "restore" and current.id not in {legacy.id, newer.id}
+    assert dict(paper_service._source_entries(current)) == dict(entries)
+    assert all(storage.objects[key] == data for key, data in originals.items())
+    context = workflow_context(db, workspace)
+    assert context["writing_log_path"] == "proposal-log.json"
+    assert context["legacy_writing_log_path"] == "proposal-log.md"
+    assert "chapter_state_path" not in context
 
 
 @pytest.mark.parametrize("change", ["output", "review", "source", "revision"])
@@ -668,3 +700,108 @@ def test_routes_expose_contract_authenticated_downloads_and_restore_guards(revis
             ).status_code
             == 404
         )
+
+
+@pytest.mark.parametrize("prior", ["", "Last assembled version"])
+def test_manuscript_history_distinguishes_saved_points_and_last_assembly(revision_db, prior):
+    """Keep pending entry edits visible without synthesizing an empty document."""
+    db, user, workspace, *_ = revision_db
+    workspace.rebuttal_context = {"rendered": {"text": prior, "needs_assembly": True}}
+    revision = capture(revision_db)
+    assert history.get_file(
+        db, user, workspace.id, revision.id, "outputs/rebuttal/reply-a.md"
+    ).content == ("Exact response.\r\n")
+    if prior:
+        assert (
+            history.get_file(db, user, workspace.id, revision.id, "outputs/rebuttal.md").content
+            == prior
+        )
+    else:
+        missing = history.get_file(db, user, workspace.id, revision.id, "outputs/rebuttal.md")
+        assert not missing.exists and missing.content is None
+
+
+def test_manuscript_review_revision_checks_metadata_even_with_identical_text(revision_db):
+    """Reject an older tab after only the report's author-facing title changed."""
+    from app.schemas.paper import PaperReviewResponse, PaperReviewUpdate
+
+    db, user, _, _, review, storage = revision_db
+    content = storage.objects[review.object_key].decode()
+    review.content_hash = hashlib.sha256(content.encode()).hexdigest()
+    db.add(review)
+    db.commit()
+    original = PaperReviewResponse.model_validate(review).revision
+    assert original
+    review.title = "Clarified by another tab"
+    db.add(review)
+    db.commit()
+    update = PaperReviewUpdate(
+        base_revision=original, content=content, reviewer_label="Reviewer A", title="Local changes"
+    )
+    before = dict(storage.objects)
+    with pytest.raises(HTTPException) as conflict:
+        paper_service.update_reviewer_feedback(db, user, review.id, update)
+    assert conflict.value.status_code == 409
+    assert storage.objects == before
+    assert review.title == "Clarified by another tab"
+    update.base_revision = PaperReviewResponse.model_validate(review).revision
+    saved = paper_service.update_reviewer_feedback(db, user, review.id, update)
+    assert saved.title == "Local changes"
+    assert PaperReviewResponse.model_validate(saved).revision != update.base_revision
+
+
+def test_workspace_read_keeps_legacy_response_without_inventing_target(revision_db):
+    """Render older answers as evidence without weakening the publication schema."""
+    from pydantic import ValidationError
+
+    from app.schemas.paper import PaperWorkspaceSummary, RebuttalEntry
+
+    _, _, workspace, _, review, _ = revision_db
+    legacy = {"reviewer_id": str(review.id), "response": "Earlier response without an ID.\n"}
+    saved = copy.deepcopy(legacy)
+    workspace.rebuttal_entries = [legacy]
+    result = PaperWorkspaceSummary.model_validate(workspace)
+    assert result.rebuttal_entries[0].id == ""
+    assert result.rebuttal_entries[0].response == saved["response"]
+    assert workspace.rebuttal_entries == [saved]
+    with pytest.raises(ValidationError):
+        RebuttalEntry.model_validate(legacy)
+
+
+@pytest.mark.parametrize("method", ["metadata", "region"])
+def test_report_correction_retains_first_basis_for_legacy_replies(revision_db, method):
+    """Track the earlier evidence only for unambiguous replies to the changed report."""
+    from app.schemas.paper import PaperReviewUpdate
+    from app.schemas.paper_regions import PaperRegionPatch
+    from app.services import paper_regions
+
+    db, user, workspace, _, review, storage = revision_db
+    old = hashlib.sha256(storage.objects[review.object_key]).hexdigest()
+    review.content_hash = old
+    workspace.rebuttal_entries = [
+        *workspace.rebuttal_entries,
+        {"id": "other", "reviewer_id": str(uuid.uuid4()), "response": "Not this report."},
+        {"id": "tracked", "reviewer_id": str(review.id), "response": "Already checked."},
+    ]
+    workspace.rebuttal_context = {
+        **workspace.rebuttal_context,
+        "reply_review_versions": {"tracked": "earlier"},
+    }
+    db.add_all([workspace, review])
+    db.commit()
+    for content in ("Compare X and Y.", "Compare Y only."):
+        if method == "metadata":
+            update = PaperReviewUpdate(
+                base_revision=review.revision, content=content, reviewer_label="Reviewer A"
+            )
+            paper_service.update_reviewer_feedback(db, user, review.id, update)
+        else:
+            snapshot = paper_regions.get_snapshot(db, user, workspace.id)
+            region = next(item for item in snapshot.regions if item.id == f"review:{review.id}")
+            patch = PaperRegionPatch(base_revision=region.revision, content=content)
+            paper_regions.patch_region(db, user, workspace.id, region.id, patch)
+        db.refresh(workspace)
+        assert workspace.rebuttal_context["reply_review_versions"] == {
+            "reply-a": old,
+            "tracked": "earlier",
+        }

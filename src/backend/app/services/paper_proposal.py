@@ -32,6 +32,72 @@ PROPOSAL_CHAPTERS = (
     ("S9", "创新点与计划", "9-创新点与计划.md"),
 )
 DEFAULT_PROPOSAL_ENTRY = PROPOSAL_CHAPTERS[0][2]
+PROPOSAL_LOG_PATH = "proposal-log.json"
+LEGACY_PROPOSAL_LOG_PATH = "proposal-log.md"
+PROPOSAL_LOG_SCHEMA_VERSION = 1
+_LOG_KINDS = frozenset({"checkpoint", "status_change", "author_decision", "recovery"})
+_LOG_REQUIRED_FIELDS = frozenset({"id", "kind", "title"})
+_LOG_OPTIONAL_TEXT = frozenset({"stepId", "recordedAt", "phase", "method", "status", "summary"})
+_LOG_OPTIONAL_LISTS = frozenset({"affectedChapters", "evidence", "openQuestions"})
+_LOG_ENTRY_FIELDS = _LOG_REQUIRED_FIELDS | _LOG_OPTIONAL_TEXT | _LOG_OPTIONAL_LISTS
+
+
+def _parse_proposal_log(raw: bytes) -> list[dict]:
+    """Validate a UTF-8 ledger without filling or normalizing any fields."""
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+        raise ValueError(f"{PROPOSAL_LOG_PATH} must be valid UTF-8 JSON") from exc
+    if (
+        not isinstance(data, dict)
+        or data.keys() != {"schemaVersion", "entries"}
+        or isinstance(data["schemaVersion"], bool)
+        or data["schemaVersion"] != PROPOSAL_LOG_SCHEMA_VERSION
+        or not isinstance(data["entries"], list)
+    ):
+        raise ValueError(f"{PROPOSAL_LOG_PATH} must contain schemaVersion: 1 and an entries array")
+
+    ids: set[str] = set()
+    for index, entry in enumerate(data["entries"]):
+        label = f"{PROPOSAL_LOG_PATH} entries[{index}]"
+        if not isinstance(entry, dict) or not _LOG_REQUIRED_FIELDS <= entry.keys():
+            raise ValueError(f"{label} must contain id, kind and title")
+        if extra := entry.keys() - _LOG_ENTRY_FIELDS:
+            raise ValueError(f"{label} has unknown fields: {', '.join(sorted(extra))}")
+        for field in sorted(entry.keys() & (_LOG_REQUIRED_FIELDS | _LOG_OPTIONAL_TEXT)):
+            if not isinstance(entry[field], str) or not entry[field].strip():
+                raise ValueError(f"{label}.{field} must be a nonblank string")
+        if entry["kind"] not in _LOG_KINDS:
+            raise ValueError(f"{label}.kind is not a supported writing log event kind")
+        for field in sorted(entry.keys() & _LOG_OPTIONAL_LISTS):
+            values = entry[field]
+            if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+                raise ValueError(f"{label}.{field} must be an array of strings")
+        if entry["id"] in ids:
+            raise ValueError(f"{label} has a duplicate event id")
+        ids.add(entry["id"])
+    return data["entries"]
+
+
+def validate_proposal_log_update(previous: bytes | None, current: bytes | None) -> None:
+    """Require the proposed log to keep every saved entry as an ordered prefix.
+
+    Args:
+        previous: Canonical root log in the active saved source, if present.
+        current: Canonical root log in the proposed complete source, if present.
+
+    Raises:
+        ValueError: If the log is invalid, removed, or changes saved records.
+    """
+    if current is None:
+        if previous is not None:
+            raise ValueError(f"{PROPOSAL_LOG_PATH} is append-only and cannot be removed")
+        return
+    proposed_entries = _parse_proposal_log(current)
+    if previous is not None and previous != current:
+        saved_entries = _parse_proposal_log(previous)
+        if proposed_entries[: len(saved_entries)] != saved_entries:
+            raise ValueError(f"{PROPOSAL_LOG_PATH} is append-only; retain saved entries unchanged and in order")
 
 
 def default_sectioned_proposal(title: str, description: str | None) -> list[tuple[str, bytes]]:
@@ -70,7 +136,10 @@ def default_sectioned_proposal(title: str, description: str | None) -> list[tupl
     entries.extend(
         [
             ("proposal-state.json", (json.dumps(state, ensure_ascii=False, indent=2) + "\n").encode()),
-            ("proposal-log.md", "# 申报书撰写日志\n".encode()),
+            (
+                PROPOSAL_LOG_PATH,
+                (json.dumps({"schemaVersion": PROPOSAL_LOG_SCHEMA_VERSION, "entries": []}, indent=2) + "\n").encode(),
+            ),
         ]
     )
     return entries

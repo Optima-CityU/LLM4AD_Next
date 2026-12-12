@@ -1,0 +1,322 @@
+{
+  "schema_version": 1,
+  "id": "icml",
+  "name": "ICML",
+  "description": "Two-column machine learning paper with author affiliations and author–year references.",
+  "version": "0.7.0-vendored.2",
+  "verified": true,
+  "category": "academic",
+  "upstream_url": "https://github.com/daskol/typst-templates",
+  "upstream_revision": "25ec1e67f63d3916f987696bddb021d2b9fab659",
+  "upstream_revision_repository": "https://github.com/typst/packages",
+  "upstream_revision_url": "https://github.com/typst/packages/tree/25ec1e67f63d3916f987696bddb021d2b9fab659/packages/preview/lucky-icml/0.7.0",
+  "upstream_commit_date": "2025-01-17T16:35:32Z",
+  "upstream_archive_url": "https://packages.typst.org/preview/lucky-icml-0.7.0.tar.gz",
+  "upstream_archive_sha256": "f3e3768067adc791736afd9d0ec057d525f43db994e9cc0fbd9383de46417d75",
+  "upstream_package": "@preview/lucky-icml:0.7.0",
+  "discovery_url": "https://typst.app/universe/package/lucky-icml",
+  "license": "MIT AND GPL-3.0-only AND CC-BY-SA-3.0",
+  "attribution": "Copyright (c) 2023 Daniel Bershatsky. Citation style: Brenton M. Wiernik and Daniel Bershatsky (CC-BY-SA-3.0). lemmify 0.1.7: Marmare314 (GPL-3.0-only).",
+  "licenses": [
+    {
+      "license": "MIT",
+      "paths": [
+        "LICENSE.txt",
+        "upstream/LICENSE"
+      ],
+      "attribution": "Copyright (c) 2023 Daniel Bershatsky."
+    },
+    {
+      "license": "CC-BY-SA-3.0",
+      "paths": [
+        "icml.csl",
+        "upstream/icml.csl",
+        "licenses/CC-BY-SA-3.0.txt"
+      ],
+      "attribution": "CSL authors: Brenton M. Wiernik and Daniel Bershatsky. The embedded rights notice and style are unchanged.",
+      "source_url": "https://creativecommons.org/licenses/by-sa/3.0/legalcode.txt"
+    },
+    {
+      "license": "GPL-3.0-only",
+      "paths": [
+        "vendor/lemmify-0.1.7/LICENSE"
+      ],
+      "attribution": "Marmare314, lemmify 0.1.7; complete source and README retained without modifications."
+    }
+  ],
+  "entry_path": "icml.typ",
+  "exported_function": "icml2025",
+  "api": {
+    "signature": "icml2025(title: [], authors: (), keywords: (), date: auto, abstract: none, bibliography: none, header: none, appendix: none, accepted: false, aux: (:), body)",
+    "authors": "A pair (author_array, affiliation_dictionary). Each author requires a string name and affl as an array of affiliation keys; email and equal are optional. Affiliation values are nonempty arrays or dictionaries with department, institution, location and country. Pass ((), (:)) for no authors, never bare names.",
+    "bibliography": "Pass bibliography(\"references.bib\") once as the named bibliography argument, without emitting it again in body. The upstream function applies local icml.csl (CC-BY-SA-3.0, author–year) to that content. Explicit cite(<key>) works; the root CSL file must stay beside icml2024.typ.",
+    "accepted": "none: preprint with authors; false: anonymous review; true: accepted-paper notice.",
+    "font_aux": {
+      "font-family": "TeX Gyre Termes"
+    },
+    "other_exports": [
+      "icml2024",
+      "vruler",
+      "font",
+      "toprule",
+      "midrule",
+      "bottomrule",
+      "lemmify",
+      "theorem",
+      "lemma",
+      "corollary",
+      "proposition",
+      "definition",
+      "remark",
+      "assumption",
+      "proof"
+    ]
+  },
+  "style_paths": [
+    "ATTRIBUTION.md",
+    "FONT-LICENSE.txt",
+    "LICENSE.txt",
+    "README.md",
+    "icml.csl",
+    "icml.typ",
+    "icml2024.typ",
+    "icml2025.typ",
+    "licenses/CC-BY-SA-3.0.txt",
+    "metadata.json",
+    "patches/local-imports.patch.txt",
+    "typst.toml",
+    "upstream/LICENSE",
+    "upstream/README.md",
+    "upstream/icml.csl",
+    "upstream/icml.typ",
+    "upstream/icml2024.typ",
+    "upstream/icml2025.typ",
+    "upstream/template/appendix.typ",
+    "upstream/template/icml-numpapers.svg",
+    "upstream/template/logo.typ",
+    "upstream/template/main.bib",
+    "upstream/template/main.typ",
+    "upstream/typst.toml",
+    "validation.json",
+    "vendor/lemmify-0.1.7/LICENSE",
+    "vendor/lemmify-0.1.7/README.md",
+    "vendor/lemmify-0.1.7/src/lib.typ",
+    "vendor/lemmify-0.1.7/src/styles.typ",
+    "vendor/lemmify-0.1.7/src/translations.typ",
+    "vendor/lemmify-0.1.7/src/util.typ",
+    "vendor/lemmify-0.1.7/typst.toml",
+    "markdown.typ",
+    "layout-plan.json"
+  ],
+  "sample": {
+    "source": "sample.typ",
+    "pdf": "sample.pdf",
+    "thumbnail": "sample.png",
+    "content_label": "Demonstration only; synthetic examples, not user research.",
+    "resources": [
+      "sample-image.svg",
+      "sample-references.bib"
+    ],
+    "text_markers": [
+      "ICML Template Demonstration",
+      "Alex Example",
+      "Demonstration only",
+      "Illustrative pipeline",
+      "Synthetic score",
+      "The TeXbook"
+    ],
+    "pages": 1
+  },
+  "adaptation": {
+    "patches": [
+      "patches/local-imports.patch.txt"
+    ],
+    "layout_logic_changed": true,
+    "font_aux": {
+      "font-family": "TeX Gyre Termes"
+    },
+    "limitations": [
+      "The upstream renderer floats image/table figures at column tops even in this short specimen. The complete theorem/proof API is supplied by the unmodified vendored lemmify dependency."
+    ],
+    "abstract": "Render the abstract heading and its spacing only when an abstract is supplied."
+  },
+  "dependencies": {
+    "remote_packages": [],
+    "local_imports": [
+      "icml2024.typ",
+      "icml2025.typ",
+      "vendor/lemmify-0.1.7/src/lib.typ",
+      "vendor/lemmify-0.1.7/src/styles.typ",
+      "vendor/lemmify-0.1.7/src/translations.typ",
+      "vendor/lemmify-0.1.7/src/util.typ"
+    ],
+    "vendored_packages": [
+      {
+        "name": "lemmify",
+        "version": "0.1.7",
+        "license": "GPL-3.0-only",
+        "upstream_url": "https://github.com/Marmare314/lemmify",
+        "archive_url": "https://packages.typst.org/preview/lemmify-0.1.7.tar.gz",
+        "archive_sha256": "52cff46da76a069257a0280369fe10a4a24b89fa8cdbe22a2d355d62559f710d",
+        "revision": "98679d8574818ea4963c770028958266ae5ec81b",
+        "revision_repository": "https://github.com/typst/packages",
+        "entry_path": "vendor/lemmify-0.1.7/src/lib.typ",
+        "license_path": "vendor/lemmify-0.1.7/LICENSE"
+      }
+    ],
+    "proprietary_fonts_required": false,
+    "typst_python_binding": "0.13.7",
+    "upstream_minimum_compiler": "0.12.0",
+    "font_provisioning_script": "src/frontend/scripts/fetch-typst-fonts.sh",
+    "font_provisioning_sha256": "bd2dc8a03db8cb57385b468f60e6386bc42c6668d7218ea28658d60c8c0fcc7a",
+    "font_paths": [
+      "TYPST_FONT_DIR",
+      "/app/typst-fonts",
+      "src/frontend/public/typst-fonts"
+    ],
+    "fonts": [
+      {
+        "file": "texgyretermes-regular.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "cc3fe7c707b81428d23d54df3eadd9228a2bf6a4d43125d94df56f5f63134659",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-regular.otf"
+      },
+      {
+        "file": "texgyretermes-bold.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "2fb3e952065fa153c7e4e64e04b98b9d79225739b6025aa3f0f0782d299ff61e",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-bold.otf"
+      },
+      {
+        "file": "texgyretermes-italic.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "6dd103a1672e50568cd2f8a706ccd48443d44d7d073a59d2286f4e6f746575d6",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-italic.otf"
+      },
+      {
+        "file": "texgyretermes-bolditalic.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "1bf6af99cb0e26c12951317032d79b96ae009551e59ccf02a5b24f325ecfec87",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-bolditalic.otf"
+      },
+      {
+        "file": "NewCMMath-Bold.otf",
+        "family": "NewComputerModernMath",
+        "sha256": "8956f7ef6c212ea647fe689abb66a3f3359126abcbb673fb58f3ecf033c7d1a7",
+        "license": "GUST-Font-License",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/NewCMMath-Bold.otf"
+      },
+      {
+        "file": "NewCMMath-Book.otf",
+        "family": "NewComputerModernMath",
+        "sha256": "b2e655d5cae5ab9569fa6f5d94e929156fe70bd3548d916b4b23d1a1c1a55693",
+        "license": "GUST-Font-License",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/NewCMMath-Book.otf"
+      },
+      {
+        "file": "NewCMMath-Regular.otf",
+        "family": "NewComputerModernMath",
+        "sha256": "bfd2f9b22caacd41b8b29cfe3f6d72f976f221a65362e07eda35cbae863721b7",
+        "license": "GUST-Font-License",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/NewCMMath-Regular.otf"
+      },
+      {
+        "file": "NotoSerifCJKsc-Bold.otf",
+        "family": "Noto Serif CJK SC",
+        "sha256": "0feeb1eab90b813be5fb493324b3bebbe6ef8d8e35ba562601587e5f7a26d052",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Bold.otf"
+      },
+      {
+        "file": "NotoSerifCJKsc-Regular.otf",
+        "family": "Noto Serif CJK SC",
+        "sha256": "9ccb922287f4b4a941ace82321ee6e1ff6340eb53f1c13b0e6285a117d1b0057",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Regular.otf"
+      }
+    ]
+  },
+  "source_sha256": {
+    "upstream/LICENSE": "dfa68412d16789b228306207b591edc79177453e8e21c60a68fad540a7778c84",
+    "upstream/README.md": "8ce984e5f14a8afadb4a0a1c52f2b411271d17a8569e3797030dbe000feefbab",
+    "upstream/icml.csl": "2187ca7331ee375cc05d582a0ead9ec078afd8d9b503f94441468b837a069db2",
+    "upstream/icml.typ": "2bd81ef93547c93225f77beab799d8aa168a4db5a50443289c6ba934aa43e49a",
+    "upstream/icml2024.typ": "5db69c419d5516e327dcf19c5c5fe4ee4983f06c914f0cc4e77d64023af10591",
+    "upstream/icml2025.typ": "39b3a3ae877644538710f5a63cf102b6085a89eae0da43c14967a1a62598cc8e",
+    "upstream/template/appendix.typ": "ce653177d1ec5b8b01c8988d1ee63e4d3ac671449dcbfb021f9e9d1baed72f3d",
+    "upstream/template/icml-numpapers.svg": "68f50b002b96967796873240e368811a8b6a78632932709252034123e77572ca",
+    "upstream/template/logo.typ": "bd3717a24bf86a414c0a5a71e4391b34e2f77630da83b80e9c149452cfe613be",
+    "upstream/template/main.bib": "8625db2fb367fb8e6c84110246a905efc450e5c65088488f521bbae9855a58e9",
+    "upstream/template/main.typ": "4a283d044323bc9cf2211c25063ecafd5c7306b13cc42bfd52aeb060b831c06f",
+    "upstream/typst.toml": "2d9dda6a5610f8a5b119e2499bfd9148abd93532a81ce47eee8796e940b04f25",
+    "vendor/lemmify-0.1.7/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "vendor/lemmify-0.1.7/README.md": "8f665267ec51cec4e5d35302e31c1cda75ee13c67581c880651638c0595add07",
+    "vendor/lemmify-0.1.7/src/lib.typ": "52bd78cb807f1265724dad31cfefcb7165fb58f29855b3f5192ca8752cab21b0",
+    "vendor/lemmify-0.1.7/src/styles.typ": "be75a79b0f5a881b857ee26c80c450f41f4543f09b1b39dddfa8b2dfd2aa564d",
+    "vendor/lemmify-0.1.7/src/translations.typ": "5a4022cd577a22553021aa28e717dc110344ab5614d7fb3d4c8d9ad6f9f7c5ee",
+    "vendor/lemmify-0.1.7/src/util.typ": "15c795b0ccf55f2aec396d66e8aaa3ce4c1a00c710b72611ccf268be1384c0b9",
+    "vendor/lemmify-0.1.7/typst.toml": "e716f1a46b11059da9139697f0e3a1f0aee0851560beeefacde87d55f7cdd40c"
+  },
+  "verification": {
+    "warnings": [
+      {
+        "message": "adding strings and types is deprecated",
+        "severity": "warning"
+      },
+      {
+        "message": "this return unconditionally discards the content before it",
+        "severity": "warning"
+      }
+    ],
+    "warning_source": "Upstream icml2025 style invocation; reproduced without lemmify import or theorem/proof. Import-only checks are warning-free."
+  },
+  "hash_manifest_excludes": [
+    "metadata.json"
+  ],
+  "asset_sha256": {
+    "ATTRIBUTION.md": "bb3a85896a0211faf268759d0cc5f5b2fc972e8e4905a32ce9c971df926e80b6",
+    "FONT-LICENSE.txt": "2bd69affc3da00715116f713f57eab9707e96daf3562ad0215987b15b9c16f73",
+    "LICENSE.txt": "dfa68412d16789b228306207b591edc79177453e8e21c60a68fad540a7778c84",
+    "README.md": "8ce984e5f14a8afadb4a0a1c52f2b411271d17a8569e3797030dbe000feefbab",
+    "icml.csl": "2187ca7331ee375cc05d582a0ead9ec078afd8d9b503f94441468b837a069db2",
+    "icml.typ": "958baea85b933c42e87faae36a81538ec0bfffdb3a449ea51c967737c86e53de",
+    "icml2024.typ": "ed9a98e01994c05e496e3581848bff756debd0950bfe48e0d3fe5be4ff1a6646",
+    "icml2025.typ": "8c3409a76d7bc10648794bd59026caa8479a5c9294ad5fb1613f9eea622e5a98",
+    "layout-plan.json": "4d151f619b95f7c2a975fa788f309e103165e11527ffa3aa6ea0c23735cc770a",
+    "licenses/CC-BY-SA-3.0.txt": "3f941b3b89cf7b8370ceb83cc76d2120d471b58735d8ca60238a751a48d7f72f",
+    "markdown.typ": "088dd0bf33a0f980baef2bdbfe504ce970e267c5c4c27370c3eeb038076650c9",
+    "patches/local-imports.patch.txt": "690a7803e7f58b8f79c0eeb6787bfe8c4b3a0b68f1e9ffdc466c44629af3836b",
+    "sample-image.svg": "aec382e6be36eeff150b6cb1838b7cb002367d3d8d64127da4586b993e4f1322",
+    "sample-references.bib": "26dfd48a2c5d215bc855759278ef4501b0f4dbce409f22035540d3f7cd0cb5ff",
+    "sample.pdf": "c79e70260bfa3801c68ce36f0076909517e84023a7c222de1113ee2e4acd862e",
+    "sample.png": "79a3205d3962fb255e2405f6bdec18a0737db7d7cb14c7e3be53dcab0e3a5c31",
+    "sample.typ": "82c900348f728a647286452d032126d35448cf975e437d7501914911f48b159c",
+    "typst.toml": "2d9dda6a5610f8a5b119e2499bfd9148abd93532a81ce47eee8796e940b04f25",
+    "upstream/LICENSE": "dfa68412d16789b228306207b591edc79177453e8e21c60a68fad540a7778c84",
+    "upstream/README.md": "8ce984e5f14a8afadb4a0a1c52f2b411271d17a8569e3797030dbe000feefbab",
+    "upstream/icml.csl": "2187ca7331ee375cc05d582a0ead9ec078afd8d9b503f94441468b837a069db2",
+    "upstream/icml.typ": "2bd81ef93547c93225f77beab799d8aa168a4db5a50443289c6ba934aa43e49a",
+    "upstream/icml2024.typ": "5db69c419d5516e327dcf19c5c5fe4ee4983f06c914f0cc4e77d64023af10591",
+    "upstream/icml2025.typ": "39b3a3ae877644538710f5a63cf102b6085a89eae0da43c14967a1a62598cc8e",
+    "upstream/template/appendix.typ": "ce653177d1ec5b8b01c8988d1ee63e4d3ac671449dcbfb021f9e9d1baed72f3d",
+    "upstream/template/icml-numpapers.svg": "68f50b002b96967796873240e368811a8b6a78632932709252034123e77572ca",
+    "upstream/template/logo.typ": "bd3717a24bf86a414c0a5a71e4391b34e2f77630da83b80e9c149452cfe613be",
+    "upstream/template/main.bib": "8625db2fb367fb8e6c84110246a905efc450e5c65088488f521bbae9855a58e9",
+    "upstream/template/main.typ": "4a283d044323bc9cf2211c25063ecafd5c7306b13cc42bfd52aeb060b831c06f",
+    "upstream/typst.toml": "2d9dda6a5610f8a5b119e2499bfd9148abd93532a81ce47eee8796e940b04f25",
+    "validation.json": "b3679dd35fc8dfee2c690d65c8662b4b112daaa4eed5248bc2f55235a48af263",
+    "vendor/lemmify-0.1.7/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "vendor/lemmify-0.1.7/README.md": "8f665267ec51cec4e5d35302e31c1cda75ee13c67581c880651638c0595add07",
+    "vendor/lemmify-0.1.7/src/lib.typ": "52bd78cb807f1265724dad31cfefcb7165fb58f29855b3f5192ca8752cab21b0",
+    "vendor/lemmify-0.1.7/src/styles.typ": "be75a79b0f5a881b857ee26c80c450f41f4543f09b1b39dddfa8b2dfd2aa564d",
+    "vendor/lemmify-0.1.7/src/translations.typ": "5a4022cd577a22553021aa28e717dc110344ab5614d7fb3d4c8d9ad6f9f7c5ee",
+    "vendor/lemmify-0.1.7/src/util.typ": "15c795b0ccf55f2aec396d66e8aaa3ce4c1a00c710b72611ccf268be1384c0b9",
+    "vendor/lemmify-0.1.7/typst.toml": "e716f1a46b11059da9139697f0e3a1f0aee0851560beeefacde87d55f7cdd40c"
+  },
+  "adapter_version": "1",
+  "numbering_owner": "source"
+}

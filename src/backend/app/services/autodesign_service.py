@@ -30,6 +30,7 @@ from app.schemas.memory import MemoryCardUpsertRequest, MemoryScope
 from app.schemas.task import TaskResponse
 from app.services import (
     autodesign_drafts,
+    autodesign_studio,
     memory_service,
     paper_service,
     project_package_service,
@@ -282,14 +283,21 @@ def create_session(db: Session, current_user: models.User, request: schemas.Auto
 
 
 def _build_history_entry(row: dict[str, Any]) -> schemas.AutoDesignBuildMessage | schemas.AutoDesignBuildTool | None:
-    """Map a saved CloudCLI transcript row to a user-visible history entry."""
+    """Map a saved agent transcript row to a user-visible history entry."""
     entry_id = row.get("id")
-    kind = row.get("kind")
+    kind = row.get("kind") or "text"
+    metadata = {
+        key: row[key]
+        for key in ("created_at", "turn_id", "ordinal")
+        if isinstance(row.get(key), int if key == "ordinal" else str)
+    }
     if not isinstance(entry_id, str) or row.get("isCompactSummary"):
         return None
 
-    if kind in ("tool_use", "tool") and isinstance(name := row.get("toolName"), str) and name.strip():
+    if kind in ("tool_use", "tool") and isinstance(name := row.get("toolName", row.get("tool_name")), str) and name.strip():
         result = row.get("toolResult")
+        if result is None and "content" in row:
+            result = {"content": row["content"], "isError": row.get("status") == "failed"}
         output = None
         failed = False
         if isinstance(result, dict):
@@ -304,9 +312,10 @@ def _build_history_entry(row: dict[str, Any]) -> schemas.AutoDesignBuildMessage 
         ]
         return schemas.AutoDesignBuildTool(
             id=entry_id,
+            **metadata,
             kind="tool_use",
             name=name,
-            input=_redact(row.get("toolInput")),
+            input=_redact(row.get("toolInput", row.get("input"))),
             output=output,
             failed=failed,
             activity=activity,
@@ -328,16 +337,18 @@ def _build_history_entry(row: dict[str, Any]) -> schemas.AutoDesignBuildMessage 
     if not text.strip() and not attachments:
         return None
     return schemas.AutoDesignBuildMessage(
-        id=entry_id, kind=kind, role=role, content=_redact_text(text), attachments=attachments,
+        id=entry_id, kind=kind, role=role, content=_redact_text(text), attachments=attachments, **metadata,
     )
 
 
 def build_history_page(history: dict[str, Any], offset: int) -> schemas.AutoDesignBuildHistory:
     """Keep the original transcript order and paginate over upstream rows."""
+    if "messages" not in history and isinstance(history.get("data"), dict):
+        history = history["data"]
     rows = history.get("messages") or []
     return schemas.AutoDesignBuildHistory(
         messages=[entry for row in rows if (entry := _build_history_entry(row)) is not None],
-        next_offset=offset + len(rows) if rows and history.get("hasMore") else None,
+        next_offset=offset + len(rows) if rows and history.get("hasMore", history.get("has_more")) else None,
     )
 
 
@@ -587,7 +598,9 @@ def get_context(db: Session, current_user: models.User, workspace_id: uuid.UUID,
     selected_config = next((project.config for project in projects if project.path == selected), {})
     running = _running_family_task(db, task)
     report = _validation_report(session, workspace)
+    studio, revision = autodesign_studio.current(workspace) if session.task_id == (task.id if task else None) else ({}, "")
     return schemas.AutoDesignTaskContext(
+        studio=studio, studio_revision=revision,
         title=workspace.title,
         task=_task_response(task) if task else None, root_task_id=root_id,
         family=[_task_response(item) for item in family],
@@ -605,7 +618,7 @@ def _visible(name: str) -> bool:
     """Omit environments, VCS internals and local secret files from file discovery."""
     path = PurePosixPath(name)
     return path.suffix.lower() not in {".pyc", ".pyo"} and not any(
-        part in _EXCLUDED or part.startswith(".env") or part in {".npmrc", ".pypirc"} for part in path.parts
+        part in _EXCLUDED or part.startswith(".env") or part in {".npmrc", ".pypirc", ".app_config.json", ".netrc", ".ssh", ".aws"} for part in path.parts
     )
 
 
@@ -725,10 +738,13 @@ def _redact_text(text: str) -> str:
     """Mask credential values while retaining source layout for file citations."""
     keys = "|".join(sorted(_SECRET_KEYS, key=len, reverse=True))
     text = re.sub(rf'(?im)(["\']?(?:{keys})["\']?\s*[:=]\s*)([^\n,}}]+)', r'\1"[redacted]"', text)
-    text = re.sub(r"(?i)(Bearer\s+)[A-Za-z0-9._-]+", r"\1[redacted]", text)
+    text = re.sub(r"(?i)(Bearer\s+)[A-Za-z0-9._+/=-]+", r"\1[redacted]", text)
+    text = re.sub(r"(?i)(Basic\s+)[A-Za-z0-9+/]{16,}={0,2}", r"\1[redacted]", text)
     text = re.sub(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b", "[redacted-token]", text)
     text = re.sub(r"(https?://)[^\s/@:]+:[^\s/@]+@", r"\1[redacted]@", text)
     text = re.sub(r"(?i)([?&](?:token|api_key|access_token|key)=)[^\s&\"']+", r"\1[redacted]", text)
+    text = re.sub(r"(?i)(\btoken\s*[:=]\s*)[A-Za-z0-9._+/=-]{12,}", r"\1[redacted]", text)
+    text = re.sub(r"\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{16,}", "[redacted-key]", text)
     return re.sub(r"\bsk-[A-Za-z0-9_-]{12,}", "[redacted-key]", text)
 
 
@@ -819,6 +835,11 @@ def update_draft_file(db: Session, current_user: models.User, workspace_id: uuid
         raise HTTPException(status_code=400, detail="This file cannot be edited as plain text")
     path = _inside(_source_root(workspace) / "draft", request.path)
     _save_draft(db, current_user, session, workspace, path, request.revision, request.content.encode("utf-8"))
+    project = _source_root(workspace) / "draft" / request.path.split("/")[0]
+    if project.is_dir():
+        target = _project_task(db, current_user, session, workspace, project)
+        autodesign_studio.journal(db, current_user, workspace_id, "edit", task_id=target.id if target else None,
+                                  project=project, path=request.path)
     return read_file(db, current_user, workspace_id, "draft", request.path)
 
 
@@ -899,6 +920,8 @@ def create_child(db: Session, current_user: models.User, workspace_id: uuid.UUID
     db.commit()
     db.refresh(child)
     draft = _ensure_draft(workspace, child)
+    autodesign_studio.journal(db, current_user, workspace_id, "child", task_id=child.id,
+                              project=draft, seed=seed, parent_id=str(parent.id), changes=changes)
     return {"task_id": str(child.id), "task": _task_response(child).model_dump(mode="json"), "changes": changes, "seed": seed, "draft_path": "/workspace/source/" + draft.relative_to(_source_root(workspace)).as_posix()}
 
 
@@ -923,6 +946,7 @@ def patch_child(db: Session, current_user: models.User, workspace_id: uuid.UUID,
     db.commit()
     (draft / "config.yaml").write_text(yaml.safe_dump(merged_draft, allow_unicode=True), encoding="utf-8")
     _ensure_draft(workspace, task, session)
+    autodesign_studio.journal(db, current_user, workspace_id, "parameters", task_id=task.id, project=draft, changes=changes)
     return {"task_id": str(task.id), "task": _task_response(task).model_dump(mode="json"), "changes": changes}
 
 
@@ -1021,6 +1045,7 @@ def validate_project(db: Session, current_user: models.User, workspace_id: uuid.
     db.add(session)
     db.commit()
     ready = _validation_current(db, session, workspace)
+    autodesign_studio.journal(db, current_user, workspace_id, "validate", task_id=source_task.id if source_task else None, project=project)
     return {"validation_report": report, "project_ready": ready, "project_revision": _project_revision(report)}
 
 
@@ -1133,6 +1158,7 @@ def prepare_task(db: Session, current_user: models.User, workspace_id: uuid.UUID
     db.add(session)
     db.commit()
     autodesign_drafts.synchronize_draft(project, _draft_state_path(workspace, task), _portable_config(task), _task_source_revision(task), lambda: _input_entries(task), initialize=True)
+    autodesign_studio.journal(db, current_user, workspace_id, "publish", task_id=task.id, project=project, title=task.name)
     return schemas.AutoDesignPublishResponse(session=_response(db, session, workspace), task=_task_response(task))
 
 
@@ -1206,6 +1232,8 @@ def sync_task_draft(db: Session, current_user: models.User, workspace_id: uuid.U
     ensure_session_editable(db, current_user, workspace_id)
     task = _scoped_task(db, current_user, session, task_id)
     draft = _ensure_draft(workspace, task, session, resolution=resolution)
+    if resolution:
+        autodesign_studio.journal(db, current_user, workspace_id, "sync", task_id=task.id, project=draft, resolution=resolution)
     return {"task_id": str(task.id), "draft_path": "/workspace/source/" + draft.relative_to(_source_root(workspace)).as_posix(),
             "conflicts": autodesign_drafts.draft_state(_draft_state_path(workspace, task)).get("conflicts", [])}
 
@@ -1216,6 +1244,12 @@ def operate(db: Session, current_user: models.User, workspace_id: uuid.UUID, req
     if request.operation in {"start", "stop", "create_child", "patch_child", "sync_draft"} and request.task_id is None:
         _owned(db, current_user, workspace_id)
         raise HTTPException(status_code=422, detail="Pass the explicit task ID returned by current task context")
+    if request.operation in {"record_artifact", "optimize"}:
+        return autodesign_studio.operate(db, current_user, workspace_id, request)
+    if request.operation == "results":
+        from app.services.autodesign_results import get_results
+
+        return get_results(db, current_user, workspace_id, request.task_id)
     if request.operation == "sync_draft":
         return sync_task_draft(db, current_user, workspace_id, request.task_id, args.get("resolution"))
     if request.operation in {"memory_context", "memory_list", "memory_save"}:

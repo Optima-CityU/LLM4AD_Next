@@ -4,7 +4,7 @@
 // at commit 39e6baf84a3db6691c2e3c95134a7dbb97f1de6b:
 // https://github.com/Readon/NSFC-application-template-typst
 // The upstream 2023 outline was intentionally not copied. LLM4AD supplies the
-// current outline in proposal.typ so content structure can evolve independently
+// author-owned outline so content structure can evolve independently
 // from this presentation layer. The remote cuti package was also removed so the
 // template compiles in the browser without package-network access.
 
@@ -17,12 +17,13 @@
   below: 7pt,
   breakable: false,
 )[
-  #set text(size: 14pt, font: nsfc-heading-font, weight: "bold", fill: nsfc-blue)
+  #set text(size: 14pt, font: nsfc-heading-font, weight: "bold", fill: nsfc-blue,
+    top-edge: "ascender", bottom-edge: "descender")
   #set par(first-line-indent: 21pt, justify: true)
   #body
 ]
 
-#let nsfc-proposal(title: "报告正文", body) = {
+#let nsfc-proposal(title: "", body) = {
   set document(title: title)
   set page(
     paper: "a4",
@@ -37,25 +38,21 @@
   show heading.where(level: 1): it => nsfc-fixed-heading(it.body)
   show heading.where(level: 2): it => block(
     above: 12pt,
-    below: 4pt,
+    below: 10pt,
     breakable: false,
   )[
-    #set text(size: 11.8pt, font: nsfc-heading-font, weight: "bold")
+    #set text(size: 11.8pt, font: nsfc-heading-font, weight: "bold",
+      top-edge: "ascender", bottom-edge: "descender")
     #set par(first-line-indent: 24pt, justify: true)
     #it.body
   ]
 
-  align(center)[
-    #text(size: 15.5pt, font: nsfc-heading-font, weight: "bold")[报告正文]
-  ]
-  v(16.5pt)
-  set text(size: 14pt, font: nsfc-heading-font)
-  set par(leading: 13pt, first-line-indent: 28pt, justify: true)
-  [参照以下提纲撰写，要求内容翔实、清晰，层次分明，标题突出。申请书正文原则上不超过30页，鼓励简洁表达。]
-  text(weight: "bold", fill: nsfc-blue)[请勿删除或改动下述提纲标题及括号中的文字。]
-
-  set text(size: 11.8pt, font: nsfc-body-font, lang: "zh", region: "cn")
-  set par(leading: 14.5pt, first-line-indent: 24pt, justify: true)
+  if title != "" {
+    align(center)[
+      #text(size: 15.5pt, font: nsfc-heading-font, weight: "bold")[#title]
+    ]
+    v(16.5pt)
+  }
   body
 }
 

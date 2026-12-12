@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="130" viewBox="0 0 540 130">
+  <title>Demonstration pipeline</title>
+  <desc>Illustrative source inputs pass through a candidate method to an example output. No measured results are shown.</desc>
+  <g fill="#f1f5f9" stroke="#334155" stroke-width="2">
+    <rect x="12" y="30" width="142" height="70" rx="6"/>
+    <rect x="199" y="30" width="142" height="70" rx="6"/>
+    <rect x="386" y="30" width="142" height="70" rx="6"/>
+  </g>
+  <g fill="none" stroke="#334155" stroke-width="3">
+    <path d="M154 65H193m-8-7 8 7-8 7"/>
+    <path d="M341 65H380m-8-7 8 7-8 7"/>
+  </g>
+  <g fill="#0f172a" font-family="TeX Gyre Termes" font-size="19" text-anchor="middle">
+    <text x="83" y="72">Source inputs</text>
+    <text x="270" y="72">Candidate</text>
+    <text x="457" y="72">Example output</text>
+  </g>
+</svg>

@@ -178,3 +178,28 @@ project directory. Only UTF-8 text references can be uploaded.
 While an associated task is queued or running, Agent editing is locked. Use the
 workbench for monitoring and stop controls, and resume editing after execution
 ends. Do not work around this lock through another tool or task version.
+
+## Update the design workspace
+
+Use `mcp__llm4ad_autodesign__publish_design_artifact` as part of the work the
+author requested. Write summaries in the author's language. Pass the current
+`studio_revision` as `base_revision`, plus the bound `task_id` when present.
+Use the returned revision for the next publication. On conflict reread context
+and preserve author edits. Never edit workspace metadata files directly.
+
+- Once the goal is understood, publish `kind="design_brief"`. Its `content` is
+  an object with a required `objective` and optional strings `inputs`, `outputs`,
+  `metrics`, `constraints`, `method`. Preserve existing details and record
+  unresolved choices explicitly. Skip unchanged publications.
+- When proposing or implementing an algorithm, publish `kind="design_graph"`
+  with the full list of real modules. Give each a stable short ASCII `id`,
+  `title`, `description`, `depends_on` (other module IDs), and `paths` (existing
+  draft files relative to /workspace/source/draft, including the project
+  directory). Use empty paths during planning. Update links after writing code.
+  Revalidate after source changes. Only the validation report proves readiness.
+- For measured experiments follow the llm4ad-run-analysis skill. Discuss results
+  on the original version. Leave suggested edits for explicit author selection.
+  For an unstarted child, `studio.selected_changes` records the selected work.
+  Parameter patches have already been applied. When asked, implement outstanding
+  source edits on that child, verify them and show the changes before launch.
+  Opening, comparing or discussing a version never authorizes launch.

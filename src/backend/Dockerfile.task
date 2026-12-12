@@ -56,32 +56,6 @@ RUN case "${TARGETARCH}" in \
     && tar -xzf /tmp/opencode.tar.gz -C /tmp \
     && install -m 0755 /tmp/opencode /usr/local/bin/opencode
 
-# ---------- CloudCLI research workspace runtime ----------
-FROM ${DOCKERHUB_REGISTRY}library/node:22-bookworm-slim AS cloudcli-builder
-
-ARG APT_MIRROR
-WORKDIR /build/cloudcli
-RUN if [ -n "$APT_MIRROR" ]; then \
-      sed -i "s@deb.debian.org@${APT_MIRROR}@g" /etc/apt/sources.list.d/debian.sources && \
-      sed -i "s@security.debian.org@${APT_MIRROR}@g" /etc/apt/sources.list.d/debian.sources; \
-    fi && \
-    apt-get update && apt-get install -y --no-install-recommends \
-    g++ \
-    make \
-    python3 \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
-COPY ./third_party/CloudCLI/package.json ./third_party/CloudCLI/package-lock.json ./
-RUN npm ci --ignore-scripts \
-    && npm rebuild @vscode/ripgrep bcrypt esbuild node-pty sharp unrs-resolver \
-    && npm_config_build_from_source=true npm rebuild better-sqlite3
-COPY ./third_party/CloudCLI/ ./
-ENV VITE_IS_PLATFORM=true
-ENV VITE_LLM4AD_EMBEDDED=true
-RUN node scripts/fix-node-pty.js \
-    && npm run build \
-    && npm prune --omit=dev
-
 # ---------- 基础镜像 ----------
 FROM ${DOCKERHUB_REGISTRY}library/python:3.12-bookworm
 
@@ -213,16 +187,6 @@ RUN --mount=type=cache,id=uv-task-runner,target=/root/.cache/uv \
 COPY --from=cc-switch-runtime /usr/local/bin/cc-switch /usr/local/bin/cc-switch
 # OpenCode CLI：独立二进制，置于 PATH 供 llm4ad.coder.opencode 以 `opencode run ...` 调用。
 COPY --from=opencode-runtime /usr/local/bin/opencode /usr/local/bin/opencode
-# CloudCLI is built in a separate Node stage. Only its runtime files and the
-# matching Node binary are copied into the task image.
-COPY --from=cloudcli-builder /usr/local/bin/node /usr/local/bin/node
-COPY --from=cloudcli-builder /build/cloudcli/package.json /app/cloudcli/package.json
-COPY --from=cloudcli-builder /build/cloudcli/dist /app/cloudcli/dist
-COPY --from=cloudcli-builder /build/cloudcli/dist-server /app/cloudcli/dist-server
-COPY --from=cloudcli-builder /build/cloudcli/public /app/cloudcli/public
-COPY --from=cloudcli-builder /build/cloudcli/shared /app/cloudcli/shared
-COPY --from=cloudcli-builder /build/cloudcli/node_modules /app/cloudcli/node_modules
-
 # ---------- 复制容器入口脚本（editable 安装无需其内容，故放最后：改脚本只失效本层，不重跑 uv sync）----------
 COPY ./src/backend/app/tasks/container_runner.py             /app/backend/app/tasks/container_runner.py
 COPY ./src/backend/app/tasks/chat_tune_runner.py             /app/backend/app/tasks/chat_tune_runner.py
@@ -240,6 +204,13 @@ RUN install -d -m 0755 /app/backend/app /app/backend/app/schemas /app/paper-agen
 COPY --chmod=0644 ./src/backend/app/schemas/__init__.py /app/backend/app/schemas/__init__.py
 COPY --chmod=0644 ./src/backend/app/schemas/paper.py /app/backend/app/schemas/paper.py
 COPY --chmod=0644 ./src/backend/app/schemas/paper_publication.py /app/backend/app/schemas/paper_publication.py
+COPY --chmod=0644 ./docker/paper-agent/agent_bridge_server.py /app/paper-agent/agent_bridge_server.py
+COPY --chmod=0644 ./docker/paper-agent/agent_bridge_store.py /app/paper-agent/agent_bridge_store.py
+COPY --chmod=0644 ./docker/paper-agent/agent_bridge_sdk.py /app/paper-agent/agent_bridge_sdk.py
+COPY --chmod=0644 ./docker/paper-agent/agent_bridge_errors.py /app/paper-agent/agent_bridge_errors.py
+COPY --chmod=0644 ./docker/paper-agent/agent_bridge_input.py /app/paper-agent/agent_bridge_input.py
+COPY --chmod=0644 ./docker/paper-agent/agent_bridge_history.py /app/paper-agent/agent_bridge_history.py
+COPY --chmod=0644 ./docker/paper-agent/agent_layout.py /app/paper-agent/agent_layout.py
 COPY --chmod=0644 ./docker/paper-agent/stage_bridge.py                     /app/paper-agent/stage_bridge.py
 COPY --chmod=0644 ./docker/paper-agent/autodesign_bridge.py                /app/paper-agent/autodesign_bridge.py
 COPY --chmod=0644 ./docker/paper-agent/validate_cloud_task.py              /app/paper-agent/validate_cloud_task.py

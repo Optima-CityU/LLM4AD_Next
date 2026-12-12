@@ -1,3 +1,6 @@
 # Preserve the exact packaged bytes recorded in HGamey's upstream provenance.
 src/llm4ad/gateway/examples/hgamey/protocol/upstream/selfsr/selfsr_ab.py -text
 src/llm4ad/gateway/examples/hgamey/protocol/upstream/gfrc/gfrc_ab.py -text
+
+# Template manifests verify the original bytes, including line endings.
+src/backend/app/templates/proposal_templates/** -text

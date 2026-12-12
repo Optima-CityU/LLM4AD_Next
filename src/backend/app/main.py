@@ -56,7 +56,7 @@ async def lifespan(_app: FastAPI):
 
     try:
         # Recreate stale workspace containers after an image update so they do
-        # not keep serving CloudCLI assets from an older task-runner image.
+        # not keep serving Agent Bridge code from an older task-runner image.
         from app.services.paper_workspace_runtime import (
             reconcile_paper_workspace_containers,
         )

@@ -1,0 +1,17 @@
+--- iclr2025.typ (local imports)
++++ iclr2025.typ (offline fonts)
+@@ -7,11 +7,9 @@
+ #let font-family = ("Times New Roman", "CMU Serif", "Latin Modern Roman",
+                     "New Computer Modern")
+ 
+-#let font-family-sans = ("Nimbus Sans", "CMU Sans Serif", "Latin Modern Sans",
+-                         "New Computer Modern Sans")
+-
+-#let font-family-mono = ("CMU Typewriter Text", "Latin Modern Mono",
+-                         "New Computer Modern Mono")
++#let font-family-sans = ("TeX Gyre Heros",)
++
++#let font-family-mono = ("TeX Gyre Cursor",)
+ 
+ #let font-family-link = ("Courier New", "Nimbus Mono PS") + font-family-mono
+ 

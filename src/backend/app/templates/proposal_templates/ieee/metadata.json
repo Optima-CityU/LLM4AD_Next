@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "id": "ieee",
+  "name": "IEEE",
+  "description": "IEEE two-column conference papers.",
+  "category": "academic",
+  "version": "0.1.4-offline.1",
+  "verified": true,
+  "upstream_url": "https://github.com/typst/templates",
+  "upstream_revision": "charged-ieee:0.1.4",
+  "package_url": "https://packages.typst.org/preview/charged-ieee-0.1.4.tar.gz",
+  "package_sha256": "ae040669d934fe01915c1a781a5e69db9ebdcab9839f6cd9c73294973882ceca",
+  "discovery_url": "https://typst.app/universe/package/charged-ieee/",
+  "license": "MIT-0",
+  "attribution": "Typst GmbH.",
+  "entry_path": "lib.typ",
+  "exported_function": "ieee",
+  "api": {
+    "authors": "Tuple of author dictionaries, name required. ACL also needs affiliation and email; omitted author names use anonymous mode.",
+    "bibliography": "The complete upstream function configures IEEE numeric bibliography."
+  },
+  "style_paths": [
+    "ATTRIBUTION.md",
+    "FONT-LICENSE.txt",
+    "LICENSE.txt",
+    "lib.typ",
+    "upstream/README.md",
+    "upstream/lib.typ",
+    "upstream/typst.toml",
+    "metadata.json",
+    "validation.json",
+    "markdown.typ",
+    "layout-plan.json"
+  ],
+  "sample": {
+    "source": "sample.typ",
+    "pdf": "sample.pdf",
+    "thumbnail": "sample.png",
+    "resources": [
+      "sample-image.svg",
+      "sample-references.bib"
+    ],
+    "content_label": "Demonstration only; not user content.",
+    "pages": 1
+  },
+  "adaptation": {
+    "layout_logic_changed": false,
+    "changes": "Complete upstream implementation, unchanged.",
+    "patch": null
+  },
+  "dependencies": {
+    "remote_packages": [],
+    "local_packages": [],
+    "typst_python_binding": "0.13.7",
+    "fonts": [
+      {
+        "file": "texgyretermes-regular.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "cc3fe7c707b81428d23d54df3eadd9228a2bf6a4d43125d94df56f5f63134659",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-regular.otf"
+      },
+      {
+        "file": "texgyretermes-bold.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "2fb3e952065fa153c7e4e64e04b98b9d79225739b6025aa3f0f0782d299ff61e",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-bold.otf"
+      },
+      {
+        "file": "texgyretermes-italic.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "6dd103a1672e50568cd2f8a706ccd48443d44d7d073a59d2286f4e6f746575d6",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-italic.otf"
+      },
+      {
+        "file": "texgyretermes-bolditalic.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "1bf6af99cb0e26c12951317032d79b96ae009551e59ccf02a5b24f325ecfec87",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-bolditalic.otf"
+      },
+      {
+        "file": "texgyreheros-regular.otf",
+        "family": "TeX Gyre Heros",
+        "sha256": "6ae1a09d5a940367b7aaaa91ee8bd8a2c333bfe193e7096e23f931357d62081f",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyreheros-regular.otf"
+      },
+      {
+        "file": "texgyreheros-bold.otf",
+        "family": "TeX Gyre Heros",
+        "sha256": "b170162835f4efc288886dd4231406dc47e19b614cf4416836635599d44a7d60",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyreheros-bold.otf"
+      },
+      {
+        "file": "texgyreheros-italic.otf",
+        "family": "TeX Gyre Heros",
+        "sha256": "6473df7fa107b3fb4be38973710afe22b0640c2ac076d5337cf126bed9aa108c",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyreheros-italic.otf"
+      },
+      {
+        "file": "texgyreheros-bolditalic.otf",
+        "family": "TeX Gyre Heros",
+        "sha256": "166fc6d068d9c9974281555cb3d730365537a9b676ab269bb5163f5a75496505",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyreheros-bolditalic.otf"
+      },
+      {
+        "file": "texgyrecursor-regular.otf",
+        "family": "TeX Gyre Cursor",
+        "sha256": "0667deb48aa0e88be8f499c4d308e8b9116f290e7f969b0f5a34ee15c9644272",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyrecursor-regular.otf"
+      },
+      {
+        "file": "texgyrecursor-bold.otf",
+        "family": "TeX Gyre Cursor",
+        "sha256": "95e9755bfa05759e8d1f8fba21a919ba46091e1275aeb5bf831dffd9c93b041e",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyrecursor-bold.otf"
+      },
+      {
+        "file": "texgyrecursor-italic.otf",
+        "family": "TeX Gyre Cursor",
+        "sha256": "545f24a2a9e5dd5ace865fe5e80134f55a37794b36e26abae5424aebff600056",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyrecursor-italic.otf"
+      },
+      {
+        "file": "texgyrecursor-bolditalic.otf",
+        "family": "TeX Gyre Cursor",
+        "sha256": "6aa5c41f489b898aa890c543e7dcd5e732c63894babc65569e01ee7e46533d82",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyrecursor-bolditalic.otf"
+      },
+      {
+        "file": "DejaVuSansMono-Bold.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono-Bold.ttf"
+      },
+      {
+        "file": "DejaVuSansMono.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono.ttf"
+      },
+      {
+        "file": "NewCMMath-Regular.otf",
+        "family": "NewComputerModernMath",
+        "sha256": "bfd2f9b22caacd41b8b29cfe3f6d72f976f221a65362e07eda35cbae863721b7",
+        "license": "GUST-Font-License",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/NewCMMath-Regular.otf"
+      },
+      {
+        "file": "NotoSerifCJKsc-Bold.otf",
+        "family": "Noto Serif CJK SC",
+        "sha256": "0feeb1eab90b813be5fb493324b3bebbe6ef8d8e35ba562601587e5f7a26d052",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Bold.otf"
+      },
+      {
+        "file": "NotoSerifCJKsc-Regular.otf",
+        "family": "Noto Serif CJK SC",
+        "sha256": "9ccb922287f4b4a941ace82321ee6e1ff6340eb53f1c13b0e6285a117d1b0057",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Regular.otf"
+      }
+    ],
+    "font_provisioning_script": "src/frontend/scripts/fetch-typst-fonts.sh"
+  },
+  "asset_sha256": {
+    "ATTRIBUTION.md": "f78dbae24dd874e85d52e0e0aac057759b67ce03c12c955026f0453958b9d7f5",
+    "FONT-LICENSE.txt": "2bd69affc3da00715116f713f57eab9707e96daf3562ad0215987b15b9c16f73",
+    "LICENSE.txt": "dfe79207335c6df3c4b77acad796b204e713d9c3f16c2247f2d5ce4ca66d57b0",
+    "layout-plan.json": "28f3cfa51ec6f6ddb991532757be13341ca8652bb80e2fbb2bc6c894dbeb0213",
+    "lib.typ": "874df44320b3c60b9b09be60cf9e7ed006726ef502af39b0f4cdda5a30141ffc",
+    "markdown.typ": "1836e06b2159836bb433286cd2861c0045b94717991cacc7ba009352b28d44c0",
+    "sample-image.svg": "22a77124116766cd5bb933be755986cd3f4296fbc7a57397b37b857935e5ab7b",
+    "sample-references.bib": "5e08d3ea3920dac47563273f3984ecf3022f0b94d601edd270e6940517f29494",
+    "sample.pdf": "8cdce9040e2abd029a7c5f078e324ddeeb0ac4734890b05e0c765c6daf706d23",
+    "sample.png": "c3a7736477d749047d9e1a615c1692884c161671f3cebfeb39ed8df792077b6f",
+    "sample.typ": "9c7d8da146e52785d8c01c96f978b97b5928fd78881c1afc59699a5adc037936",
+    "upstream/README.md": "9603664fe10fc80879c29bb450a11596bb39b23a8de817c6b5c90aa7e446161d",
+    "upstream/lib.typ": "874df44320b3c60b9b09be60cf9e7ed006726ef502af39b0f4cdda5a30141ffc",
+    "upstream/typst.toml": "6f0ea7299fb45bca5e3568a25906373a3ad90ec34bbddd1d4c1f67c3faff28da",
+    "validation.json": "4da9b065c829d8af7e39fe617ff9a79d3e9c3e359435c7ae1f5c300b5034bbf6"
+  },
+  "adapter_version": "1",
+  "numbering_owner": "source"
+}

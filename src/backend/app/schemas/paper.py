@@ -143,6 +143,22 @@ class ProposalStageState(BaseModel):
     findings: list[str] = Field(default_factory=list, max_length=200)
 
 
+class PaperCitation(BaseModel):
+    """An original passage to locate in the active paper, supplement or report."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: Literal["review", "paper", "supplement"]
+    quote: str = Field(description="Verbatim excerpt from the original source.")
+    path: str = Field(default="", description="Exact relative file path in the active source manifest.")
+    section: str = ""
+    page: int | None = Field(default=None, ge=1, description="One-based PDF page.")
+    before: str = ""
+    after: str = ""
+    claim: str = Field(default="", description="Exact snippet of the response supported by this excerpt.")
+    review_id: str = Field(default="", description="Report UUID or saved alias. Omit for the scoped report.")
+
+
 class RebuttalEntry(BaseModel):
     """One source-grounded response block generated for a reviewer concern."""
 
@@ -154,6 +170,34 @@ class RebuttalEntry(BaseModel):
     concern_ids: list[str] = Field(max_length=100)
     evidence_status: Literal["source_grounded", "verified", "placeholder", "needs_author"]
     source_refs: list[str] = Field(default_factory=list, max_length=200)
+    citations: list[PaperCitation] = Field(default_factory=list, exclude_if=lambda value: not value)
+
+
+class LegacyRebuttalEntry(BaseModel):
+    """Read historical response text without assigning an editable identity."""
+
+    id: Literal[""]
+    title: str
+    reviewer_id: str
+    response: str
+    source_refs: list[str] = Field(default_factory=list)
+    concern_ids: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def preserve_unlinked_text(cls, value: Any) -> Any:
+        """Expose partial legacy rows without guessing who owns the answer."""
+        if not isinstance(value, dict) or not isinstance(value.get("response"), str):
+            return value
+        required = {"id", "reviewer_id", "title", "label", "concern_ids", "evidence_status"}
+        if value.get("id") and required.issubset(value):
+            return value
+        return {
+            **value,
+            "id": "",
+            "reviewer_id": value.get("reviewer_id") or "",
+            "title": value.get("title") or "",
+        }
 
 
 class RebuttalGlobalResponse(BaseModel):
@@ -164,6 +208,7 @@ class RebuttalGlobalResponse(BaseModel):
     concern_ids: list[str] = Field(default_factory=list, max_length=500)
     evidence_status: Literal["source_grounded", "verified", "placeholder", "needs_author"]
     source_refs: list[str] = Field(default_factory=list, max_length=200)
+    citations: list[PaperCitation] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
 class RebuttalOutput(BaseModel):
@@ -175,6 +220,7 @@ class RebuttalOutput(BaseModel):
     findings: list[str] = Field(default_factory=list, max_length=200)
     open_placeholders: list[str] = Field(default_factory=list, max_length=200)
     ready_for_submission: bool
+    needs_assembly: bool = False
 
 
 class PaperWorkspaceSummary(BaseModel):
@@ -194,7 +240,7 @@ class PaperWorkspaceSummary(BaseModel):
     proposal_entry_path: str | None
     proposal_stage_states: dict[str, ProposalStageState] = Field(default_factory=dict)
     rebuttal_context: dict[str, Any] = Field(default_factory=dict)
-    rebuttal_entries: list[RebuttalEntry] = Field(default_factory=list)
+    rebuttal_entries: list[RebuttalEntry | LegacyRebuttalEntry] = Field(default_factory=list)
     rebuttal_output: RebuttalOutput | None = None
     chair_message: str | None = None
     analysis_provider_id: uuid.UUID | None
@@ -252,6 +298,7 @@ class PaperReviewUpdate(BaseModel):
     content: str = Field(min_length=1, max_length=2_000_000)
     reviewer_label: str = Field(min_length=1, max_length=128)
     title: str | None = Field(default=None, max_length=255)
+    base_revision: str | None = Field(default=None, min_length=1, max_length=128)
 
 
 class PaperReviewResponse(BaseModel):
@@ -266,6 +313,7 @@ class PaperReviewResponse(BaseModel):
     title: str | None
     object_key: str
     content_hash: str
+    revision: str | None = None
     baseline_dimensions: list[dict[str, Any]]
     created_time: datetime
 
@@ -684,7 +732,7 @@ class PaperWorkspaceDetail(PaperWorkspaceSummary):
 
 
 class PaperRuntimeSessionResponse(BaseModel):
-    """Opaque browser session for an embedded research runtime."""
+    """Authenticated native conversation and its API root."""
 
     runtime_url: str
     session_id: str

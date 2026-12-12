@@ -14,7 +14,7 @@ from app.schemas.task import TaskResponse
 FileArea = Literal["input", "run", "draft", "references", "analysis"]
 Operation = Literal[
     "context", "rename", "list_files", "read_file", "create_child", "patch_child", "validate", "publish", "start", "stop",
-    "memory_context", "memory_list", "memory_save", "sync_draft",
+    "memory_context", "memory_list", "memory_save", "sync_draft", "results", "record_artifact", "optimize",
 ]
 
 
@@ -22,6 +22,9 @@ class AutoDesignBuildMessage(BaseModel):
     """One visible message in a saved AutoDesign conversation."""
 
     id: str
+    created_at: str | None = None
+    turn_id: str | None = None
+    ordinal: int | None = None
     kind: Literal["text", "error", "tool_result"]
     role: Literal["user", "assistant"]
     content: str
@@ -32,6 +35,9 @@ class AutoDesignBuildTool(BaseModel):
     """A saved tool call with its paired result and any child agent activity."""
 
     id: str
+    created_at: str | None = None
+    turn_id: str | None = None
+    ordinal: int | None = None
     kind: Literal["tool_use"]
     name: str
     input: Any = None
@@ -45,6 +51,8 @@ class AutoDesignBuildHistory(BaseModel):
 
     messages: list[AutoDesignBuildMessage | AutoDesignBuildTool]
     next_offset: int | None = None
+    inherited: bool = False
+    source_task_id: uuid.UUID | None = None
 
 
 class AutoDesignSessionCreate(BaseModel):
@@ -100,6 +108,8 @@ class AutoDesignTaskContext(BaseModel):
     validation_current: bool = False
     editing_locked: bool = False
     running_task_id: uuid.UUID | None = None
+    studio: dict[str, Any] = Field(default_factory=dict)
+    studio_revision: str = ""
     draft_conflicts: list[str] = Field(default_factory=list)
 
 
