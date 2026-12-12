@@ -1,0 +1,815 @@
+.dh-studio[data-slot="dialog-content"] {
+  --dh-meta: var(--workspace-reading-meta, 0.75rem);
+  --dh-small: var(--workspace-reading-small, 0.8125rem);
+  --dh-title: var(--workspace-reading-title, 1.0625rem);
+  --dh-body: var(--workspace-reading-body, 0.875rem);
+  --dh-teal: #086f63;
+  --dh-subtle: #56697e;
+  --dh-danger: #b43446;
+  --dh-amber: #935309;
+  --dh-line: color-mix(in srgb, var(--dh-subtle) 19%, var(--card));
+  --dh-connector: color-mix(in srgb, var(--dh-subtle) 42%, var(--card));
+  --dh-tint: color-mix(in srgb, var(--dh-teal) 7%, var(--card));
+  --dh-paper: color-mix(in srgb, var(--dh-subtle) 3.5%, var(--card));
+  container: design-history / inline-size;
+  width: min(96dvw, 106rem);
+  max-width: none;
+  height: 93dvh;
+  border: 1px solid var(--dh-line);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: var(--dh-body);
+  overflow-wrap: anywhere;
+}
+.dark .dh-studio[data-slot="dialog-content"] {
+  --dh-teal: #61cebd;
+  --dh-subtle: #adc0d5;
+  --dh-danger: #ff99a4;
+  --dh-amber: #f4c27e;
+}
+.dh-studio :where(button, select, summary) {
+  cursor: pointer;
+}
+.dh-studio :where(button, select, summary):focus-visible {
+  outline: 2px solid var(--dh-teal);
+  outline-offset: -2px;
+}
+.dh-studio :where(button, div, span, section, h2, h3, dd) {
+  min-width: 0;
+}
+.dh-studio :where(button, h4) svg {
+  flex-shrink: 0;
+}
+.dh-studio
+  :where(
+    .dh-meta,
+    .dh-info,
+    .dh-facts dt,
+    .dh-timeline time,
+    .dh-file small,
+    .dh-heading small
+  ) {
+  font-size: var(--dh-meta);
+  color: var(--dh-subtle);
+  line-height: 1.6;
+}
+.dh-studio
+  :where(
+    .dh-flex,
+    .dh-label,
+    .dh-header,
+    .dh-title,
+    .dh-readonly,
+    .dh-parent summary,
+    .dh-trace > button,
+    .dh-facet,
+    [data-history-event],
+    .dh-heading,
+    .dh-section h4,
+    .dh-file button,
+    .dh-linked,
+    .dh-node span,
+    .dh-node small
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.dh-flex,
+.dh-header,
+.dh-heading,
+.dh-section h4 {
+  flex-wrap: wrap;
+}
+.dh-header {
+  flex: none;
+  position: relative;
+  gap: 0.75rem;
+  padding: 0.875rem 4rem 0.875rem 1.25rem;
+  border-bottom: 1px solid var(--dh-line);
+}
+.dh-title[data-slot="dialog-title"] {
+  font-size: var(--dh-title);
+  letter-spacing: -0.025em;
+}
+.dh-title svg,
+.dh-label svg:first-child,
+.dh-section h4 svg,
+.dh-linked {
+  color: var(--dh-teal);
+}
+.dh-readonly {
+  gap: 0.25rem;
+  margin-right: auto;
+  font-size: var(--dh-meta);
+  color: var(--dh-subtle);
+}
+.dh-select {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+.dh-select select {
+  width: 100%;
+  max-width: 100%;
+  color: var(--foreground);
+  font-size: var(--dh-small);
+  background: var(--card);
+  border: 1px solid var(--dh-line);
+  border-radius: 0.375rem;
+  padding: 0.45rem;
+  text-overflow: ellipsis;
+}
+.dh-header .dh-close {
+  position: absolute;
+  right: 1rem;
+  top: 0.875rem;
+}
+.dh-body {
+  display: grid;
+  grid-template-columns: clamp(17rem, 27%, 25rem) minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+}
+.dh-aside,
+.dh-detail {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dh-detail:only-child {
+  grid-column: 1 / -1;
+}
+.dh-aside {
+  background: var(--dh-paper);
+  border-right: 1px solid var(--dh-line);
+}
+.dh-label {
+  font-weight: 600;
+  font-size: var(--dh-small);
+  padding-block: 0.375rem;
+  flex: none;
+}
+.dh-label small,
+.dh-section h4 small {
+  color: var(--dh-subtle);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.dh-label svg:last-child {
+  margin-left: auto;
+}
+.dh-label[aria-expanded="false"] svg:last-child {
+  transform: rotate(-90deg);
+}
+
+.dh-map {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 0.875rem;
+  padding: 0.875rem;
+}
+.dh-flow {
+  height: clamp(14rem, 34dvh, 20rem);
+  position: relative;
+  min-height: 0;
+}
+.dh-aside[data-large] .dh-flow {
+  flex: 1;
+  height: auto;
+}
+@container design-history (min-width: 48.01rem) {
+  .dh-body:has(.dh-label[aria-expanded="false"]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .dh-body:has(.dh-label[aria-expanded="false"]) .dh-aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--dh-line);
+  }
+  .dh-select {
+    max-width: 22rem;
+  }
+}
+.dh-flow .react-flow {
+  --xy-background-color: var(--dh-paper);
+}
+.dh-flow .react-flow__handle {
+  opacity: 0;
+}
+.dh-node {
+  pointer-events: auto;
+  height: 100%;
+  width: 100%;
+  text-align: start;
+  background: var(--card);
+  border: 1px solid var(--dh-connector);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.dh-node strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  flex: 1;
+}
+.dh-node small {
+  font-size: 12px;
+  color: var(--dh-subtle);
+  gap: 5px;
+  line-height: 1.5;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.dh-node code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+.dh-node[aria-current],
+.dh-node:hover {
+  background: var(--dh-tint);
+  border-color: var(--dh-teal);
+  color: var(--dh-teal);
+}
+.dh-node[aria-current] {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dh-teal) 25%, transparent);
+}
+.dh-zoom {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 5;
+  display: flex;
+  background: var(--card);
+  border-radius: 6px;
+  border: 1px solid var(--dh-line);
+}
+.dh-zoom button {
+  display: grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  color: var(--dh-subtle);
+}
+.dh-zoom button:hover {
+  color: var(--dh-teal);
+  background: var(--dh-tint);
+}
+.dh-studio [data-status] {
+  --dh-status: var(--dh-subtle);
+}
+.dh-studio
+  :is(
+    [data-status="passed"],
+    [data-status="added"],
+    [data-status="completed"]
+  ) {
+  --dh-status: var(--dh-teal);
+}
+.dh-studio :is([data-status="failed"], [data-status="removed"]) {
+  --dh-status: var(--dh-danger);
+}
+.dh-studio
+  :is(
+    [data-status="modified"],
+    [data-status="running"],
+    [data-status="pending"]
+  ) {
+  --dh-status: var(--dh-amber);
+}
+.dh-studio i[data-status] {
+  display: inline-block;
+  border-radius: 50%;
+  width: 0.4rem;
+  height: 0.4rem;
+  background: var(--dh-status);
+  flex: none;
+}
+.dh-studio :is(span, small)[data-status]:not(.dh-dot),
+.dh-notice {
+  font-size: var(--dh-meta);
+  line-height: 1.5;
+  font-weight: 500;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  color: var(--dh-status);
+  background: color-mix(in srgb, var(--dh-status) 9%, var(--card));
+}
+.dh-notice {
+  --dh-status: var(--dh-amber);
+}
+
+.dh-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  display: block;
+  padding: clamp(1.25rem, 2.2cqi, 2rem) clamp(1.25rem, 3cqi, 3.25rem) 2.25rem;
+}
+.dh-heading {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.dh-version {
+  flex: 1 1 16rem;
+}
+.dh-heading h2 {
+  margin: 0 0 0.375rem;
+  font-size: var(--dh-title);
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+}
+.dh-version-info {
+  margin-top: 0.5rem;
+}
+.dh-version-info summary,
+.dh-parent summary,
+.dh-snapshot summary {
+  font-size: var(--dh-small);
+  color: var(--dh-subtle);
+}
+.dh-version-info summary {
+  width: fit-content;
+  font-size: var(--dh-meta);
+}
+.dh-parent {
+  margin-block: 0.75rem;
+  border-block: 1px solid var(--dh-line);
+}
+.dh-parent summary {
+  list-style: none;
+  padding: 0.75rem 0;
+  gap: 0.4rem 0.875rem;
+  flex-wrap: wrap;
+  color: var(--dh-teal);
+}
+.dh-parent summary span:first-of-type {
+  margin-right: auto;
+  font-weight: 550;
+}
+.dh-parent summary::-webkit-details-marker {
+  display: none;
+}
+.dh-parent[open] {
+  padding-bottom: 0.875rem;
+}
+.dh-parent[open] > summary svg {
+  transform: rotate(90deg);
+}
+.dh-detail > .dh-notice,
+.dh-detail > .dh-meta {
+  margin-top: 0.625rem;
+  width: fit-content;
+  max-width: 100%;
+}
+.dh-timeline {
+  --dh-inset: 1.625rem;
+  margin: 1.5rem 0 0;
+  list-style: none;
+  padding: 0;
+}
+.dh-timeline > li {
+  position: relative;
+  padding: 0 0 1.5rem var(--dh-inset);
+}
+.dh-timeline > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 0.875rem;
+  bottom: -0.875rem;
+  left: 0.375rem;
+  border-left: 1px solid var(--dh-connector);
+  pointer-events: none;
+}
+.dh-entry-event h3 {
+  margin: 0;
+  font: inherit;
+}
+.dh-entry-event [data-history-event] {
+  position: relative;
+  width: 100%;
+  min-height: 1.875rem;
+  text-align: start;
+  scroll-margin-block-start: 1rem;
+}
+.dh-entry-event [data-history-event] strong {
+  font-weight: 600;
+  font-size: var(--workspace-reading-subtitle, 0.9375rem);
+}
+.dh-dot {
+  background: var(--dh-teal);
+  position: absolute;
+  left: calc(-1 * var(--dh-inset) + 1px);
+  top: 0.625rem;
+  height: 0.6875rem;
+  width: 0.6875rem;
+  border: 1.5px solid var(--card);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dh-teal) 48%, var(--card));
+  border-radius: 50%;
+}
+.dh-dot[data-status="failed"] {
+  background: var(--dh-danger);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dh-danger) 45%, var(--card));
+}
+.dh-entry-event :where(h3) time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dh-entry-event h3 svg {
+  color: var(--dh-subtle);
+}
+.dh-entry-event [aria-expanded="true"][data-history-event] > svg,
+.dh-trace > [aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.dh-description,
+.dh-facet,
+.dh-preview-error {
+  font-size: var(--dh-small);
+  line-height: 1.65;
+  color: var(--dh-subtle);
+}
+.dh-facet {
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+}
+.dh-facet:empty {
+  display: none;
+}
+.dh-facet > :where(span + span) {
+  position: relative;
+}
+.dh-facet > :where(span + span)::before {
+  content: "·";
+  position: absolute;
+  left: -0.55rem;
+}
+.dh-description {
+  margin-top: 0.1875rem;
+  white-space: pre-wrap;
+}
+.dh-preview-error {
+  color: var(--dh-danger);
+}
+.dh-entry-event[data-expanded="false"] :is(.dh-description, h3 strong),
+.dh-preview-error {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dh-preview {
+  margin-top: 0.625rem;
+  font-size: var(--dh-small);
+  line-height: 1.85;
+  white-space: pre-wrap;
+}
+.dh-entry-event [data-history-event]:hover,
+.dh-version-info summary:hover,
+.dh-snapshot summary:hover,
+.dh-trace > button:hover,
+.dh-label:hover {
+  color: var(--dh-teal);
+}
+.dh-file > button:hover {
+  background: var(--dh-paper);
+}
+.dh-facts {
+  display: grid;
+  grid-template-columns: fit-content(35%) minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  font-size: var(--dh-meta);
+  margin: 0;
+}
+.dh-facts:not(:empty) {
+  margin-block: 0.5rem;
+}
+.dh-origin {
+  margin-top: 0.875rem;
+}
+.dh-previous[data-slot="button"] {
+  color: var(--dh-teal);
+  font-size: var(--dh-meta);
+  padding: 0;
+}
+.dh-trace {
+  margin-top: 0.875rem;
+  border-top: 1px solid var(--dh-line);
+}
+.dh-trace > button {
+  width: 100%;
+  color: var(--dh-teal);
+  justify-content: space-between;
+  font-size: var(--dh-small);
+  font-weight: 500;
+  padding-block: 0.75rem;
+}
+.dh-unlinked {
+  text-align: center;
+}
+.dh-conversation {
+  margin-top: 0.875rem;
+}
+.dh-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+}
+.dh-section {
+  border-top: 1px solid var(--dh-line);
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+}
+.dh-section h4 {
+  font-size: var(--dh-body);
+  font-weight: 600;
+  margin: 0 0 0.75rem;
+}
+.dh-section h4 svg {
+  width: 1rem;
+  height: 1rem;
+}
+.dh-section h4 small {
+  font-size: var(--dh-small);
+}
+.dh-section h4 .dh-meta {
+  margin-left: auto;
+  font-weight: 400;
+}
+.dh-check {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--dh-line);
+  font-size: var(--dh-small);
+}
+.dh-check span {
+  margin-left: auto;
+}
+.dh-check:last-child {
+  border-bottom: 0;
+}
+.dh-check pre,
+.dh-error {
+  color: var(--dh-danger);
+  font-size: var(--dh-meta);
+  padding: 0.5rem 0;
+  white-space: pre-wrap;
+}
+.dh-params {
+  table-layout: fixed;
+  border-collapse: collapse;
+  width: 100%;
+  text-align: start;
+  font-size: var(--dh-small);
+}
+.dh-params :is(th, td) {
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--dh-line);
+  padding: 0.625rem 0.75rem;
+  font-weight: 400;
+}
+.dh-params thead th {
+  background: var(--dh-paper);
+  color: var(--dh-subtle);
+  font-size: var(--dh-meta);
+}
+.dh-params tbody th,
+.dh-file code,
+.dh-snapshot code {
+  font-family: var(--font-mono);
+  font-size: var(--dh-small);
+}
+.dh-params pre {
+  max-height: 13rem;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+.dh-params em {
+  font: inherit;
+  color: var(--dh-subtle);
+  font-style: italic;
+}
+.dh-params td:last-child {
+  color: var(--dh-teal);
+}
+.dh-file {
+  border-bottom: 1px solid var(--dh-line);
+}
+.dh-file > button {
+  text-align: start;
+  width: 100%;
+  padding: 0.6875rem 0.375rem;
+}
+.dh-file > button svg {
+  color: var(--dh-subtle);
+}
+.dh-file > button[aria-expanded="true"] svg:first-child {
+  transform: rotate(90deg);
+}
+.dh-file > button code {
+  flex: 1;
+  min-width: 0;
+}
+.dh-snapshot {
+  margin-bottom: 0.875rem;
+  border: 1px solid var(--dh-line);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+.dh-snapshot > .dh-flex {
+  font-size: var(--dh-meta);
+  color: var(--dh-subtle);
+  padding: 0.5rem;
+  background: var(--dh-paper);
+}
+.dh-snapshot details:not([open]) > summary {
+  list-style: disclosure-closed inside;
+}
+.dh-snapshot details[open] > summary {
+  list-style: disclosure-open inside;
+}
+.dh-snapshot summary {
+  border-top: 1px solid var(--dh-line);
+  padding: 0.625rem 0.875rem;
+}
+.dh-snapshot .dh-info {
+  padding: 0.75rem;
+}
+.dh-snapshot pre,
+.dh-entry details > pre {
+  font-size: var(--dh-small);
+  max-height: 48dvh;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow: auto;
+  padding: 0.75rem;
+}
+.dh-snapshot pre.dh-code {
+  padding-inline: 0;
+}
+.dh-code span {
+  display: block;
+  padding-inline: 0.75rem;
+}
+.dh-code [data-sign="+"] {
+  color: var(--dh-teal);
+  background: var(--dh-tint);
+}
+.dh-code [data-sign="-"] {
+  color: var(--dh-danger);
+  background: color-mix(in srgb, var(--dh-danger) 7%, var(--card));
+}
+.dh-conversation {
+  max-width: 54rem;
+  margin-inline: auto;
+  --agent-soft-border: var(--dh-line);
+  --agent-surface: var(--card);
+}
+.dh-conversation .agent-message-actions button:disabled {
+  display: none;
+}
+.dh-earlier {
+  display: flex;
+  margin: 0 auto 0.625rem;
+}
+.dh-entry {
+  padding: 0.625rem 0;
+}
+.dh-entry time {
+  display: block;
+  font-size: var(--dh-meta);
+  margin-bottom: 0.375rem;
+}
+.dh-attachment {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  background: var(--dh-paper);
+  font-size: var(--dh-meta);
+}
+.dh-activity {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 1px solid var(--dh-line);
+}
+.dh-entry summary {
+  font-size: var(--dh-small);
+  color: var(--dh-teal);
+  padding-block: 0.375rem;
+}
+.dh-linked {
+  font-size: var(--dh-meta);
+  color: var(--dh-teal);
+}
+.dh-conversation [data-history-linked] {
+  padding: 0.875rem;
+  border-left: 2px solid var(--dh-teal);
+  background: var(--dh-tint);
+  border-radius: 0.5rem;
+}
+@container design-history (max-width: 48rem) {
+  .dh-header {
+    padding: 0.75rem 2.875rem 0.75rem 0.875rem;
+    gap: 0.5rem;
+  }
+  .dh-header .dh-close {
+    right: 0.5rem;
+    top: 0.5rem;
+  }
+
+  .dh-body {
+    display: block;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .dh-aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--dh-line);
+    position: relative;
+  }
+
+  .dh-map {
+    padding: 0.375rem 0.75rem;
+    gap: 0.625rem;
+  }
+  .dh-map .dh-label {
+    gap: 0.375rem;
+  }
+  .dh-select select {
+    padding: 0.25rem;
+  }
+  .dh-aside .dh-flow,
+  .dh-aside[data-large] .dh-flow {
+    height: clamp(11rem, 26dvh, 14rem);
+    flex: none;
+  }
+  .dh-detail {
+    padding: 1rem;
+    overflow: visible;
+  }
+  .dh-heading {
+    gap: 0.375rem;
+  }
+  .dh-heading h2 {
+    font-size: var(--dh-title);
+  }
+  .dh-timeline {
+    --dh-inset: 1.25rem;
+    margin-top: 1.125rem;
+  }
+  .dh-timeline > li {
+    padding-bottom: 1.125rem;
+  }
+  .dh-entry-event [data-history-event] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0.125rem 0.25rem;
+  }
+  .dh-entry-event :where(h3) time {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 0;
+  }
+  .dh-entry-event [data-history-event] > svg {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .dh-params :is(th, td) {
+    font-size: var(--dh-meta);
+    padding: 0.375rem;
+  }
+  .dh-file small {
+    display: none;
+  }
+  .dh-file > button {
+    gap: 0.25rem;
+    padding-inline: 0;
+  }
+  .dh-facet {
+    font-size: var(--dh-meta);
+  }
+  .dh-facet > :where(span + span)::before {
+    content: none;
+  }
+}
+@media (max-height: 36rem) {
+  .dh-header {
+    padding-block: 0.5rem;
+  }
+  .dh-aside .dh-flow,
+  .dh-aside[data-large] .dh-flow {
+    height: 8rem;
+  }
+}

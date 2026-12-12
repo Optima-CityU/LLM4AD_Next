@@ -405,8 +405,16 @@ export default function ChatTuneView({
       setShowScrollBtn(gap > 120 && messages.length > 0)
       setShowScrollTopBtn(el.scrollTop > 200 && messages.length > 0)
     }
+    onScroll()
     el.addEventListener("scroll", onScroll, { passive: true })
-    return () => el.removeEventListener("scroll", onScroll)
+    const observer = new ResizeObserver(onScroll)
+    observer.observe(el)
+    // Message rows resize after compact-mode changes and content reflow.
+    for (const child of el.children) observer.observe(child)
+    return () => {
+      el.removeEventListener("scroll", onScroll)
+      observer.disconnect()
+    }
   }, [messages.length])
 
   /* ──────────── Cleanup on unmount ──────────── */

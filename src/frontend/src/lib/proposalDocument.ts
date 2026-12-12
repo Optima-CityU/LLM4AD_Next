@@ -1,4 +1,8 @@
 import type { PaperProposalChapter } from "@/client"
+import {
+  LEGACY_PROPOSAL_WRITING_LOG_PATH,
+  PROPOSAL_WRITING_LOG_PATH,
+} from "@/lib/proposalWritingLog"
 import type { ResearchWorkflowStep } from "@/lib/researchAgentProgress"
 
 export type ProposalChapter = PaperProposalChapter
@@ -73,7 +77,8 @@ export function proposalStepResult(
     if (
       !manifest.includes(path) ||
       path === "proposal-state.json" ||
-      path === "proposal-log.md"
+      path === LEGACY_PROPOSAL_WRITING_LOG_PATH ||
+      path === PROPOSAL_WRITING_LOG_PATH
     )
       continue
     const chapter = chapters.find(

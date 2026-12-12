@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
+  ApiError,
   Llm4AdPapersService,
   type PaperAlgorithmProposalUpdate,
   type PaperJudgeBindingsUpdate,
@@ -66,7 +67,7 @@ export function usePaperRuntimeSession(
       ? ""
       : navigator.languages?.join(",") || navigator.language
   const runtimeProfileKey = `${profileKey}:${browserLanguage}`
-  return useQuery({
+  const query = useQuery({
     queryKey: [
       "paper-runtime-session",
       workspaceId,
@@ -90,11 +91,25 @@ export function usePaperRuntimeSession(
       previousQuery.queryKey[2] === workflowStage
         ? previous
         : undefined,
-    retry: 1,
+    retry: (failureCount, error) => {
+      if (failureCount >= 2 || !(error instanceof ApiError)) return false
+      const detail = (error.body as { detail?: unknown } | null)?.detail
+      return (
+        error.status === 409 &&
+        !!detail &&
+        typeof detail === "object" &&
+        "code" in detail &&
+        detail.code === "CONFIGURATION_IN_PROGRESS" &&
+        "retryable" in detail &&
+        detail.retryable === true
+      )
+    },
+    retryDelay: (attempt) => 250 * 2 ** attempt,
     gcTime: 0,
     refetchOnWindowFocus: false,
     staleTime: Number.POSITIVE_INFINITY,
   })
+  return { ...query, runtimeProfileKey }
 }
 
 export function useInvalidatePaperWorkflowStage(workspaceId: string) {

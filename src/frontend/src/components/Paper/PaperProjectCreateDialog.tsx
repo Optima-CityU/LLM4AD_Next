@@ -169,8 +169,7 @@ export default function PaperProjectCreateDialog({
   const materialsValid = !uploadTooLarge && !invalidReview && !reviewsNeedSource
   const canSave =
     titleValid && (page === "empty" || (validModel && materialsValid))
-  const rebuttalReady =
-    hasMaterials && files.length > 0 && readyReviews.length > 0
+  const rebuttalReady = hasMaterials && files.length > 0
 
   const submit = async () => {
     if (saving.current || !canSave) return
@@ -248,8 +247,11 @@ export default function PaperProjectCreateDialog({
       }
       let initialPrompt: string | undefined
       if (autoStart && (proposal || rebuttalReady)) {
-        initialPrompt = t(`paper.workspace.intake.initialPrompt.${mode}`)
-        if (!proposal && direction.trim()) {
+        initialPrompt =
+          !proposal && !readyReviews.length
+            ? t("paper.flowStudio.identifyPrompt")
+            : t(`paper.workspace.intake.initialPrompt.${mode}`)
+        if (!proposal && readyReviews.length > 0 && direction.trim()) {
           initialPrompt += `\n\n${t("paper.workspace.intake.rebuttalGoal")}\n${direction.trim()}`
         }
       }

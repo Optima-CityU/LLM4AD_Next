@@ -58,6 +58,10 @@ export type PaperVersionHistoryProps = {
   sourceVersions: PaperSourceVersionResponse[]
   candidates: PaperRevisionCandidateResponse[]
   onChanged: () => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  hideTrigger?: boolean
+  onCloseAutoFocus?: () => void
 }
 
 type Selection = {
@@ -85,7 +89,9 @@ export default function PaperVersionHistory(props: PaperVersionHistoryProps) {
 
 function HistoryControl(props: PaperVersionHistoryProps) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = props.open ?? localOpen
+  const setOpen = props.onOpenChange ?? setLocalOpen
   const [busy, setBusy] = useState(false)
   const pending = props.candidates.filter(
     (item) => item.workspace_id === props.workspaceId && pendingCandidate(item),
@@ -97,17 +103,19 @@ function HistoryControl(props: PaperVersionHistoryProps) {
         if (!busy) setOpen(next)
       }}
     >
-      <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="shrink-0">
-          <History className="size-4" />
-          {t("paper.history.title", { defaultValue: "Version history" })}
-          {pending > 0 && (
-            <Badge variant="secondary" className="ml-1 tabular-nums">
-              {pending}
-            </Badge>
-          )}
-        </Button>
-      </DialogTrigger>
+      {!props.hideTrigger && (
+        <DialogTrigger asChild>
+          <Button size="sm" variant="outline" className="shrink-0">
+            <History className="size-4" />
+            {t("paper.history.title", { defaultValue: "Version history" })}
+            {pending > 0 && (
+              <Badge variant="secondary" className="ml-1 tabular-nums">
+                {pending}
+              </Badge>
+            )}
+          </Button>
+        </DialogTrigger>
+      )}
       {open && (
         <HistoryDialog
           {...props}
@@ -128,6 +136,7 @@ function HistoryDialog({
   busy,
   setBusy,
   close,
+  onCloseAutoFocus,
 }: PaperVersionHistoryProps & {
   busy: boolean
   setBusy: (value: boolean) => void
@@ -159,6 +168,7 @@ function HistoryDialog({
         signal,
       }),
     staleTime: 0,
+    refetchInterval: 5000,
     retry: false,
   })
   const capture = (data: PaperHistoryResponse, retainPair = false) => {
@@ -485,6 +495,14 @@ function HistoryDialog({
       preventOutsideClose={busy}
       showCloseButton={!busy}
       data-testid="paper-version-history"
+      onCloseAutoFocus={
+        onCloseAutoFocus
+          ? (event) => {
+              event.preventDefault()
+              requestAnimationFrame(onCloseAutoFocus)
+            }
+          : undefined
+      }
     >
       <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12 text-left">
         <div className="flex items-center gap-3">

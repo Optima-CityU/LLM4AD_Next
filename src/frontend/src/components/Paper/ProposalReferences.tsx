@@ -13,6 +13,7 @@ import {
   MARKDOWN_REMARK_PLUGINS,
 } from "@/components/markdown/markdownComponents"
 import { Button } from "@/components/ui/button"
+import { rehypeProposalSelection } from "@/lib/proposalTextSelection"
 import { authFetch } from "@/utils/auth"
 import { downloadHistoryFile, revisionFileUrl } from "./history/historyApi"
 import { useProposalMarkdownComponents } from "./ProposalDocumentPreview"
@@ -22,7 +23,10 @@ export function proposalReferenceKind(path: string) {
   if (/\.(md|markdown)$/.test(filename)) return "markdown"
   if (filename.endsWith(".pdf")) return "pdf"
   if (/\.(png|jpe?g|svg)$/.test(filename)) return "image"
-  if (EDITABLE_SUFFIXES.some((suffix) => filename.endsWith(suffix)))
+  if (
+    /(?:^|\/)(?:license|copying|notice|readme)$/.test(filename) ||
+    EDITABLE_SUFFIXES.some((suffix) => filename.endsWith(suffix))
+  )
     return "text"
   return "download"
 }
@@ -93,7 +97,40 @@ export default function ProposalReferences(props: Props) {
   )
 }
 
-function ReferencePreview({
+export function ProposalFileDownload({
+  workspaceId,
+  sourceVersionId,
+  path,
+  label,
+}: {
+  workspaceId: string
+  sourceVersionId: string
+  path: string
+  label: string
+}) {
+  const { t } = useTranslation()
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      title={label}
+      aria-label={label}
+      onClick={() => {
+        void downloadHistoryFile(
+          workspaceId,
+          `source:${sourceVersionId}`,
+          `source/${path}`,
+        ).catch(() =>
+          toast.error(t("paper.proposalDocument.attachmentUnavailable")),
+        )
+      }}
+    >
+      <Download className="size-4" aria-hidden="true" />
+    </Button>
+  )
+}
+
+export function ReferencePreview({
   workspaceId,
   sourceVersionId,
   sourceHash,
@@ -101,6 +138,8 @@ function ReferencePreview({
   content,
   loading,
   failed,
+  hideHeader = false,
+  selectable = false,
 }: Pick<
   Props,
   | "workspaceId"
@@ -109,7 +148,7 @@ function ReferencePreview({
   | "content"
   | "loading"
   | "failed"
-> & { path: string }) {
+> & { path: string; hideHeader?: boolean; selectable?: boolean }) {
   const { t } = useTranslation()
   const stem = path.split("/").pop() ?? path
   const kind = proposalReferenceKind(path)
@@ -123,32 +162,26 @@ function ReferencePreview({
 
   return (
     <section className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-      <div className="flex min-w-0 items-center gap-2 border-b p-2 pl-3">
-        <h2
-          title={path}
-          className="min-w-0 flex-1 truncate text-sm font-medium"
-        >
-          {stem}
-        </h2>
-        <Button
-          size="icon"
-          variant="ghost"
-          title={t("paper.proposalDocument.downloadReference")}
-          aria-label={t("paper.proposalDocument.downloadReference")}
-          onClick={() => {
-            void downloadHistoryFile(
-              workspaceId,
-              revision,
-              `source/${path}`,
-            ).catch(() =>
-              toast.error(t("paper.proposalDocument.attachmentUnavailable")),
-            )
-          }}
-        >
-          <Download className="size-4" aria-hidden="true" />
-        </Button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto">
+      {!hideHeader && (
+        <div className="flex min-w-0 items-center gap-2 border-b p-2 pl-3">
+          <h2
+            title={path}
+            className="min-w-0 flex-1 truncate text-sm font-medium"
+          >
+            {stem}
+          </h2>
+          <ProposalFileDownload
+            workspaceId={workspaceId}
+            sourceVersionId={sourceVersionId}
+            path={path}
+            label={t("paper.proposalDocument.downloadReference")}
+          />
+        </div>
+      )}
+      <div
+        className="min-h-0 flex-1 overflow-auto"
+        data-proposal-reading-scroll={selectable ? "" : undefined}
+      >
         {kind === "pdf" || kind === "image" ? (
           <ReferenceAsset
             url={revisionFileUrl(workspaceId, revision, `source/${path}`, true)}
@@ -167,7 +200,11 @@ function ReferencePreview({
           <article className="prose prose-sm dark:prose-invert max-w-none break-words p-4 leading-7 [&_.katex-display]:overflow-x-auto">
             <Markdown
               remarkPlugins={MARKDOWN_REMARK_PLUGINS}
-              rehypePlugins={MARKDOWN_REHYPE_PLUGINS}
+              rehypePlugins={
+                selectable
+                  ? [...MARKDOWN_REHYPE_PLUGINS, rehypeProposalSelection]
+                  : MARKDOWN_REHYPE_PLUGINS
+              }
               components={components}
             >
               {content}

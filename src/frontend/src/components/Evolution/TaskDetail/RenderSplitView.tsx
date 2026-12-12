@@ -43,7 +43,7 @@ function reviveFunctions(obj: unknown): unknown {
 export default function RenderSplitView({ task }: RenderSplitViewProps) {
   const { t, i18n } = useTranslation()
   const { resolvedTheme } = useTheme()
-  const { effectiveTaskId } = useEvolution()
+  const { effectiveTaskId, activeTab: taskTab, taskView } = useEvolution()
   const containerRef = useRef<HTMLDivElement>(null)
   const [leftPct, setLeftPct] = useState(50)
   const [isResizing, setIsResizing] = useState(false)
@@ -132,12 +132,34 @@ export default function RenderSplitView({ task }: RenderSplitViewProps) {
     [taskId, i18n.language, resolvedTheme, t],
   )
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intentionally re-fetch only on taskId or theme change
+  // The result pane stays mounted while the assistant is visible. Generating
+  // a trajectory may use embeddings, so wait for the actual render view.
+  const requestedTrajectory = useRef<string | null>(null)
   useEffect(() => {
-    if (activeTab !== "trajectory") return
-    if (!isTerminal) return
+    if (!isTerminal) {
+      requestedTrajectory.current = null
+      return
+    }
+    if (
+      taskView !== "workbench" ||
+      taskTab !== "render" ||
+      activeTab !== "trajectory"
+    )
+      return
+    const key = JSON.stringify([taskId, resolvedTheme, i18n.language])
+    if (requestedTrajectory.current === key) return
+    requestedTrajectory.current = key
     fetchTrajectory()
-  }, [taskId, resolvedTheme, isTerminal])
+  }, [
+    activeTab,
+    taskTab,
+    taskView,
+    taskId,
+    resolvedTheme,
+    i18n.language,
+    isTerminal,
+    fetchTrajectory,
+  ])
 
   const startResize = useCallback((e: React.MouseEvent) => {
     e.preventDefault()

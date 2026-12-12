@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { RefreshCw, Save } from "lucide-react"
-import { lazy, Suspense, useEffect, useMemo, useState } from "react"
+import { FileDiff, RefreshCw, Save, X } from "lucide-react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels"
 import { toast } from "sonner"
@@ -17,6 +17,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAutoDesignFile, useAutoDesignFiles } from "@/hooks/useAutoDesign"
 import { useIsMobile } from "@/hooks/useMobile"
@@ -25,6 +33,11 @@ import {
   autoDesignProjectFiles,
   autoDesignProjectTree,
 } from "@/lib/autoDesignPresentation"
+import DesignFileNotes, {
+  type StageFileNotes,
+  useDesignNoteDraft,
+} from "./DesignFileNotes"
+import "./DesignFiles.css"
 
 const ArtifactCodeEditor = lazy(
   () => import("@/components/AutoResearch/ArtifactCodeEditor"),
@@ -32,11 +45,44 @@ const ArtifactCodeEditor = lazy(
 const ReportMarkdown = lazy(
   () => import("@/components/Evolution/TaskDetail/ReportMarkdown"),
 )
+const DesignFileDiff = lazy(() => import("./DesignFileDiff"))
 
 type Buffer = { content: string; original: string; revision: string }
 
-export default function AutoDesignFileBrowser({
+export type DesignFileArea = "draft" | "references" | "input" | "run"
+
+export function useDesignFileDraft() {
+  return {
+    buffers: useState<Record<string, Buffer>>({}),
+    notes: useDesignNoteDraft(),
+  }
+}
+
+type FileBrowserProps = {
+  draft?: ReturnType<typeof useDesignFileDraft>
+  taskId?: string
+  sessionId: string
+  area: DesignFileArea
+  disabled: boolean
+  onDirtyChange?: (dirty: boolean) => void
+  onSavingChange?: (saving: boolean) => void
+  selectedPath?: string | null
+  onSelectedPathChange?: (path: string | null) => void
+  onUploadReferences?: () => void
+  uploading?: boolean
+  projectPath?: string | null
+  onAsk?: StageFileNotes
+  busy?: boolean
+}
+
+export default function AutoDesignFileBrowser(props: FileBrowserProps) {
+  return <FileBrowser key={`${props.sessionId}:${props.area}`} {...props} />
+}
+
+function FileBrowser({
   sessionId,
+  taskId,
+  draft,
   area,
   disabled,
   onDirtyChange,
@@ -46,24 +92,27 @@ export default function AutoDesignFileBrowser({
   onUploadReferences,
   uploading = false,
   projectPath,
-}: {
-  sessionId: string
-  area: "draft" | "references"
-  disabled: boolean
-  onDirtyChange?: (dirty: boolean) => void
-  onSavingChange?: (saving: boolean) => void
-  selectedPath?: string | null
-  onSelectedPathChange?: (path: string | null) => void
-  onUploadReferences?: () => void
-  uploading?: boolean
-  projectPath?: string | null
-}) {
+  onAsk,
+  busy: assistantBusy = false,
+}: FileBrowserProps) {
   const { t } = useTranslation()
   const isMobile = useIsMobile()
+  const host = useRef<HTMLDivElement>(null)
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    if (!host.current) return
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0) setNarrow(entry.contentRect.width < 480)
+    })
+    observer.observe(host.current)
+    return () => observer.disconnect()
+  }, [])
+  const vertical = narrow || isMobile
   const client = useQueryClient()
-  const files = useAutoDesignFiles(sessionId, area)
+  const files = useAutoDesignFiles(sessionId, area, taskId)
   const [selected, setSelected] = useState<string | null>(null)
-  const [buffers, setBuffers] = useState<Record<string, Buffer>>({})
+  const localBuffers = useState<Record<string, Buffer>>({})
+  const [buffers, setBuffers] = draft?.buffers ?? localBuffers
   const [preview, setPreview] = useState(true)
   const [navigatorCollapsed, setNavigatorCollapsed] = useState(false)
   const navigatorRef = usePanelRef()
@@ -77,9 +126,10 @@ export default function AutoDesignFileBrowser({
     selection && entries.some((entry) => entry.path === selection)
       ? selection
       : (entries[0]?.path ?? "")
-  const file = useAutoDesignFile(sessionId, area, path)
-  const buffer = buffers[path]
-  const dirty = Object.keys(buffers).length > 0
+  const file = useAutoDesignFile(sessionId, area, path, taskId)
+  const dirtyPaths = Object.keys(buffers)
+  const buffer = dirtyPaths.includes(path) ? buffers[path] : undefined
+  const dirty = dirtyPaths.length > 0
   const tree = useMemo(
     () =>
       area === "draft"
@@ -108,9 +158,7 @@ export default function AutoDesignFileBrowser({
   const markdown = /\.(md|markdown)$/i.test(path)
   const plainText = /\.(txt|rst)$/i.test(path)
   const readable = markdown || plainText
-  const areaTitle = t(
-    area === "draft" ? "autodesign.generatedFiles" : "autodesign.materials",
-  )
+  const areaTitle = t(`autodesign.guided.areas.${area}`)
   const save = useMutation({
     mutationFn: (request: {
       path: string
@@ -143,11 +191,12 @@ export default function AutoDesignFileBrowser({
         ),
       ),
   })
-  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange])
-  useEffect(
-    () => onSavingChange?.(save.isPending || remove.isPending),
-    [save.isPending, remove.isPending, onSavingChange],
-  )
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
+  useEffect(() => {
+    onSavingChange?.(save.isPending || remove.isPending)
+  }, [save.isPending, remove.isPending, onSavingChange])
   const busy = disabled || save.isPending || uploading || remove.isPending
   const reload = () => {
     setBuffers((previous) => {
@@ -159,9 +208,12 @@ export default function AutoDesignFileBrowser({
     void files.refetch()
   }
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
-        <div className="min-w-0 flex-1" title={path}>
+    <div
+      ref={host}
+      className="design-files flex h-full min-h-0 min-w-0 flex-col"
+    >
+      <div className="df-toolbar flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
+        <div className="df-identity min-w-0 flex-1" title={path}>
           <p className="truncate text-sm font-medium">
             {path.split("/").slice(-1)[0] || areaTitle}
           </p>
@@ -172,7 +224,72 @@ export default function AutoDesignFileBrowser({
         {area !== "draft" && (
           <Badge variant="outline">{t("autodesign.workspace.readOnly")}</Badge>
         )}
-        {buffer && <Badge variant="secondary">{t("autodesign.unsaved")}</Badge>}
+        {buffer && (
+          <Dialog key={path}>
+            <DialogTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="df-changes"
+                aria-label={t("autodesign.fileNotes.diffTitle")}
+                data-testid="design-files-changes"
+              >
+                <FileDiff />
+                <span>{t("autodesign.fileNotes.diffTitle")}</span>
+                <span>{t("autodesign.fileNotes.changes")}</span>
+              </Button>
+            </DialogTrigger>
+            <DialogContent
+              className="df-dialog df-diff flex flex-col gap-0 p-0 sm:max-w-5xl"
+              showCloseButton={false}
+            >
+              <header>
+                <DialogTitle>{t("autodesign.fileNotes.diffTitle")}</DialogTitle>
+                <DialogDescription>
+                  {t("autodesign.fileNotes.diffHint")}
+                </DialogDescription>
+                <p className="df-path" title={buffer.revision}>
+                  {path} ·{" "}
+                  {t("autodesign.fileNotes.version", {
+                    revision: buffer.revision.slice(0, 12),
+                  })}
+                </p>
+                <DialogClose asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("common.close")}
+                  >
+                    <X />
+                  </Button>
+                </DialogClose>
+              </header>
+              <Suspense fallback={<Skeleton className="h-full" />}>
+                <DesignFileDiff
+                  path={path}
+                  original={buffer.original}
+                  modified={buffer.content}
+                />
+              </Suspense>
+            </DialogContent>
+          </Dialog>
+        )}
+        {area === "draft" && onAsk && (
+          <DesignFileNotes
+            savedDraft={draft?.notes}
+            sessionId={sessionId}
+            files={entries}
+            path={path}
+            selectPath={selectPath}
+            file={file.isError ? undefined : file.data}
+            loading={file.isLoading}
+            dirtyPaths={dirtyPaths}
+            blocked={busy || assistantBusy}
+            onAsk={onAsk}
+          />
+        )}
         {readable && (
           <Button
             size="sm"
@@ -244,6 +361,8 @@ export default function AutoDesignFileBrowser({
               <Skeleton className="h-6 w-1/2" />
               <Skeleton className="h-20 w-full" />
             </div>
+          ) : area === "run" || area === "input" ? (
+            <p>{t("autodesign.noFiles")}</p>
           ) : (
             <Card className="w-full max-w-md">
               <CardHeader>
@@ -278,15 +397,15 @@ export default function AutoDesignFileBrowser({
         </div>
       ) : (
         <Group
-          orientation={isMobile ? "vertical" : "horizontal"}
+          orientation={vertical ? "vertical" : "horizontal"}
           className="min-h-0 flex-1 overflow-hidden"
         >
           <Panel
             panelRef={navigatorRef}
             collapsible
             collapsedSize="40px"
-            defaultSize={isMobile ? "26%" : "30%"}
-            minSize={isMobile ? "96px" : "140px"}
+            defaultSize={vertical ? "26%" : "30%"}
+            minSize={vertical ? "96px" : "140px"}
             onResize={() =>
               setNavigatorCollapsed(
                 navigatorRef.current?.isCollapsed() ?? false,
@@ -321,7 +440,7 @@ export default function AutoDesignFileBrowser({
             />
           </Panel>
           <Separator
-            className={`${isMobile ? "h-1" : "w-1"} bg-border hover:bg-primary/20`}
+            className={`${vertical ? "h-1" : "w-1"} bg-border hover:bg-primary/20`}
           />
           <Panel minSize="160px">
             <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
@@ -356,7 +475,7 @@ export default function AutoDesignFileBrowser({
                     {plainText && preview ? (
                       <div className="min-h-0 flex-1 overflow-auto p-4">
                         <pre className="whitespace-pre-wrap break-words font-sans text-[15px] leading-7 [overflow-wrap:anywhere]">
-                          {file.data.content}
+                          {buffer?.content ?? file.data.content}
                         </pre>
                       </div>
                     ) : markdown && preview ? (
@@ -367,14 +486,19 @@ export default function AutoDesignFileBrowser({
                         />
                       </div>
                     ) : (
+                      // Monaco's delayed word lookup can outlive a quickly dismissed file window.
                       <ArtifactCodeEditor
                         key={path}
+                        occurrencesHighlight="off"
                         filePath={path}
                         value={buffer?.content ?? file.data.content}
-                        readOnly={busy || !file.data.editable}
+                        readOnly={
+                          area !== "draft" || busy || !file.data.editable
+                        }
                         className="min-h-0 flex-1"
                         onChange={(content) => {
                           if (
+                            area !== "draft" ||
                             !file.data?.revision ||
                             !file.data.editable ||
                             busy

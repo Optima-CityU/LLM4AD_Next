@@ -3,6 +3,29 @@ import type {
   PaperModelBindingUpdate,
   ProviderResponse,
 } from "@/client"
+import {
+  PaperConversationPreferencesSchema,
+  PaperModelBindingUpdateSchema,
+} from "@/client/schemas.gen"
+
+export const RESEARCH_MODEL_LIMITS = {
+  context: PaperModelBindingUpdateSchema.properties.context_window_tokens,
+  output: PaperModelBindingUpdateSchema.properties.max_output_tokens,
+  model: PaperModelBindingUpdateSchema.properties.model_name,
+  guidance: PaperConversationPreferencesSchema.properties.additional_guidance,
+}
+
+/** Validate token budgets using the public API schema. */
+export function researchTokenBudgetsValid(context: number, output: number) {
+  return (
+    Number.isSafeInteger(context) &&
+    context >= RESEARCH_MODEL_LIMITS.context.minimum &&
+    context <= RESEARCH_MODEL_LIMITS.context.maximum &&
+    Number.isSafeInteger(output) &&
+    output >= RESEARCH_MODEL_LIMITS.output.minimum &&
+    output <= RESEARCH_MODEL_LIMITS.output.maximum
+  )
+}
 
 export const CLAUDE_RUNTIME_PROVIDER_TYPES = new Set([
   "anthropic",
@@ -20,7 +43,8 @@ export function researchPreferencesSelection(
     typeof preferences.reply_language !== "string" ||
     !["auto", "zh", "en"].includes(preferences.reply_language) ||
     typeof preferences.additional_guidance !== "string" ||
-    preferences.additional_guidance.length > 4000
+    Array.from(preferences.additional_guidance).length >
+      RESEARCH_MODEL_LIMITS.guidance.maxLength
   )
     return null
   return {
@@ -44,7 +68,7 @@ export function researchModelOptions(providers: ProviderResponse[]) {
     )
 }
 
-/** Validate an iframe selection against the authenticated host's model catalog. */
+/** Validate a workspace selection against its authenticated model catalog. */
 export function researchModelSelection(
   value: unknown,
   providers: ProviderResponse[],
@@ -57,7 +81,14 @@ export function researchModelSelection(
       item.id === binding.provider_id &&
       CLAUDE_RUNTIME_PROVIDER_TYPES.has(item.type),
   )
-  if (!provider || typeof binding.model_name !== "string") return null
+  if (
+    !provider ||
+    typeof binding.model_name !== "string" ||
+    !binding.model_name.trim() ||
+    Array.from(binding.model_name).length >
+      RESEARCH_MODEL_LIMITS.model.maxLength
+  )
+    return null
   const configured = provider.model.split(";").map((model) => model.trim())
   const existing =
     binding.provider_id === current.provider_id &&
@@ -68,11 +99,7 @@ export function researchModelSelection(
   if (
     typeof context !== "number" ||
     typeof output !== "number" ||
-    !Number.isInteger(context) ||
-    !Number.isInteger(output) ||
-    context < 8192 ||
-    output < 1024 ||
-    output > context
+    !researchTokenBudgetsValid(context, output)
   )
     return null
   return {

@@ -2,14 +2,12 @@ import {
   AlertTriangle,
   ArrowDownUp,
   ChevronDown,
-  ChevronRight,
   Copy,
   CopyPlus,
   Download,
   Eye,
   EyeOff,
   FilePlus,
-  Folder,
   FolderOpen,
   FolderPlus,
   Loader2,
@@ -29,6 +27,7 @@ import {
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
+import WorkspaceFileRow from "@/components/Common/WorkspaceFileRow"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -63,9 +62,10 @@ import { cn } from "@/lib/utils"
 import ARLFilePreviewDialog, {
   type ARLPreviewTarget,
 } from "./ARLFilePreviewDialog"
+import { ResearchRailHeading } from "./ResearchRailSection"
 import { useARLFiles } from "./ARLSessionContext"
-import { FileKindIcon, formatSize } from "./ArtifactPreviewDialog"
-import { ArtifactIconButton, middleEllipsis } from "./ArtifactTree"
+import { formatSize } from "./ArtifactPreviewDialog"
+import { ArtifactIconButton } from "./ArtifactTree"
 import {
   ARL_FS_SORT_OPTIONS,
   type ARLFsDirectory,
@@ -78,9 +78,6 @@ import {
   pruneFsSubtree,
   validateFsName,
 } from "./arlFiles"
-
-/** Row indent per depth, matching the classic artifact tree. */
-const INDENT_PER_DEPTH = 12
 
 /** Same left-to-right order as the chat panes. */
 const ROLE_ORDER: ARLRole[] = ["validator", "worker"]
@@ -434,43 +431,42 @@ export default function ARLArtifactsPanel() {
       data-tour="arl-files"
       className="flex h-full w-full flex-col overflow-hidden bg-transparent"
     >
-      {/* 标题行：容器切换（两个工作区各自一棵树） */}
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/40 px-3">
-        <FolderOpen className="size-3.5 shrink-0 text-primary/80" />
-        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-wider text-foreground/80">
-          {t("autoResearch.arl.files.title")}
-        </span>
-        <div
-          role="tablist"
-          aria-label={t("autoResearch.arl.files.title")}
-          className="flex shrink-0 items-center rounded-md bg-muted p-0.5"
-        >
-          {ROLE_ORDER.map((r) => (
-            <button
-              key={r}
-              type="button"
-              role="tab"
-              aria-selected={role === r}
-              onClick={() => setRole(r)}
-              className={cn(
-                "flex items-center gap-1 rounded px-2 py-0.5 text-[11px] transition-colors",
-                role === r
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <span
-                aria-hidden
+      <ResearchRailHeading
+        icon={FolderOpen}
+        title={t("autoResearch.arl.files.title")}
+        actions={
+          <div
+            role="tablist"
+            aria-label={t("autoResearch.arl.files.title")}
+            className="flex shrink-0 items-center rounded-md bg-muted p-0.5"
+          >
+            {ROLE_ORDER.map((r) => (
+              <button
+                key={r}
+                type="button"
+                role="tab"
+                aria-selected={role === r}
+                onClick={() => setRole(r)}
                 className={cn(
-                  "size-1.5 rounded-full",
-                  ready[r] ? "bg-emerald-500" : "bg-muted-foreground/40",
+                  "flex items-center gap-1 rounded px-2 py-0.5 text-[11px] transition-colors",
+                  role === r
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
-              />
-              {t(`autoResearch.arl.${r}`)}
-            </button>
-          ))}
-        </div>
-      </div>
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    ready[r] ? "bg-emerald-500" : "bg-muted-foreground/40",
+                  )}
+                />
+                {t(`autoResearch.arl.${r}`)}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       {/* 操作行：左排序，右侧新建 / 隐藏文件 / 下载 / 刷新 */}
       <div className="flex h-9 shrink-0 items-center gap-1 px-2">
@@ -715,63 +711,30 @@ function FsRow({
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <li>
-      <div
-        style={{ paddingLeft: `${depth * INDENT_PER_DEPTH + 4}px` }}
-        className={cn(
-          "group flex items-center gap-1 rounded py-1 pr-1 text-xs hover:bg-primary/6",
-          menuOpen && "bg-primary/6",
-        )}
-      >
-        <button
-          type="button"
-          onClick={() => (isDir ? onToggle(entry.path) : onOpen(entry.path))}
-          title={entry.path}
-          aria-expanded={isDir ? expanded : undefined}
-          className="flex min-w-0 flex-1 items-center gap-1 text-left"
-        >
-          {isDir ? (
-            loading ? (
-              <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
-            ) : expanded ? (
-              <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
-            ) : (
-              <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-            )
-          ) : (
-            <span className="w-3 shrink-0" />
-          )}
-          {isDir ? (
-            expanded ? (
-              <FolderOpen className="size-3.5 shrink-0 text-amber-500" />
-            ) : (
-              <Folder className="size-3.5 shrink-0 text-amber-500" />
-            )
-          ) : (
-            <FileKindIcon name={entry.name} />
-          )}
-          <span className="min-w-0 flex-1 truncate text-foreground/80">
-            {middleEllipsis(entry.name, 18, 10)}
+    <WorkspaceFileRow
+      name={entry.name}
+      path={entry.path}
+      depth={depth}
+      expanded={isDir ? expanded : undefined}
+      loading={loading}
+      onActivate={() => (isDir ? onToggle(entry.path) : onOpen(entry.path))}
+      detail={
+        !isDir && (
+          <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground/60">
+            {formatSize(entry.size)}
           </span>
-          {!isDir && (
-            <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground/60">
-              {formatSize(entry.size)}
-            </span>
-          )}
-        </button>
+        )
+      }
+      actionsOpen={menuOpen}
+      actions={
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
-            <button
-              type="button"
+            <ArtifactIconButton
+              icon={MoreHorizontal}
+              title={t("autoResearch.arl.files.actions.more")}
               disabled={disabled}
-              aria-label={t("autoResearch.arl.files.actions.more")}
-              className={cn(
-                "grid size-5 shrink-0 place-items-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-primary/10 hover:text-primary focus:opacity-100 group-hover:opacity-100 disabled:hidden",
-                menuOpen && "opacity-100",
-              )}
-            >
-              <MoreHorizontal className="size-3.5" />
-            </button>
+              className="disabled:hidden motion-safe:transition-opacity [@media(hover:hover)]:opacity-0 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
+            />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
             {isDir ? (
@@ -816,8 +779,8 @@ function FsRow({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
-    </li>
+      }
+    />
   )
 }
 

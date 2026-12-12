@@ -85,9 +85,10 @@ test("unlisted providers, invented models and invalid token settings are rejecte
     { provider_id: "not-owned" },
     { model_name: "invented" },
     { context_window_tokens: "128000" },
-    { context_window_tokens: 4096 },
-    { max_output_tokens: 500 },
-    { max_output_tokens: 128001 },
+    { context_window_tokens: 4095 },
+    { context_window_tokens: 2000001 },
+    { max_output_tokens: 255 },
+    { max_output_tokens: 256001 },
   ]) {
     expect(
       researchModelSelection({ ...current, ...patch }, providers, current),

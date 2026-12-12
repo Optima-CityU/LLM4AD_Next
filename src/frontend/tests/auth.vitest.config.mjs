@@ -5,12 +5,6 @@ export default {
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("../src", import.meta.url)),
-      vitest: fileURLToPath(
-        new URL(
-          "../../../third_party/CloudCLI/node_modules/vitest/dist/index.js",
-          import.meta.url,
-        ),
-      ),
     },
   },
   test: {

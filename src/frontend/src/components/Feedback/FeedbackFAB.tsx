@@ -1,11 +1,11 @@
+import { useRouterState } from "@tanstack/react-router"
 import { BookOpen, HelpCircle, MessageSquarePlus, Users } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { useRouterState } from "@tanstack/react-router"
 
 import { ContactUsDialog } from "@/components/Feedback/ContactUsDialog"
-import { GITHUB_ISSUES_URL } from "@/lib/siteMetadata"
 import { UserManualDialog } from "@/components/Guide/UserManualDialog"
+import { GITHUB_ISSUES_URL } from "@/lib/siteMetadata"
 import { cn } from "@/lib/utils"
 
 /** AutoResearch 页在顶栏右上角自带问号入口，故此全局悬浮球在该页隐藏，避免重复。 */
@@ -67,7 +67,10 @@ export function FeedbackFAB() {
 
   // 某些页面（如 AutoResearch）在顶栏自带问号入口，这里隐藏全局悬浮球以免重复。
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const hidden = FAB_HIDDEN_PATHS.some((p) => pathname.startsWith(p))
+  // Paper detail pages expose these actions in the account menu instead.
+  const hidden =
+    FAB_HIDDEN_PATHS.some((p) => pathname.startsWith(p)) ||
+    /^\/papers\/[0-9a-f-]{36}(?:\/|$)/i.test(pathname)
 
   const { pos, hasMoved, onPointerDown } = useDraggable({
     right: 14,
@@ -94,7 +97,9 @@ export function FeedbackFAB() {
 
   return (
     <>
-      <div
+      <aside
+        aria-label={t("feedback.title")}
+        data-feedback-fab=""
         className="fixed z-50"
         style={{ right: pos.right, bottom: pos.bottom }}
         onMouseEnter={handleMouseEnter}
@@ -174,7 +179,7 @@ export function FeedbackFAB() {
         >
           <HelpCircle className="size-4" />
         </button>
-      </div>
+      </aside>
 
       <UserManualDialog open={manualOpen} onOpenChange={setManualOpen} />
       <ContactUsDialog open={contactOpen} onOpenChange={setContactOpen} />

@@ -114,6 +114,150 @@ export type AdvisorGenerateResponse = {
 };
 
 /**
+ * Cancel only this turn, never whichever run happens to be newest.
+ */
+export type AgentCancelRequest = {
+    turn_id: string;
+};
+
+/**
+ * Describe a confirmed failure without prescribing a model retry.
+ *
+ * Original diagnostics are sanitized before crossing the public boundary.
+ * Native categories and HTTP status remain separate from localized UI text.
+ */
+export type AgentErrorDetail = {
+    code: 'connection_reset' | 'connection_failed' | 'timeout' | 'rate_limit' | 'overloaded' | 'authentication_failed' | 'permission_denied' | 'billing_error' | 'invalid_request' | 'context_length_exceeded' | 'runtime_unavailable' | 'runtime_failed' | 'response_parse_failed' | 'tool_failed' | 'request_failed' | 'unknown';
+    source: 'provider' | 'runtime' | 'tool' | 'transport' | 'platform';
+    occurred_at?: (string | null);
+    technical_detail: string;
+    http_status?: (number | null);
+    request_id?: (string | null);
+    sdk_error?: (string | null);
+    retryable?: boolean;
+    historical?: boolean;
+};
+
+export type code = 'connection_reset' | 'connection_failed' | 'timeout' | 'rate_limit' | 'overloaded' | 'authentication_failed' | 'permission_denied' | 'billing_error' | 'invalid_request' | 'context_length_exceeded' | 'runtime_unavailable' | 'runtime_failed' | 'response_parse_failed' | 'tool_failed' | 'request_failed' | 'unknown';
+
+export type source = 'provider' | 'runtime' | 'tool' | 'transport' | 'platform';
+
+/**
+ * An explicit response to one persisted native question or approval.
+ */
+export type AgentInteractionAnswer = {
+    answers?: {
+        [key: string]: (string | Array<(string)>);
+    };
+    approved?: (boolean | null);
+};
+
+/**
+ * Retain pending and resolved requests at their owning tool's history position.
+ */
+export type AgentInteractionPayload = {
+    id: string;
+    turn_id: string;
+    tool_name: string;
+    tool_use_id?: (string | null);
+    input: {
+        [key: string]: unknown;
+    };
+    state?: 'pending' | 'answered' | 'denied' | 'cancelled' | 'interrupted';
+    answer?: (AgentInteractionAnswer | null);
+    created_at?: (string | null);
+    updated_at?: (string | null);
+    parent_tool_use_id?: (string | null);
+    agent_id?: (string | null);
+    [key: string]: unknown | string;
+};
+
+export type state = 'pending' | 'answered' | 'denied' | 'cancelled' | 'interrupted';
+
+/**
+ * Keep extensible native content while exposing typed error metadata.
+ */
+export type AgentMessagePayload = {
+    id: string;
+    role: string;
+    error_detail?: (AgentErrorDetail | null);
+    interaction?: (AgentInteractionPayload | null);
+    parent_tool_use_id?: (string | null);
+    agent_id?: (string | null);
+    task_id?: (string | null);
+    task_type?: (string | null);
+    tool_use_id?: (string | null);
+    [key: string]: unknown | string;
+};
+
+/**
+ * Describe verified activity of the current turn without transcript content.
+ */
+export type AgentRuntimeStatus = {
+    turn_id: string;
+    phase: 'initializing' | 'waiting_model' | 'responding' | 'thinking' | 'tool_running' | 'waiting_user' | 'compacting' | 'retrying' | 'rate_limited';
+    source: 'runtime' | 'sdk';
+    updated_at: string;
+    retry_attempt?: (number | null);
+    max_retries?: (number | null);
+    retry_delay_ms?: (number | null);
+    http_status?: (number | null);
+    tool_name?: (string | null);
+};
+
+export type phase = 'initializing' | 'waiting_model' | 'responding' | 'thinking' | 'tool_running' | 'waiting_user' | 'compacting' | 'retrying' | 'rate_limited';
+
+export type source2 = 'runtime' | 'sdk';
+
+/**
+ * Consistent history page, activity and durable SSE cursor.
+ */
+export type AgentSnapshot = {
+    session_id: string;
+    messages: Array<AgentMessagePayload>;
+    active_turn?: ({
+    [key: string]: unknown;
+} | null);
+    runtime_status?: (AgentRuntimeStatus | null);
+    interactions?: Array<AgentInteractionPayload>;
+    cursor: number;
+    history_revision?: number;
+    has_more?: boolean;
+    before?: (number | null);
+    legacy_draft?: (string | null);
+};
+
+/**
+ * A caller-owned turn ID makes a retried HTTP send idempotent.
+ */
+export type AgentTurnCreate = {
+    turn_id: string;
+    text: string;
+    replace_message_id?: (string | null);
+    expected_history_revision?: (number | null);
+    layout_source_version_id?: (string | null);
+};
+
+/**
+ * Acceptance is separate from the model's eventual response.
+ */
+export type AgentTurnResponse = {
+    turn_id: string;
+    state: string;
+    created: boolean;
+};
+
+/**
+ * Recover a sender's confirmed outcome without replaying its prompt.
+ */
+export type AgentTurnSnapshot = {
+    turn_id: string;
+    state: string;
+    withdrawn?: boolean;
+    withdrawn_text?: (string | null);
+};
+
+/**
  * 参数配置 JSON Schema 响应。
  */
 export type AppConfigSchemaResponse = {
@@ -136,6 +280,8 @@ export type autodesign_upload_materials = {
 export type AutoDesignBuildHistory = {
     messages: Array<(AutoDesignBuildMessage | AutoDesignBuildTool)>;
     next_offset?: (number | null);
+    inherited?: boolean;
+    source_task_id?: (string | null);
 };
 
 /**
@@ -143,6 +289,9 @@ export type AutoDesignBuildHistory = {
  */
 export type AutoDesignBuildMessage = {
     id: string;
+    created_at?: (string | null);
+    turn_id?: (string | null);
+    ordinal?: (number | null);
     kind: 'text' | 'error' | 'tool_result';
     role: 'user' | 'assistant';
     content: string;
@@ -158,6 +307,9 @@ export type role = 'user' | 'assistant';
  */
 export type AutoDesignBuildTool = {
     id: string;
+    created_at?: (string | null);
+    turn_id?: (string | null);
+    ordinal?: (number | null);
     kind: "tool_use";
     name: string;
     input?: unknown;
@@ -226,14 +378,14 @@ export type AutoDesignFileUpdate = {
  * Task action explicitly requested from the task page or Agent.
  */
 export type AutoDesignOperationRequest = {
-    operation: 'context' | 'rename' | 'list_files' | 'read_file' | 'create_child' | 'patch_child' | 'validate' | 'publish' | 'start' | 'stop' | 'memory_context' | 'memory_list' | 'memory_save' | 'sync_draft';
+    operation: 'context' | 'rename' | 'list_files' | 'read_file' | 'create_child' | 'patch_child' | 'validate' | 'publish' | 'start' | 'stop' | 'memory_context' | 'memory_list' | 'memory_save' | 'sync_draft' | 'results' | 'record_artifact' | 'optimize';
     task_id?: (string | null);
     arguments?: {
         [key: string]: unknown;
     };
 };
 
-export type operation = 'context' | 'rename' | 'list_files' | 'read_file' | 'create_child' | 'patch_child' | 'validate' | 'publish' | 'start' | 'stop' | 'memory_context' | 'memory_list' | 'memory_save' | 'sync_draft';
+export type operation = 'context' | 'rename' | 'list_files' | 'read_file' | 'create_child' | 'patch_child' | 'validate' | 'publish' | 'start' | 'stop' | 'memory_context' | 'memory_list' | 'memory_save' | 'sync_draft' | 'results' | 'record_artifact' | 'optimize';
 
 /**
  * Prepare the current verified project or update an unstarted version.
@@ -257,7 +409,7 @@ export type AutoDesignPublishResponse = {
  * Internal MCP envelope authorized using the existing runtime token.
  */
 export type AutoDesignRuntimeRequest = {
-    operation: 'context' | 'rename' | 'list_files' | 'read_file' | 'create_child' | 'patch_child' | 'validate' | 'publish' | 'start' | 'stop' | 'memory_context' | 'memory_list' | 'memory_save' | 'sync_draft';
+    operation: 'context' | 'rename' | 'list_files' | 'read_file' | 'create_child' | 'patch_child' | 'validate' | 'publish' | 'start' | 'stop' | 'memory_context' | 'memory_list' | 'memory_save' | 'sync_draft' | 'results' | 'record_artifact' | 'optimize';
     task_id?: (string | null);
     arguments?: {
         [key: string]: unknown;
@@ -299,7 +451,7 @@ export type AutoDesignSessionResponse = {
     rebuttal_context?: {
         [key: string]: unknown;
     };
-    rebuttal_entries?: Array<RebuttalEntry>;
+    rebuttal_entries?: Array<(RebuttalEntry | LegacyRebuttalEntry)>;
     rebuttal_output?: (RebuttalOutput | null);
     chair_message?: (string | null);
     analysis_provider_id: (string | null);
@@ -350,6 +502,10 @@ export type AutoDesignTaskContext = {
     validation_current?: boolean;
     editing_locked?: boolean;
     running_task_id?: (string | null);
+    studio?: {
+        [key: string]: unknown;
+    };
+    studio_revision?: string;
     draft_conflicts?: Array<(string)>;
 };
 
@@ -375,6 +531,17 @@ export type Body_login_login_access_token = {
     scope?: string;
     client_id?: (string | null);
     client_secret?: (string | null);
+};
+
+/**
+ * An explicit owner action, never inferred from opening a chapter.
+ */
+export type ChapterReviewUpdate = {
+    expected_source_version_id: string;
+    expected_source_hash: string;
+    path: string;
+    content_hash: string;
+    reviewed: boolean;
 };
 
 export type chat_tune_chat_tune_upload_data = {
@@ -1353,6 +1520,19 @@ export type FileUpdateRequest = {
 };
 
 /**
+ * One saved chapter and the author's acknowledgement of its exact bytes.
+ */
+export type FinalizationChapter = {
+    id: string;
+    title: string;
+    path: string;
+    content_hash: string;
+    has_content: boolean;
+    reviewed: boolean;
+    reviewed_at?: (string | null);
+};
+
+/**
  * 文件夹创建请求。
  */
 export type FolderCreateRequest = {
@@ -1608,6 +1788,96 @@ export type KnowledgeSourceSummary = {
 export type KnowledgeSourceUpdateRequest = {
     title?: (string | null);
     background?: (string | null);
+};
+
+/**
+ * Confirm only the exact successfully checked source and PDF build.
+ */
+export type LayoutConfirmation = {
+    expected_source_hash: string;
+    build_id: string;
+    acknowledge_warnings?: boolean;
+};
+
+/**
+ * One actionable job or full-document check finding.
+ */
+export type LayoutIssue = {
+    code: string;
+    message: string;
+    severity?: 'error' | 'warning' | 'info';
+    page?: (number | null);
+};
+
+export type severity = 'error' | 'warning' | 'info';
+
+/**
+ * Observable final-stage work; reading this object never starts a model.
+ */
+export type LayoutJob = {
+    id: string;
+    workspace_id: string;
+    source_version_id: string;
+    source_hash: string;
+    entry_paths: Array<(string)>;
+    adaptation?: 'model' | 'template';
+    state?: 'queued' | 'planning' | 'compiling' | 'checking' | 'repairing' | 'ready' | 'needs_review' | 'failed' | 'cancelled' | 'interrupted';
+    attempt?: number;
+    updated_at: string;
+    plan?: (LayoutPlan | null);
+    result?: (PaperRenderResponse | null);
+    issues?: Array<LayoutIssue>;
+    error?: ({
+    [key: string]: (string);
+} | null);
+    confirmed?: boolean;
+    version?: number;
+};
+
+export type adaptation = 'model' | 'template';
+
+export type state2 = 'queued' | 'planning' | 'compiling' | 'checking' | 'repairing' | 'ready' | 'needs_review' | 'failed' | 'cancelled' | 'interrupted';
+
+/**
+ * An explicit idempotent final-stage action against an observed source.
+ */
+export type LayoutJobCreate = {
+    job_id: string;
+    expected_source_hash: string;
+    entry_paths: Array<(string)>;
+    adaptation?: 'model' | 'template';
+};
+
+/**
+ * Presentation choices only; no manuscript text, code, paths or tool commands.
+ */
+export type LayoutPlan = {
+    schema_version?: 1;
+    rationale: string;
+    body_font_size?: number;
+    table_font_size?: number;
+    leading_em?: number;
+    heading_numbering?: 'preserve' | 'automatic';
+    table_width_strategy?: 'content' | 'authored';
+    break_tables?: true;
+    wrap_identifiers?: true;
+    preserve_template_geometry?: true;
+};
+
+export type heading_numbering = 'preserve' | 'automatic';
+
+export type table_width_strategy = 'content' | 'authored';
+
+/**
+ * Read historical response text without assigning an editable identity.
+ */
+export type LegacyRebuttalEntry = {
+    id: "";
+    title: string;
+    reviewer_id: string;
+    response: string;
+    source_refs?: Array<(string)>;
+    concern_ids?: Array<(string)>;
 };
 
 /**
@@ -2226,6 +2496,66 @@ export type PaperAlgorithmProposalUpdate = {
 };
 
 /**
+ * An explicit subset approved together as one source version.
+ */
+export type PaperAnnotationApply = {
+    annotation_ids: Array<(string)>;
+};
+
+/**
+ * Owned batch history and immutable, individually reviewable suggestions.
+ */
+export type PaperAnnotationBatch = {
+    id: string;
+    state: 'queued' | 'dispatched' | 'processing' | 'candidate' | 'applied' | 'rejected' | 'stale';
+    items: Array<PaperAnnotationItem>;
+    instruction: string;
+    created_at: string;
+    prompt: string;
+    parent_batch_id?: (string | null);
+    message?: (string | null);
+    applied_annotation_ids?: Array<(string)>;
+};
+
+export type state3 = 'queued' | 'dispatched' | 'processing' | 'candidate' | 'applied' | 'rejected' | 'stale';
+
+/**
+ * One idempotent native request for a selected set of author remarks.
+ */
+export type PaperAnnotationBatchCreate = {
+    items: Array<PaperAnnotationItemCreate>;
+    instruction?: string;
+    idempotency_key: string;
+    parent_batch_id?: (string | null);
+};
+
+/**
+ * An immutable target with an optional model-proposed replacement.
+ */
+export type PaperAnnotationItem = {
+    id: string;
+    region_id: string;
+    base_revision: string;
+    selection?: (PaperRegionSelection | null);
+    instruction: string;
+    title: string;
+    original_text: string;
+    replacement_text?: (string | null);
+    message?: (string | null);
+};
+
+/**
+ * One author remark anchored to an exact owned chapter revision.
+ */
+export type PaperAnnotationItemCreate = {
+    id: string;
+    region_id: string;
+    base_revision: string;
+    selection?: (PaperRegionSelection | null);
+    instruction: string;
+};
+
+/**
  * Persisted paper boundary snapshot.
  */
 export type PaperBoundaryResponse = {
@@ -2240,6 +2570,73 @@ export type PaperBoundaryResponse = {
     user_notes: (string | null);
     created_time: string;
     updated_time: string;
+};
+
+/**
+ * An original passage to locate in the active paper, supplement or report.
+ */
+export type PaperCitation = {
+    source: 'review' | 'paper' | 'supplement';
+    /**
+     * Verbatim excerpt from the original source.
+     */
+    quote: string;
+    /**
+     * Exact relative file path in the active source manifest.
+     */
+    path?: string;
+    section?: string;
+    /**
+     * One-based PDF page.
+     */
+    page?: (number | null);
+    before?: string;
+    after?: string;
+    /**
+     * Exact snippet of the response supported by this excerpt.
+     */
+    claim?: string;
+    /**
+     * Report UUID or saved alias. Omit for the scoped report.
+     */
+    review_id?: string;
+};
+
+export type source3 = 'review' | 'paper' | 'supplement';
+
+/**
+ * A versioned source excerpt with exclusive UTF-16 end offset or PDF highlights.
+ */
+export type PaperCitationMatch = {
+    id: string;
+    target_id: string;
+    source: 'review' | 'paper' | 'supplement';
+    path: string;
+    review_id: string;
+    version: string;
+    quote: string;
+    section: string;
+    page?: (number | null);
+    claim: string;
+    before: string;
+    after: string;
+    start?: (number | null);
+    end?: (number | null);
+    rects?: Array<PaperCitationRect>;
+    status: 'located' | 'ambiguous' | 'missing' | 'stale';
+};
+
+export type status5 = 'located' | 'ambiguous' | 'missing' | 'stale';
+
+/**
+ * A PDF highlight in normalized top-left page coordinates.
+ */
+export type PaperCitationRect = {
+    page: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
 };
 
 /**
@@ -2261,6 +2658,21 @@ export type PaperExportResponse = {
 };
 
 /**
+ * Read-only state shared by the right panel and existing native assistant.
+ */
+export type PaperFinalization = {
+    workspace_id: string;
+    source_version_id: string;
+    source_hash: string;
+    entry_paths: Array<(string)>;
+    chapters: Array<FinalizationChapter>;
+    resolved_template: ResolvedTemplate;
+    template_selected: boolean;
+    result?: (PaperRenderResponse | null);
+    confirmed?: boolean;
+};
+
+/**
  * Byte-level comparison metadata for one namespaced file.
  */
 export type PaperHistoryComparedFile = {
@@ -2272,7 +2684,7 @@ export type PaperHistoryComparedFile = {
     after_size?: number;
 };
 
-export type status5 = 'added' | 'modified' | 'deleted' | 'unchanged';
+export type status6 = 'added' | 'modified' | 'deleted' | 'unchanged';
 
 /**
  * A complete file inventory suitable for text and binary comparisons.
@@ -2454,6 +2866,43 @@ export type PaperLinkedTaskSnapshot = {
 };
 
 /**
+ * Current facts and the revision needed to correct them.
+ */
+export type PaperMetadata = {
+    title: string;
+    authors?: Array<(string)>;
+    venue?: string;
+    submission_id?: string;
+    abstract?: string;
+    /**
+     * Exact relative path of the active main manuscript file.
+     */
+    source_path: string;
+    source_version_id: string;
+    origin: 'assistant' | 'author';
+    revision: string;
+};
+
+export type origin = 'assistant' | 'author';
+
+/**
+ * Correct the active paper, using a null base only for initial entry.
+ */
+export type PaperMetadataPatch = {
+    title: string;
+    authors?: Array<(string)>;
+    venue?: string;
+    submission_id?: string;
+    abstract?: string;
+    /**
+     * Exact relative path of the active main manuscript file.
+     */
+    source_path: string;
+    source_version_id: string;
+    base_revision: (string | null);
+};
+
+/**
  * Editable evaluation dimension suggested from paper context.
  */
 export type PaperMetricDraft = {
@@ -2467,7 +2916,7 @@ export type PaperMetricDraft = {
     provenance?: Array<(string)>;
 };
 
-export type source = 'reviewer_baseline' | 'model_suggested' | 'user_defined';
+export type source4 = 'reviewer_baseline' | 'model_suggested' | 'user_defined';
 
 /**
  * Persisted metric.
@@ -2561,7 +3010,7 @@ export type PaperOptimizationTargetResponse = {
 
 export type target_type = 'manuscript' | 'algorithm';
 
-export type severity = 'low' | 'medium' | 'high' | 'critical';
+export type severity2 = 'low' | 'medium' | 'high' | 'critical';
 
 /**
  * Editable target fields and confirmation state.
@@ -2600,6 +3049,31 @@ export type PaperProposalTaskLinkResponse = {
     proposal_id: string;
     task_id: string;
     project_id: string;
+};
+
+/**
+ * Explicit scope and preview token for author-initiated redrafting.
+ */
+export type PaperRegenerationRequest = {
+    source_version_id: string;
+    review_id: (string | null);
+    base_revision: (string | null);
+};
+
+/**
+ * Describe the exact impact and, after confirmation, the recovery point.
+ */
+export type PaperRegenerationResult = {
+    revision: string;
+    review_ids: Array<(string)>;
+    concern_count: number;
+    reply_count: number;
+    summary_count: number;
+    shared_changed: boolean;
+    clears_chair: boolean;
+    clears_full: boolean;
+    has_work: boolean;
+    checkpoint_id?: (string | null);
 };
 
 /**
@@ -2647,10 +3121,8 @@ export type PaperRegionRequest = {
     prompt: string;
 };
 
-export type state = 'queued' | 'dispatched' | 'processing' | 'candidate' | 'applied' | 'rejected' | 'stale';
-
 /**
- * Durable request to the existing CloudCLI conversation.
+ * Durable request to the existing native Agent Bridge conversation.
  */
 export type PaperRegionRequestCreate = {
     base_revision: string;
@@ -2675,6 +3147,14 @@ export type PaperRegionSelection = {
 export type PaperRegionSnapshot = {
     regions: Array<PaperRegion>;
     requests: Array<PaperRegionRequest>;
+    batches?: Array<PaperAnnotationBatch>;
+    checked_region_ids?: Array<(string)>;
+    paper_metadata?: (PaperMetadata | null);
+    reviewer_responses?: {
+        [key: string]: PaperReviewerResponse;
+    };
+    ac_current?: (boolean | null);
+    citations?: Array<PaperCitationMatch>;
 };
 
 /**
@@ -2689,6 +3169,22 @@ export type PaperRegionSourceRef = {
 };
 
 /**
+ * One measured document-quality finding with an optional PDF location.
+ */
+export type PaperRenderCheck = {
+    code: string;
+    severity: 'error' | 'warning' | 'info';
+    message: string;
+    page?: (number | null);
+    bbox?: ([
+    number,
+    number,
+    number,
+    number
+] | null);
+};
+
+/**
  * An actual conversion or compilation diagnostic, never an editorial gate.
  */
 export type PaperRenderDiagnostic = {
@@ -2697,8 +3193,6 @@ export type PaperRenderDiagnostic = {
     line?: (number | null);
     severity?: 'error' | 'warning' | 'info';
 };
-
-export type severity2 = 'error' | 'warning' | 'info';
 
 /**
  * One persisted generated artifact served through an authenticated route.
@@ -2730,9 +3224,50 @@ export type PaperRenderResponse = {
     files?: Array<PaperRenderFile>;
     pdf_url?: (string | null);
     typst_url?: (string | null);
+    resolved_template?: (ResolvedTemplate | null);
+    template_id?: (string | null);
+    template_version?: (string | null);
+    template_name?: (string | null);
+    template_customized?: (boolean | null);
+    build_id?: (string | null);
+    expected_build_id?: (string | null);
+    is_current_build?: (boolean | null);
+    validation?: (PaperRenderValidation | null);
+    layout_plan?: ({
+    [key: string]: unknown;
+} | null);
+    layout_plan_hash?: (string | null);
+    layout_adapter_hash?: (string | null);
+    layout_adapter?: (string | null);
+    confirmation_required?: boolean;
+    confirmed?: boolean;
 };
 
-export type status6 = 'ready' | 'failed';
+export type status7 = 'ready' | 'failed';
+
+/**
+ * Whole-document quality evidence, separate from compiler completion.
+ */
+export type PaperRenderValidation = {
+    status: 'passed' | 'needs_review' | 'failed';
+    page_count?: number;
+    checked_pages?: number;
+    counts?: {
+        [key: string]: (number);
+    };
+    checks?: Array<PaperRenderCheck>;
+};
+
+export type status8 = 'passed' | 'needs_review' | 'failed';
+
+/**
+ * Author verification of one exact individual or shared response.
+ */
+export type PaperReplyCheck = {
+    region_id: string;
+    base_revision: string;
+    checked: boolean;
+};
 
 /**
  * Owned reviewer Markdown content.
@@ -2753,6 +3288,16 @@ export type PaperReviewCreate = {
 };
 
 /**
+ * A saved reviewer response and the freshness of its exact author confirmations.
+ */
+export type PaperReviewerResponse = {
+    opening: string;
+    text: string;
+    revision: string;
+    current: boolean;
+};
+
+/**
  * Stored generic reviewer feedback metadata.
  */
 export type PaperReviewResponse = {
@@ -2763,6 +3308,7 @@ export type PaperReviewResponse = {
     title: (string | null);
     object_key: string;
     content_hash: string;
+    revision?: (string | null);
     baseline_dimensions: Array<{
         [key: string]: unknown;
     }>;
@@ -2776,6 +3322,7 @@ export type PaperReviewUpdate = {
     content: string;
     reviewer_label: string;
     title?: (string | null);
+    base_revision?: (string | null);
 };
 
 /**
@@ -2841,7 +3388,7 @@ export type PaperRuntimeSessionCreate = {
 export type workflow_stage = 'autodesign' | 'formatting' | 'literature' | 'rationale' | 'objectives' | 'methods' | 'innovation_plan' | 'foundation_feasibility' | 'final_review' | 'rebuttal_baseline' | 'autorebuttal' | 'ac_summary' | 'discovery_baseline' | 'discovery_candidates' | 'discovery_evaluation' | 'discovery' | 'reviews' | 'boundary' | 'targets' | 'branch';
 
 /**
- * Opaque browser session for an embedded research runtime.
+ * Authenticated native conversation and its API root.
  */
 export type PaperRuntimeSessionResponse = {
     runtime_url: string;
@@ -2956,7 +3503,7 @@ export type PaperWorkspaceDetail = {
     rebuttal_context?: {
         [key: string]: unknown;
     };
-    rebuttal_entries?: Array<RebuttalEntry>;
+    rebuttal_entries?: Array<(RebuttalEntry | LegacyRebuttalEntry)>;
     rebuttal_output?: (RebuttalOutput | null);
     chair_message?: (string | null);
     analysis_provider_id: (string | null);
@@ -3011,7 +3558,7 @@ export type PaperWorkspaceSummary = {
     rebuttal_context?: {
         [key: string]: unknown;
     };
-    rebuttal_entries?: Array<RebuttalEntry>;
+    rebuttal_entries?: Array<(RebuttalEntry | LegacyRebuttalEntry)>;
     rebuttal_output?: (RebuttalOutput | null);
     chair_message?: (string | null);
     analysis_provider_id: (string | null);
@@ -3193,7 +3740,7 @@ export type ProposalStageState = {
     findings?: Array<(string)>;
 };
 
-export type status7 = 'ready' | 'stale' | 'needs_revision';
+export type status9 = 'ready' | 'stale' | 'needs_revision';
 
 /**
  * 供应商创建请求。
@@ -3343,6 +3890,7 @@ export type RebuttalEntry = {
     concern_ids: Array<(string)>;
     evidence_status: 'source_grounded' | 'verified' | 'placeholder' | 'needs_author';
     source_refs?: Array<(string)>;
+    citations?: Array<PaperCitation>;
 };
 
 export type label = 'W' | 'Q' | 'M';
@@ -3358,6 +3906,7 @@ export type RebuttalGlobalResponse = {
     concern_ids?: Array<(string)>;
     evidence_status: 'source_grounded' | 'verified' | 'placeholder' | 'needs_author';
     source_refs?: Array<(string)>;
+    citations?: Array<PaperCitation>;
 };
 
 /**
@@ -3370,6 +3919,7 @@ export type RebuttalOutput = {
     findings?: Array<(string)>;
     open_placeholders?: Array<(string)>;
     ready_for_submission: boolean;
+    needs_assembly?: boolean;
 };
 
 export type output_format = 'markdown' | 'text';
@@ -3595,7 +4145,7 @@ export type ResearchAnalysisEntry = {
     language?: (string | null);
 };
 
-export type status8 = 'generating' | 'completed' | 'failed' | 'cancelled';
+export type status10 = 'generating' | 'completed' | 'failed' | 'cancelled';
 
 /**
  * 触发 LLM 生成结果分析报告的请求体。
@@ -3796,7 +4346,7 @@ export type ResearchArtifactTranslateResponse = {
     content?: (string | null);
 };
 
-export type status9 = 'cached' | 'translating';
+export type status11 = 'cached' | 'translating';
 
 /**
  * 翻译停止响应：``stopped`` 已中断在跑任务；``idle`` 无任务可停。
@@ -3811,7 +4361,7 @@ export type ResearchArtifactTranslateStopResponse = {
     status: 'stopped' | 'idle';
 };
 
-export type status10 = 'stopped' | 'idle';
+export type status12 = 'stopped' | 'idle';
 
 /**
  * 产物目录树节点。
@@ -4391,7 +4941,7 @@ export type ResearchStageSnapshot = {
     error?: (string | null);
 };
 
-export type status11 = 'pending' | 'running' | 'done' | 'failed' | 'skipped' | 'waiting';
+export type status13 = 'pending' | 'running' | 'done' | 'failed' | 'skipped' | 'waiting';
 
 /**
  * 会话当前状态的结构化快照。
@@ -4642,6 +5192,23 @@ export type ResendVerifyCodeRequest = {
 export type ResendVerifyCodeResponse = {
     message?: string;
     verify_code?: (string | null);
+};
+
+/**
+ * Actual saved template identity, including legacy and customized sources.
+ */
+export type ResolvedTemplate = {
+    id: string;
+    name: string;
+    version: string;
+    parameters?: TemplateParameters;
+    config_path?: (string | null);
+    style_paths?: Array<(string)>;
+    customized?: boolean;
+    legacy?: boolean;
+    style_hash?: (string | null);
+    upgrade_available?: boolean;
+    upgrade_to_version?: (string | null);
 };
 
 /**
@@ -5029,6 +5596,68 @@ export type TaskUpdate = {
 };
 
 /**
+ * Author-confirmed source identity and an explicit customization reset choice.
+ */
+export type TemplateApplyRequest = {
+    template_id: string;
+    expected_source_version_id: string;
+    expected_source_hash: string;
+    parameters?: TemplateParameters;
+    reset_customizations?: boolean;
+    upgrade_compatibility_style?: boolean;
+};
+
+/**
+ * The exact saved revision to use for a subsequent explicit preview request.
+ */
+export type TemplateApplyResponse = {
+    source_version: PaperSourceVersionResponse;
+    template: TemplateItem;
+};
+
+/**
+ * Read-only catalog; inspection neither saves source nor invokes compilers.
+ */
+export type TemplateCatalogResponse = {
+    items: Array<TemplateItem>;
+    fingerprint?: string;
+    default_template_id?: string;
+};
+
+/**
+ * Licensed, verified catalog entry with actual project-local resource paths.
+ */
+export type TemplateItem = {
+    id: string;
+    name: string;
+    description: string;
+    version: string;
+    upstream_url: string;
+    upstream_revision: string;
+    discovery_url: string;
+    license: string;
+    attribution: string;
+    style_paths: Array<(string)>;
+    sample_pdf_url?: (string | null);
+    sample_image_url?: (string | null);
+    category: string;
+    is_default?: boolean;
+    capabilities?: {
+        [key: string]: Array<(string)>;
+    };
+    customized?: (boolean | null);
+};
+
+/**
+ * Literal document metadata, never executable Typst or resource paths.
+ */
+export type TemplateParameters = {
+    title?: (string | null);
+    authors?: (Array<(string)> | null);
+    layout_language?: ('zh' | 'en' | null);
+};
+
+/**
  * JWT 令牌响应模型，包含访问令牌和刷新令牌。
  */
 export type Token = {
@@ -5363,6 +5992,59 @@ export type LiveQrPublicQrcodeData = {
 
 export type LiveQrPublicQrcodeResponse = (unknown);
 
+export type Llm4AdAgentBridgeGetAgentMessagesData = {
+    before?: (number | null);
+    sessionId: string;
+    workspaceId: string;
+};
+
+export type Llm4AdAgentBridgeGetAgentMessagesResponse = (AgentSnapshot);
+
+export type Llm4AdAgentBridgeSendAgentTurnData = {
+    requestBody: AgentTurnCreate;
+    sessionId: string;
+    workspaceId: string;
+};
+
+export type Llm4AdAgentBridgeSendAgentTurnResponse = (AgentTurnResponse);
+
+export type Llm4AdAgentBridgeCancelAgentTurnData = {
+    requestBody: AgentCancelRequest;
+    sessionId: string;
+    workspaceId: string;
+};
+
+export type Llm4AdAgentBridgeCancelAgentTurnResponse = ({
+    [key: string]: unknown;
+});
+
+export type Llm4AdAgentBridgeGetAgentTurnData = {
+    sessionId: string;
+    turnId: string;
+    workspaceId: string;
+};
+
+export type Llm4AdAgentBridgeGetAgentTurnResponse = (AgentTurnSnapshot);
+
+export type Llm4AdAgentBridgeAnswerAgentInteractionData = {
+    interactionId: string;
+    requestBody: AgentInteractionAnswer;
+    sessionId: string;
+    workspaceId: string;
+};
+
+export type Llm4AdAgentBridgeAnswerAgentInteractionResponse = ({
+    [key: string]: unknown;
+});
+
+export type Llm4AdAgentBridgeAgentEventsData = {
+    after?: (number | null);
+    sessionId: string;
+    workspaceId: string;
+};
+
+export type Llm4AdAgentBridgeAgentEventsResponse = (unknown);
+
 export type Llm4AdAutodesignCreateSessionData = {
     requestBody: AutoDesignSessionCreate;
 };
@@ -5477,6 +6159,26 @@ export type Llm4AdAutodesignRuntimeOperationData = {
 };
 
 export type Llm4AdAutodesignRuntimeOperationResponse = ({
+    [key: string]: unknown;
+});
+
+export type Llm4AdAutodesignReadDesignJournalData = {
+    taskId?: (string | null);
+    workspaceId?: (string | null);
+};
+
+export type Llm4AdAutodesignReadDesignJournalResponse = ({
+    [key: string]: unknown;
+});
+
+export type Llm4AdAutodesignReadDesignSnapshotData = {
+    eventId: string;
+    path: string;
+    taskId?: (string | null);
+    workspaceId?: (string | null);
+};
+
+export type Llm4AdAutodesignReadDesignSnapshotResponse = ({
     [key: string]: unknown;
 });
 
@@ -7072,6 +7774,35 @@ export type NewsListNewsData = {
 
 export type NewsListNewsResponse = (NewsList);
 
+export type PaperRegionsCreateAnnotationBatchData = {
+    requestBody: PaperAnnotationBatchCreate;
+    workspaceId: string;
+};
+
+export type PaperRegionsCreateAnnotationBatchResponse = (PaperAnnotationBatch);
+
+export type PaperRegionsDispatchAnnotationBatchData = {
+    batchId: string;
+    workspaceId: string;
+};
+
+export type PaperRegionsDispatchAnnotationBatchResponse = (PaperAnnotationBatch);
+
+export type PaperRegionsApplyAnnotationBatchData = {
+    batchId: string;
+    requestBody: PaperAnnotationApply;
+    workspaceId: string;
+};
+
+export type PaperRegionsApplyAnnotationBatchResponse = (PaperAnnotationBatch);
+
+export type PaperRegionsRejectAnnotationBatchData = {
+    batchId: string;
+    workspaceId: string;
+};
+
+export type PaperRegionsRejectAnnotationBatchResponse = (PaperAnnotationBatch);
+
 export type PaperRegionsGetRegionsData = {
     workspaceId: string;
 };
@@ -7124,6 +7855,27 @@ export type PaperRegionsGetReviewSourceData = {
 
 export type PaperRegionsGetReviewSourceResponse = (string);
 
+export type PaperRegionsPatchPaperMetadataData = {
+    requestBody: PaperMetadataPatch;
+    workspaceId: string;
+};
+
+export type PaperRegionsPatchPaperMetadataResponse = (PaperMetadata);
+
+export type PaperRegionsSetReplyCheckData = {
+    requestBody: PaperReplyCheck;
+    workspaceId: string;
+};
+
+export type PaperRegionsSetReplyCheckResponse = (PaperRegionSnapshot);
+
+export type PaperRegionsRegenerateRebuttalData = {
+    requestBody: PaperRegenerationRequest;
+    workspaceId: string;
+};
+
+export type PaperRegionsRegenerateRebuttalResponse = (PaperRegenerationResult);
+
 export type PapersRestoreSourceVersionData = {
     requestBody: PaperSourceRestoreRequest;
     sourceVersionId: string;
@@ -7175,6 +7927,27 @@ export type PapersRestoreWorkspaceRevisionData = {
 
 export type PapersRestoreWorkspaceRevisionResponse = (PaperHistoryRevision);
 
+export type PapersListTemplatesResponse = (TemplateCatalogResponse);
+
+export type PapersTemplateSamplePdfData = {
+    templateId: string;
+};
+
+export type PapersTemplateSamplePdfResponse = (unknown);
+
+export type PapersTemplateSampleImageData = {
+    templateId: string;
+};
+
+export type PapersTemplateSampleImageResponse = (unknown);
+
+export type PapersApplyWorkspaceTemplateData = {
+    requestBody: TemplateApplyRequest;
+    workspaceId: string;
+};
+
+export type PapersApplyWorkspaceTemplateResponse = (TemplateApplyResponse);
+
 export type PapersRenderSourceVersionData = {
     entryPath?: (string | null);
     requestBody?: (PaperRenderRequest | null);
@@ -7197,6 +7970,66 @@ export type PapersRenderedSourceFileData = {
 };
 
 export type PapersRenderedSourceFileResponse = (unknown);
+
+export type PapersGetSourceTemplateData = {
+    sourceVersionId: string;
+};
+
+export type PapersGetSourceTemplateResponse = (ResolvedTemplate);
+
+export type PapersCreateLayoutJobData = {
+    requestBody: LayoutJobCreate;
+    sourceId: string;
+};
+
+export type PapersCreateLayoutJobResponse = (LayoutJob);
+
+export type PapersGetLatestLayoutJobData = {
+    entryPaths?: (Array<(string)> | null);
+    sourceId: string;
+};
+
+export type PapersGetLatestLayoutJobResponse = ((LayoutJob | null));
+
+export type PapersGetLayoutJobData = {
+    jobId: string;
+};
+
+export type PapersGetLayoutJobResponse = (LayoutJob);
+
+export type PapersCancelLayoutJobData = {
+    jobId: string;
+};
+
+export type PapersCancelLayoutJobResponse = (LayoutJob);
+
+export type PapersConfirmLayoutJobData = {
+    jobId: string;
+    requestBody: LayoutConfirmation;
+};
+
+export type PapersConfirmLayoutJobResponse = (LayoutJob);
+
+export type PapersLayoutEventsData = {
+    after?: number;
+    jobId: string;
+    lastEventId?: number;
+};
+
+export type PapersLayoutEventsResponse = (unknown);
+
+export type PapersGetFinalizationData = {
+    workspaceId: string;
+};
+
+export type PapersGetFinalizationResponse = (PaperFinalization);
+
+export type PapersReviewFinalizationChapterData = {
+    requestBody: ChapterReviewUpdate;
+    workspaceId: string;
+};
+
+export type PapersReviewFinalizationChapterResponse = (PaperFinalization);
 
 export type PermissionCreateData = {
     requestBody: PermissionBase;

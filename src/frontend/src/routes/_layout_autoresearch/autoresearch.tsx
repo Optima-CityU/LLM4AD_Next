@@ -21,6 +21,10 @@ import ChatPanel from "@/components/AutoResearch/ChatPanel"
 import CreateSessionDialog from "@/components/AutoResearch/CreateSessionDialog"
 import EditSessionDialog from "@/components/AutoResearch/EditSessionDialog"
 import HeaderSessionSwitcher from "@/components/AutoResearch/HeaderSessionSwitcher"
+import {
+  ResearchRightRail,
+  researchRailDragSurface,
+} from "@/components/AutoResearch/ResearchRightRail"
 import SessionSidebar from "@/components/AutoResearch/SessionSidebar"
 import { TechPanel } from "@/components/AutoResearch/tech"
 import {
@@ -336,67 +340,21 @@ function AutoResearchWorkspace({ userId }: { userId: string }) {
     openCreate,
   ])
 
-  // 右侧面板宽度可拖拽调整（逻辑对齐 evolution 右侧栏）。拖拽手柄=右折叠条：
-  // 拖动改宽、点击（未越过阈值）折叠/展开；宽度持久化，窗口缩放时夹到屏宽一半内。
   const [rightWidth, setRightWidth] = usePersistentState(
     "autoresearch:rightWidth",
     RIGHT_PANEL_WIDTH,
   )
-  const [isResizingRight, setIsResizingRight] = useState(false)
-
-  const handleRightControlMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault()
-      const startX = e.clientX
-      const DRAG_THRESHOLD = 4
-      const wasCollapsed = rightCollapsed
-      let didDrag = false
-
-      const onMove = (ev: MouseEvent) => {
-        if (wasCollapsed) return
-        if (!didDrag && Math.abs(ev.clientX - startX) > DRAG_THRESHOLD) {
-          didDrag = true
-          setIsResizingRight(true)
-          document.body.style.userSelect = "none"
-          document.body.style.cursor = "ew-resize"
-        }
-        if (didDrag) {
-          const next = window.innerWidth - ev.clientX
-          const max = Math.floor(window.innerWidth / 2)
-          setRightWidth(Math.max(RIGHT_PANEL_MIN_WIDTH, Math.min(max, next)))
-        }
-      }
-
-      const onUp = () => {
-        document.removeEventListener("mousemove", onMove)
-        document.removeEventListener("mouseup", onUp)
-        if (didDrag) {
-          setIsResizingRight(false)
-          document.body.style.userSelect = ""
-          document.body.style.cursor = ""
-        } else {
-          setRightCollapsed((v) => !v)
-        }
-      }
-
-      document.addEventListener("mousemove", onMove)
-      document.addEventListener("mouseup", onUp)
-    },
-    [rightCollapsed, setRightCollapsed, setRightWidth],
+  const [rightMaxWidth, setRightMaxWidth] = useState(() =>
+    Math.floor(window.innerWidth / 2),
   )
-
-  // 窗口缩放时把右侧宽度夹到屏宽一半内。
   useEffect(() => {
-    const onResize = () => {
-      const max = Math.floor(window.innerWidth / 2)
-      setRightWidth((w) => Math.max(RIGHT_PANEL_MIN_WIDTH, Math.min(max, w)))
-    }
-    window.addEventListener("resize", onResize)
-    return () => window.removeEventListener("resize", onResize)
-  }, [setRightWidth])
+    const measure = () => setRightMaxWidth(Math.floor(window.innerWidth / 2))
+    window.addEventListener("resize", measure)
+    return () => window.removeEventListener("resize", measure)
+  }, [])
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className={cn("flex h-full min-h-0", researchRailDragSurface)}>
       {/* 左：会话侧栏（TechPanel 框住，可折叠） */}
       <aside
         className="shrink-0 overflow-hidden transition-[width] duration-300 ease-in-out"
@@ -466,71 +424,35 @@ function AutoResearchWorkspace({ userId }: { userId: string }) {
           </TechPanel>
         </main>
 
-        {/* 右侧拖拽手柄：拖动改宽 · 点击折叠/展开（对齐 evolution 右侧栏） */}
-        <button
-          type="button"
-          onMouseDown={handleRightControlMouseDown}
-          aria-label={
+        <ResearchRightRail
+          label={t("autoResearch.tabs.artifacts")}
+          toggleLabel={
             rightCollapsed
               ? t("evolution.expandPanel")
               : t("evolution.collapsePanel")
           }
-          title={
-            rightCollapsed
-              ? t("autoResearch.tabs.artifacts")
-              : t("autoResearch.sidebar.dragOrClick", {
-                  defaultValue: "拖动调整宽度 · 点击收起",
-                })
-          }
-          className={cn(
-            `relative z-20 shrink-0 flex items-center justify-center w-5
-          border-l border-r text-muted-foreground/70
-          hover:bg-primary/10 hover:text-primary hover:border-primary/30
-          transition-colors`,
-            "border-r-border/40 border-l-transparent",
-            isResizingRight && "bg-primary/15 border-primary/50 text-primary",
-            rightCollapsed ? "cursor-pointer" : "cursor-ew-resize",
-          )}
+          dragTitle={t("autoResearch.sidebar.dragOrClick")}
+          width={rightWidth}
+          minWidth={RIGHT_PANEL_MIN_WIDTH}
+          maxWidth={rightMaxWidth}
+          collapsed={rightCollapsed}
+          onWidthChange={setRightWidth}
+          onToggle={() => setRightCollapsed((value) => !value)}
         >
-          {/* 只留箭头，不套圆片：圆片在 20px 宽的竖条里几乎占满，视觉上像个按钮；
-            单箭头跟着竖条的 hover 一起变色，更轻。点击热区仍是整条 20×h。 */}
-          {rightCollapsed ? (
-            <ChevronLeft className="size-4" />
+          {isArlSession && activeSession ? (
+            <>
+              <ARLAgentStatusPanel />
+              <div className="flex min-h-0 flex-1 flex-col">
+                <ARLArtifactsPanel key={activeSession.id} />
+              </div>
+            </>
           ) : (
-            <ChevronRight className="size-4" />
+            <ArtifactsPanel
+              session={activeSession}
+              rightCollapsed={rightCollapsed}
+            />
           )}
-        </button>
-
-        {/* 右：产物 / 最优解面板（可折叠 + 可拖拽调宽） */}
-        <aside
-          className={cn(
-            "shrink-0 overflow-hidden",
-            !isResizingRight && "transition-[width] duration-300 ease-in-out",
-          )}
-          style={{ width: rightCollapsed ? 0 : rightWidth }}
-          {...(rightCollapsed ? { inert: true } : {})}
-        >
-          <div className="h-full" style={{ width: rightWidth }}>
-            <TechPanel className="h-full flex flex-col bg-muted/60 dark:bg-background/50">
-              {/* ARL 会话产物在容器工作区里，走 WS 文件面板，不触发旧产物查询；
-                按会话 key，切换会话时树状态整体重置 */}
-              {isArlSession && activeSession ? (
-                <>
-                  {/* 验证服务状态（一行）在上，文件面板在下 */}
-                  <ARLAgentStatusPanel />
-                  <div className="flex min-h-0 flex-1 flex-col">
-                    <ARLArtifactsPanel key={activeSession.id} />
-                  </div>
-                </>
-              ) : (
-                <ArtifactsPanel
-                  session={activeSession}
-                  rightCollapsed={rightCollapsed}
-                />
-              )}
-            </TechPanel>
-          </div>
-        </aside>
+        </ResearchRightRail>
       </ARLSessionProvider>
 
       {/* First-visit guide for ARL sessions; replayable from the help menu. */}

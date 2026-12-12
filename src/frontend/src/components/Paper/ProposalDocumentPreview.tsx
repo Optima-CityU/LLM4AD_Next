@@ -6,13 +6,13 @@ import {
   MARKDOWN_REHYPE_PLUGINS,
   MARKDOWN_REMARK_PLUGINS,
 } from "@/components/markdown/markdownComponents"
-import PaperRegionWorkbench from "@/components/Paper/PaperRegionWorkbench"
 import { ProposalChapterPicker } from "@/components/Paper/ProposalResultsDock"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import type { useProposalRender } from "@/hooks/useProposalRender"
 import type { ProposalChapter } from "@/lib/proposalDocument"
 import { authFetch } from "@/utils/auth"
+import { proposalReviewErrorKey } from "./proposalReviewState"
 
 /** Prefer the canonical document while retaining existing Typst entry points. */
 export function proposalDocumentEntryPath(
@@ -373,18 +373,6 @@ export default function ProposalDocumentPreview({
                 {content}
               </ReactMarkdown>
             </article>
-            <details className="mt-10 border-t pt-4">
-              <summary className="cursor-pointer text-sm font-medium text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
-                {t("paper.proposalDocument.regionalEditing")}
-              </summary>
-              <div className="pt-5">
-                <PaperRegionWorkbench
-                  view="proposal"
-                  paths={[entryPath]}
-                  sourceOnly
-                />
-              </div>
-            </details>
           </div>
         )}
       </ScrollArea>
@@ -392,13 +380,24 @@ export default function ProposalDocumentPreview({
   )
 }
 
+export type ProposalPreviewPdf = {
+  url: string
+  sourceVersionId: string
+  buildId: string | null
+  current: boolean
+}
+
 /** Preview immutable exports without compiling when this view mounts. */
 export function ProposalLayoutPreview({
   render,
   dirty,
+  onPdfReady,
+  showDownload = true,
 }: {
   render: ReturnType<typeof useProposalRender>
   dirty?: boolean
+  onPdfReady?: (pdf: ProposalPreviewPdf | null) => void
+  showDownload?: boolean
 }) {
   const { t } = useTranslation()
   const result = render.result
@@ -406,6 +405,8 @@ export function ProposalLayoutPreview({
     result?.source_version_id,
     result?.source_hash,
     result?.entry_paths ?? result?.entry_path,
+    result?.build_id,
+    result?.pdf_url,
   ])
   const [object, setObject] = useState<{
     revision: string
@@ -448,26 +449,75 @@ export function ProposalLayoutPreview({
     return () => URL.revokeObjectURL(url)
   }, [pdf.data, revision])
   const pdfUrl = object?.revision === revision ? object.url : null
+  const currentPdf = Boolean(render.canExport && !dirty)
+  const candidatePdf = Boolean(
+    !currentPdf &&
+      !dirty &&
+      !render.stale &&
+      !render.pending &&
+      !render.failed &&
+      result?.status === "ready" &&
+      result.is_current_build &&
+      result.pdf_url,
+  )
+  const previousPdf = Boolean(result?.pdf_url && !currentPdf && !candidatePdf)
+  useEffect(() => {
+    if (!pdfUrl || !result) {
+      onPdfReady?.(null)
+      return
+    }
+    onPdfReady?.({
+      url: pdfUrl,
+      sourceVersionId: result.source_version_id,
+      buildId: result.build_id ?? null,
+      current: currentPdf,
+    })
+    return () => onPdfReady?.(null)
+  }, [pdfUrl, result, currentPdf, onPdfReady])
   return (
-    <section className="flex h-full min-h-0 flex-col">
-      {(render.stale || dirty) && result && (
-        <p role="status" className="border-b bg-amber-500/10 px-4 py-3 text-sm">
-          {t("paper.proposalDocument.oldPreview")}
+    <section
+      data-testid="proposal-layout-preview"
+      data-render-source-id={result?.source_version_id}
+      data-render-build-id={result?.build_id ?? undefined}
+      data-render-current={currentPdf}
+      className="flex h-full min-h-0 flex-col"
+    >
+      {previousPdf && (
+        <p
+          role="status"
+          className="shrink-0 border-b bg-amber-500/10 px-3 py-2 text-xs sm:px-4 sm:py-3 sm:text-sm"
+        >
+          {t("paper.reviewTypesetting.oldPdf")}
+          <span className="hidden sm:inline">
+            {" "}
+            · {t("paper.reviewTypesetting.oldPdfHint")}
+          </span>
         </p>
       )}
       {(render.failed || pdf.isError) && (
         <div role="alert" className="space-y-2 border-b px-4 py-3 text-sm">
-          <p>{t("paper.proposalDocument.renderFailed")}</p>
+          <p>
+            {t(
+              pdf.isError
+                ? "paper.reviewTypesetting.transportFailed"
+                : proposalReviewErrorKey(render.errorKind),
+            )}
+          </p>
           <Button
             size="sm"
             variant="outline"
             disabled={render.pending}
             onClick={() => {
               if (pdf.isError) void pdf.refetch()
+              else if (render.errorKind === "load_failed") void render.refresh()
               else void render.confirm()
             }}
           >
-            {t("paper.proposalDocument.retryPdf")}
+            {t(
+              render.errorKind === "load_failed"
+                ? "paper.reviewTypesetting.refreshStatus"
+                : "paper.proposalDocument.retryPdf",
+            )}
           </Button>
         </div>
       )}
@@ -479,38 +529,101 @@ export function ProposalLayoutPreview({
           {t("paper.proposalDocument.preparingPdf")}
         </p>
       )}
+      {render.errorKind && !render.failed && (
+        <div
+          role="alert"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-3 text-sm"
+        >
+          <p>{t(proposalReviewErrorKey(render.errorKind))}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void render.refresh()}
+          >
+            {t("paper.reviewTypesetting.refreshStatus")}
+          </Button>
+        </div>
+      )}
       {(result || pdfUrl) && (
-        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
-          {result && (
-            <span
-              className="mr-auto min-w-0 truncate font-mono text-xs text-muted-foreground"
-              title={`${result.source_version_id} · ${result.source_hash}`}
-            >
-              {result.source_hash.slice(0, 12)}
+        <div className="flex shrink-0 flex-col gap-2 border-b px-3 py-2 sm:flex-row sm:flex-wrap sm:items-center sm:px-4">
+          <div className="flex min-w-0 items-center gap-2 sm:contents">
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {t(
+                currentPdf
+                  ? "paper.reviewTypesetting.currentPdf"
+                  : candidatePdf
+                    ? "paper.reviewTypesetting.candidatePdf"
+                    : "paper.reviewTypesetting.oldPdf",
+              )}
             </span>
-          )}
-          {pdfUrl && (
-            <Button size="sm" variant="outline" asChild>
-              <a href={pdfUrl} download="research-proposal.pdf">
-                {t("paper.proposalDocument.downloadPdf")}
-              </a>
-            </Button>
-          )}
-          {typst.data !== undefined && (
-            <Button size="sm" variant="outline" asChild>
-              <a
-                href={`data:text/plain;charset=utf-8,${encodeURIComponent(typst.data)}`}
-                download="proposal.typ"
+            {result?.resolved_template?.name && (
+              <span className="min-w-0 flex-1 truncate text-xs font-medium sm:flex-none sm:text-sm">
+                {t(
+                  `paper.templates.catalog.${result.resolved_template.id}.name`,
+                  {
+                    defaultValue: result.resolved_template.name,
+                  },
+                )}
+                {result.resolved_template.version
+                  ? ` · ${result.resolved_template.version}`
+                  : ""}
+              </span>
+            )}
+            {result && (
+              <span
+                className="shrink-0 font-mono text-[10px] text-muted-foreground sm:mr-auto sm:text-xs"
+                title={`${t("paper.reviewTypesetting.pdfSource")}: ${result.source_version_id} · ${result.source_hash}`}
               >
-                {t("paper.proposalDocument.downloadTypst")}
-              </a>
-            </Button>
-          )}
+                {result.source_hash.slice(0, 12)}
+              </span>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:contents">
+            {pdfUrl && ((showDownload && currentPdf) || previousPdf) && (
+              <Button size="sm" variant="outline" asChild>
+                <a href={pdfUrl} download="research-proposal.pdf">
+                  {t(
+                    currentPdf
+                      ? "paper.proposalDocument.downloadPdf"
+                      : "paper.reviewTypesetting.downloadOldPdf",
+                  )}
+                </a>
+              </Button>
+            )}
+            {pdfUrl && (
+              <Button type="button" size="sm" variant="outline" asChild>
+                <a
+                  href={pdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={t("paper.reviewTypesetting.openPdf")}
+                >
+                  <span className="sm:hidden">
+                    {t("paper.reviewTypesetting.openPdfShort")}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {t("paper.reviewTypesetting.openPdf")}
+                  </span>
+                </a>
+              </Button>
+            )}
+            {typst.data !== undefined && (
+              <Button size="sm" variant="outline" asChild>
+                <a
+                  href={`data:text/plain;charset=utf-8,${encodeURIComponent(typst.data)}`}
+                  download="proposal.typ"
+                >
+                  {t("paper.proposalDocument.downloadTypst")}
+                </a>
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {pdfUrl ? (
         <iframe
-          src={pdfUrl}
+          src={`${pdfUrl}#view=FitH`}
           title={t("paper.proposalDocument.pdfTitle")}
           className="min-h-0 w-full flex-1 border-0"
         />
@@ -521,7 +634,7 @@ export function ProposalLayoutPreview({
             {t(
               pdf.isLoading
                 ? "common.loading"
-                : "paper.proposalDocument.noPreview",
+                : "paper.reviewTypesetting.noPdf",
             )}
           </p>
         )

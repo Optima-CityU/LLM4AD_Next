@@ -1,5 +1,6 @@
 import {
   Activity,
+  ChartNoAxesCombined,
   Code,
   Download,
   Eye,
@@ -14,6 +15,7 @@ import type { TaskResponse } from "@/client"
 import { UtilsCodeServerService } from "@/client"
 import OnboardingTour from "@/components/Onboarding/OnboardingTour"
 import { useTheme } from "@/components/theme-provider"
+import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Tooltip,
@@ -57,8 +59,14 @@ export default function InitializedView({ task }: InitializedViewProps) {
   const [iframeKey, setIframeKey] = useState(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isDownloadingWorkspace, setIsDownloadingWorkspace] = useState(false)
-  const { activeTab, setActiveTab, selectedNodes, isViewingAiBuildHistory } =
-    useEvolution()
+  const {
+    activeTab,
+    setActiveTab,
+    selectedNodes,
+    isViewingAiBuildHistory,
+    taskAgentAvailable,
+    setTaskView,
+  } = useEvolution()
   const { resolvedTheme } = useTheme()
   const loadCodeToken = useCallback(() => {
     setIdeState("loading")
@@ -278,6 +286,27 @@ export default function InitializedView({ task }: InitializedViewProps) {
             </TooltipProvider>
           </TabsTrigger>
         </TabsList>
+        {!isDemoTaskId(task.id) && task.status !== "uninitialized" && (
+          <Button
+            variant="outline"
+            className="shrink-0 gap-1.5"
+            size="sm"
+            data-testid="open-design-analysis"
+            onClick={() => setTaskView("agent")}
+            disabled={!taskAgentAvailable}
+            aria-label={t("autodesign.studio.analysis")}
+            title={t(
+              taskAgentAvailable
+                ? "autodesign.studio.analysis"
+                : "autodesign.runningLockedHint",
+            )}
+          >
+            <ChartNoAxesCombined />
+            <span className="hidden sm:inline">
+              {t("autodesign.studio.analysis")}
+            </span>
+          </Button>
+        )}
       </div>
 
       <TabsContent value="overview" className="mt-0 flex-1 min-h-0">

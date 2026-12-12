@@ -1,0 +1,42 @@
+.proposal-annotation-dialog {
+  overflow: hidden;
+  transition: none;
+}
+
+.proposal-annotation-layout {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 0.75rem;
+}
+
+.proposal-reading-track {
+  flex: none;
+}
+
+.proposal-annotation-companion {
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+}
+
+.proposal-annotation-overlay {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 2;
+  width: min(23rem, 100%);
+  box-shadow: -0.5rem 0 1.5rem
+    color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+.proposal-annotations-scroll,
+.proposal-annotation-dialog [data-proposal-reading-scroll] {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.proposal-annotations-panel :where(p, blockquote, textarea) {
+  overflow-wrap: anywhere;
+}

@@ -6,12 +6,21 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router"
-import { ArrowLeft, LogOut, Settings } from "lucide-react"
+import {
+  ArrowLeft,
+  BookOpen,
+  LogOut,
+  MessageSquarePlus,
+  Settings,
+  Users,
+} from "lucide-react"
 import { type ReactNode, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import LanguageToggle from "@/components/Common/LanguageToggle"
 import ThemeToggle from "@/components/Common/ThemeToggle"
+import { ContactUsDialog } from "@/components/Feedback/ContactUsDialog"
+import { UserManualDialog } from "@/components/Guide/UserManualDialog"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -24,6 +33,7 @@ import {
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
 import { PaperHeaderContext } from "@/hooks/usePaperHeader"
 import { parseResearchWorkspaceMode } from "@/lib/researchWorkspace"
+import { GITHUB_ISSUES_URL } from "@/lib/siteMetadata"
 import { getInitials } from "@/utils"
 
 import icon from "/assets/images/logo.svg"
@@ -51,6 +61,8 @@ function PaperLayout() {
   )
   const [headerCenter, setHeaderCenter] = useState<ReactNode>(null)
   const [headerRight, setHeaderRight] = useState<ReactNode>(null)
+  const [manualOpen, setManualOpen] = useState(false)
+  const [contactOpen, setContactOpen] = useState(false)
   const headerContext = useMemo(() => ({ setHeaderCenter, setHeaderRight }), [])
 
   return (
@@ -151,6 +163,25 @@ function PaperLayout() {
                     {t("layout.accountSettings")}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <a
+                      href={GITHUB_ISSUES_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <MessageSquarePlus className="mr-2 size-4" />
+                      {t("feedback.fab.submitFeedback")}
+                    </a>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setManualOpen(true)}>
+                    <BookOpen className="mr-2 size-4" />
+                    {t("feedback.fab.userManual")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setContactOpen(true)}>
+                    <Users className="mr-2 size-4" />
+                    {t("feedback.fab.contactUs")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
                     className="cursor-pointer text-destructive focus:bg-destructive/15 focus:text-destructive"
                     onClick={logout}
@@ -168,6 +199,8 @@ function PaperLayout() {
           <Outlet />
         </div>
       </div>
+      <UserManualDialog open={manualOpen} onOpenChange={setManualOpen} />
+      <ContactUsDialog open={contactOpen} onOpenChange={setContactOpen} />
     </PaperHeaderContext.Provider>
   )
 }

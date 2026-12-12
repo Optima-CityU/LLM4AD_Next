@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Llm4AdTasksService } from "@/client"
 import AutoDesignPanel from "@/components/AutoDesign/AutoDesignPanel"
+import { useDesignBranch } from "@/components/AutoDesign/DesignActions"
 import { Button } from "@/components/ui/button"
 import { buildDemoTask, isDemoTaskId } from "@/data/demoFixtures"
 import { useDemoState } from "@/hooks/useDemoMode"
@@ -85,7 +86,7 @@ export default function TaskDetail({ taskId }: TaskDetailProps) {
                     onClick={() => setTaskView("workbench")}
                   >
                     <ArrowLeft data-icon="inline-start" />
-                    {t("autodesign.parameterActions.returnToParameters")}
+                    {t("autodesign.studio.return")}
                   </Button>
                 }
                 onOpenTask={(task) => {
@@ -147,6 +148,7 @@ function TaskExecutionView({ taskId }: TaskDetailProps) {
     taskAgentAvailable,
     setTaskView,
   } = useEvolution()
+  const child = useDesignBranch(() => setIsViewingAiBuildHistory(false))
   const demoState = useDemoState()
   const { data: task, isLoading } = useQuery({
     queryKey: ["getTask", taskId],
@@ -209,10 +211,12 @@ function TaskExecutionView({ taskId }: TaskDetailProps) {
       )}
       {isViewingAiBuildHistory && task.has_autodesign_history && (
         <AutoDesignBuildHistory
+          onBranch={taskAgentAvailable ? child.branch : undefined}
           taskId={task.id}
           onClose={() => setIsViewingAiBuildHistory(false)}
         />
       )}
+      {child.dialog}
     </>
   )
 }

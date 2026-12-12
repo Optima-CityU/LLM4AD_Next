@@ -5,12 +5,18 @@ import { paperRegionDiff } from "@/lib/paperRegions"
 export default function PaperRegionDiff({
   original,
   replacement,
+  passage = false,
 }: {
   original: string
   replacement: string
+  passage?: boolean
 }) {
   const { t } = useTranslation()
-  const diff = paperRegionDiff(original, replacement)
+  // A selected passage is already scoped. Keep shared words and punctuation
+  // on both sides so either version can be read as a complete sentence.
+  const diff = passage
+    ? { prefix: "", removed: original, added: replacement, suffix: "" }
+    : paperRegionDiff(original, replacement)
   return (
     <div
       className="min-w-0 overflow-hidden rounded-md border text-[15px] leading-7"

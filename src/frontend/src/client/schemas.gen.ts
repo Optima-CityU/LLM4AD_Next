@@ -149,6 +149,613 @@ export const AdvisorGenerateResponseSchema = {
     description: '触发进化块分析建议生成后的响应体。'
 } as const;
 
+export const AgentCancelRequestSchema = {
+    properties: {
+        turn_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Turn Id'
+        }
+    },
+    type: 'object',
+    required: ['turn_id'],
+    title: 'AgentCancelRequest',
+    description: 'Cancel only this turn, never whichever run happens to be newest.'
+} as const;
+
+export const AgentErrorDetailSchema = {
+    properties: {
+        code: {
+            type: 'string',
+            enum: ['connection_reset', 'connection_failed', 'timeout', 'rate_limit', 'overloaded', 'authentication_failed', 'permission_denied', 'billing_error', 'invalid_request', 'context_length_exceeded', 'runtime_unavailable', 'runtime_failed', 'response_parse_failed', 'tool_failed', 'request_failed', 'unknown'],
+            title: 'Code'
+        },
+        source: {
+            type: 'string',
+            enum: ['provider', 'runtime', 'tool', 'transport', 'platform'],
+            title: 'Source'
+        },
+        occurred_at: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Occurred At'
+        },
+        technical_detail: {
+            type: 'string',
+            title: 'Technical Detail'
+        },
+        http_status: {
+            anyOf: [
+                {
+                    type: 'integer',
+                    maximum: 599,
+                    minimum: 100
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Http Status'
+        },
+        request_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Request Id'
+        },
+        sdk_error: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Sdk Error'
+        },
+        retryable: {
+            type: 'boolean',
+            title: 'Retryable',
+            default: false
+        },
+        historical: {
+            type: 'boolean',
+            title: 'Historical',
+            default: false
+        }
+    },
+    type: 'object',
+    required: ['code', 'source', 'technical_detail'],
+    title: 'AgentErrorDetail',
+    description: `Describe a confirmed failure without prescribing a model retry.
+
+Original diagnostics are sanitized before crossing the public boundary.
+Native categories and HTTP status remain separate from localized UI text.`
+} as const;
+
+export const AgentInteractionAnswerSchema = {
+    properties: {
+        answers: {
+            additionalProperties: {
+                anyOf: [
+                    {
+                        type: 'string'
+                    },
+                    {
+                        items: {
+                            type: 'string'
+                        },
+                        type: 'array'
+                    }
+                ]
+            },
+            type: 'object',
+            title: 'Answers'
+        },
+        approved: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Approved'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    title: 'AgentInteractionAnswer',
+    description: 'An explicit response to one persisted native question or approval.'
+} as const;
+
+export const AgentInteractionPayloadSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            title: 'Id'
+        },
+        turn_id: {
+            type: 'string',
+            title: 'Turn Id'
+        },
+        tool_name: {
+            type: 'string',
+            title: 'Tool Name'
+        },
+        tool_use_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Tool Use Id'
+        },
+        input: {
+            additionalProperties: true,
+            type: 'object',
+            title: 'Input'
+        },
+        state: {
+            type: 'string',
+            enum: ['pending', 'answered', 'denied', 'cancelled', 'interrupted'],
+            title: 'State',
+            default: 'pending'
+        },
+        answer: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/AgentInteractionAnswer'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        created_at: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Created At'
+        },
+        updated_at: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Updated At'
+        },
+        parent_tool_use_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Parent Tool Use Id'
+        },
+        agent_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Agent Id'
+        }
+    },
+    additionalProperties: true,
+    type: 'object',
+    required: ['id', 'turn_id', 'tool_name', 'input'],
+    title: 'AgentInteractionPayload',
+    description: "Retain pending and resolved requests at their owning tool's history position."
+} as const;
+
+export const AgentMessagePayloadSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            title: 'Id'
+        },
+        role: {
+            type: 'string',
+            title: 'Role'
+        },
+        error_detail: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/AgentErrorDetail'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        interaction: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/AgentInteractionPayload'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        parent_tool_use_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Parent Tool Use Id'
+        },
+        agent_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Agent Id'
+        },
+        task_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Task Id'
+        },
+        task_type: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Task Type'
+        },
+        tool_use_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Tool Use Id'
+        }
+    },
+    additionalProperties: true,
+    type: 'object',
+    required: ['id', 'role'],
+    title: 'AgentMessagePayload',
+    description: 'Keep extensible native content while exposing typed error metadata.'
+} as const;
+
+export const AgentRuntimeStatusSchema = {
+    properties: {
+        turn_id: {
+            type: 'string',
+            title: 'Turn Id'
+        },
+        phase: {
+            type: 'string',
+            enum: ['initializing', 'waiting_model', 'responding', 'thinking', 'tool_running', 'waiting_user', 'compacting', 'retrying', 'rate_limited'],
+            title: 'Phase'
+        },
+        source: {
+            type: 'string',
+            enum: ['runtime', 'sdk'],
+            title: 'Source'
+        },
+        updated_at: {
+            type: 'string',
+            title: 'Updated At'
+        },
+        retry_attempt: {
+            anyOf: [
+                {
+                    type: 'integer',
+                    minimum: 1
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Retry Attempt'
+        },
+        max_retries: {
+            anyOf: [
+                {
+                    type: 'integer',
+                    minimum: 0
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Max Retries'
+        },
+        retry_delay_ms: {
+            anyOf: [
+                {
+                    type: 'number',
+                    minimum: 0
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Retry Delay Ms'
+        },
+        http_status: {
+            anyOf: [
+                {
+                    type: 'integer',
+                    maximum: 599,
+                    minimum: 100
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Http Status'
+        },
+        tool_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Tool Name'
+        }
+    },
+    type: 'object',
+    required: ['turn_id', 'phase', 'source', 'updated_at'],
+    title: 'AgentRuntimeStatus',
+    description: 'Describe verified activity of the current turn without transcript content.'
+} as const;
+
+export const AgentSnapshotSchema = {
+    properties: {
+        session_id: {
+            type: 'string',
+            title: 'Session Id'
+        },
+        messages: {
+            items: {
+                '$ref': '#/components/schemas/AgentMessagePayload'
+            },
+            type: 'array',
+            title: 'Messages'
+        },
+        active_turn: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Active Turn'
+        },
+        runtime_status: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/AgentRuntimeStatus'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        interactions: {
+            items: {
+                '$ref': '#/components/schemas/AgentInteractionPayload'
+            },
+            type: 'array',
+            title: 'Interactions'
+        },
+        cursor: {
+            type: 'integer',
+            title: 'Cursor'
+        },
+        history_revision: {
+            type: 'integer',
+            minimum: 0,
+            title: 'History Revision',
+            default: 0
+        },
+        has_more: {
+            type: 'boolean',
+            title: 'Has More',
+            default: false
+        },
+        before: {
+            anyOf: [
+                {
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Before'
+        },
+        legacy_draft: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Legacy Draft'
+        }
+    },
+    type: 'object',
+    required: ['session_id', 'messages', 'cursor'],
+    title: 'AgentSnapshot',
+    description: 'Consistent history page, activity and durable SSE cursor.'
+} as const;
+
+export const AgentTurnCreateSchema = {
+    properties: {
+        turn_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Turn Id'
+        },
+        text: {
+            type: 'string',
+            minLength: 1,
+            title: 'Text'
+        },
+        replace_message_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Replace Message Id'
+        },
+        expected_history_revision: {
+            anyOf: [
+                {
+                    type: 'integer',
+                    minimum: 0
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Expected History Revision'
+        },
+        layout_source_version_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Layout Source Version Id'
+        }
+    },
+    type: 'object',
+    required: ['turn_id', 'text'],
+    title: 'AgentTurnCreate',
+    description: 'A caller-owned turn ID makes a retried HTTP send idempotent.'
+} as const;
+
+export const AgentTurnResponseSchema = {
+    properties: {
+        turn_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Turn Id'
+        },
+        state: {
+            type: 'string',
+            title: 'State'
+        },
+        created: {
+            type: 'boolean',
+            title: 'Created'
+        }
+    },
+    type: 'object',
+    required: ['turn_id', 'state', 'created'],
+    title: 'AgentTurnResponse',
+    description: "Acceptance is separate from the model's eventual response."
+} as const;
+
+export const AgentTurnSnapshotSchema = {
+    properties: {
+        turn_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Turn Id'
+        },
+        state: {
+            type: 'string',
+            title: 'State'
+        },
+        withdrawn: {
+            type: 'boolean',
+            title: 'Withdrawn',
+            default: false
+        },
+        withdrawn_text: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Withdrawn Text'
+        }
+    },
+    type: 'object',
+    required: ['turn_id', 'state'],
+    title: 'AgentTurnSnapshot',
+    description: "Recover a sender's confirmed outcome without replaying its prompt."
+} as const;
+
 export const AppConfigSchemaResponseSchema = {
     properties: {
         config_schema: {
@@ -189,6 +796,23 @@ export const AutoDesignBuildHistorySchema = {
                 }
             ],
             title: 'Next Offset'
+        },
+        inherited: {
+            type: 'boolean',
+            title: 'Inherited',
+            default: false
+        },
+        source_task_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Source Task Id'
         }
     },
     type: 'object',
@@ -202,6 +826,39 @@ export const AutoDesignBuildMessageSchema = {
         id: {
             type: 'string',
             title: 'Id'
+        },
+        created_at: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Created At'
+        },
+        turn_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Turn Id'
+        },
+        ordinal: {
+            anyOf: [
+                {
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Ordinal'
         },
         kind: {
             type: 'string',
@@ -236,6 +893,39 @@ export const AutoDesignBuildToolSchema = {
         id: {
             type: 'string',
             title: 'Id'
+        },
+        created_at: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Created At'
+        },
+        turn_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Turn Id'
+        },
+        ordinal: {
+            anyOf: [
+                {
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Ordinal'
         },
         kind: {
             type: 'string',
@@ -468,7 +1158,7 @@ export const AutoDesignOperationRequestSchema = {
     properties: {
         operation: {
             type: 'string',
-            enum: ['context', 'rename', 'list_files', 'read_file', 'create_child', 'patch_child', 'validate', 'publish', 'start', 'stop', 'memory_context', 'memory_list', 'memory_save', 'sync_draft'],
+            enum: ['context', 'rename', 'list_files', 'read_file', 'create_child', 'patch_child', 'validate', 'publish', 'start', 'stop', 'memory_context', 'memory_list', 'memory_save', 'sync_draft', 'results', 'record_artifact', 'optimize'],
             title: 'Operation'
         },
         task_id: {
@@ -569,7 +1259,7 @@ export const AutoDesignRuntimeRequestSchema = {
     properties: {
         operation: {
             type: 'string',
-            enum: ['context', 'rename', 'list_files', 'read_file', 'create_child', 'patch_child', 'validate', 'publish', 'start', 'stop', 'memory_context', 'memory_list', 'memory_save', 'sync_draft'],
+            enum: ['context', 'rename', 'list_files', 'read_file', 'create_child', 'patch_child', 'validate', 'publish', 'start', 'stop', 'memory_context', 'memory_list', 'memory_save', 'sync_draft', 'results', 'record_artifact', 'optimize'],
             title: 'Operation'
         },
         task_id: {
@@ -725,7 +1415,14 @@ export const AutoDesignSessionResponseSchema = {
         },
         rebuttal_entries: {
             items: {
-                '$ref': '#/components/schemas/RebuttalEntry'
+                anyOf: [
+                    {
+                        '$ref': '#/components/schemas/RebuttalEntry'
+                    },
+                    {
+                        '$ref': '#/components/schemas/LegacyRebuttalEntry'
+                    }
+                ]
             },
             type: 'array',
             title: 'Rebuttal Entries'
@@ -1025,6 +1722,16 @@ export const AutoDesignTaskContextSchema = {
                 }
             ],
             title: 'Running Task Id'
+        },
+        studio: {
+            additionalProperties: true,
+            type: 'object',
+            title: 'Studio'
+        },
+        studio_revision: {
+            type: 'string',
+            title: 'Studio Revision',
+            default: ''
         },
         draft_conflicts: {
             items: {
@@ -7282,6 +7989,255 @@ export const PaperAlgorithmProposalUpdateSchema = {
     description: 'User edits applied before a proposal is confirmed.'
 } as const;
 
+export const PaperAnnotationApplySchema = {
+    properties: {
+        annotation_ids: {
+            items: {
+                type: 'string',
+                format: 'uuid'
+            },
+            type: 'array',
+            maxItems: 50,
+            minItems: 1,
+            title: 'Annotation Ids'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['annotation_ids'],
+    title: 'PaperAnnotationApply',
+    description: 'An explicit subset approved together as one source version.'
+} as const;
+
+export const PaperAnnotationBatchSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        state: {
+            type: 'string',
+            enum: ['queued', 'dispatched', 'processing', 'candidate', 'applied', 'rejected', 'stale'],
+            title: 'State'
+        },
+        items: {
+            items: {
+                '$ref': '#/components/schemas/PaperAnnotationItem'
+            },
+            type: 'array',
+            title: 'Items'
+        },
+        instruction: {
+            type: 'string',
+            title: 'Instruction'
+        },
+        created_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Created At'
+        },
+        prompt: {
+            type: 'string',
+            title: 'Prompt'
+        },
+        parent_batch_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Parent Batch Id'
+        },
+        message: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Message'
+        },
+        applied_annotation_ids: {
+            items: {
+                type: 'string',
+                format: 'uuid'
+            },
+            type: 'array',
+            title: 'Applied Annotation Ids'
+        }
+    },
+    type: 'object',
+    required: ['id', 'state', 'items', 'instruction', 'created_at', 'prompt'],
+    title: 'PaperAnnotationBatch',
+    description: 'Owned batch history and immutable, individually reviewable suggestions.'
+} as const;
+
+export const PaperAnnotationBatchCreateSchema = {
+    properties: {
+        items: {
+            items: {
+                '$ref': '#/components/schemas/PaperAnnotationItemCreate'
+            },
+            type: 'array',
+            maxItems: 50,
+            minItems: 1,
+            title: 'Items'
+        },
+        instruction: {
+            type: 'string',
+            maxLength: 50000,
+            title: 'Instruction',
+            default: ''
+        },
+        idempotency_key: {
+            type: 'string',
+            maxLength: 200,
+            minLength: 1,
+            title: 'Idempotency Key'
+        },
+        parent_batch_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Parent Batch Id'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['items', 'idempotency_key'],
+    title: 'PaperAnnotationBatchCreate',
+    description: 'One idempotent native request for a selected set of author remarks.'
+} as const;
+
+export const PaperAnnotationItemSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        region_id: {
+            type: 'string',
+            maxLength: 1000,
+            minLength: 1,
+            title: 'Region Id'
+        },
+        base_revision: {
+            type: 'string',
+            maxLength: 128,
+            minLength: 1,
+            title: 'Base Revision'
+        },
+        selection: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/PaperRegionSelection'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        instruction: {
+            type: 'string',
+            maxLength: 50000,
+            minLength: 1,
+            title: 'Instruction'
+        },
+        title: {
+            type: 'string',
+            title: 'Title'
+        },
+        original_text: {
+            type: 'string',
+            title: 'Original Text'
+        },
+        replacement_text: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Replacement Text'
+        },
+        message: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Message'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['id', 'region_id', 'base_revision', 'instruction', 'title', 'original_text'],
+    title: 'PaperAnnotationItem',
+    description: 'An immutable target with an optional model-proposed replacement.'
+} as const;
+
+export const PaperAnnotationItemCreateSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        region_id: {
+            type: 'string',
+            maxLength: 1000,
+            minLength: 1,
+            title: 'Region Id'
+        },
+        base_revision: {
+            type: 'string',
+            maxLength: 128,
+            minLength: 1,
+            title: 'Base Revision'
+        },
+        selection: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/PaperRegionSelection'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        instruction: {
+            type: 'string',
+            maxLength: 50000,
+            minLength: 1,
+            title: 'Instruction'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['id', 'region_id', 'base_revision', 'instruction'],
+    title: 'PaperAnnotationItemCreate',
+    description: 'One author remark anchored to an exact owned chapter revision.'
+} as const;
+
 export const PaperBoundaryResponseSchema = {
     properties: {
         id: {
@@ -8774,7 +9730,7 @@ export const PaperRegionRequestCreateSchema = {
     type: 'object',
     required: ['base_revision', 'instruction', 'idempotency_key'],
     title: 'PaperRegionRequestCreate',
-    description: 'Durable request to the existing CloudCLI conversation.'
+    description: 'Durable request to the existing native Agent Bridge conversation.'
 } as const;
 
 export const PaperRegionSelectionSchema = {
@@ -8818,6 +9774,55 @@ export const PaperRegionSnapshotSchema = {
             },
             type: 'array',
             title: 'Requests'
+        },
+        batches: {
+            items: {
+                '$ref': '#/components/schemas/PaperAnnotationBatch'
+            },
+            type: 'array',
+            title: 'Batches'
+        },
+        checked_region_ids: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Checked Region Ids'
+        },
+        paper_metadata: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/PaperMetadata'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        reviewer_responses: {
+            additionalProperties: {
+                '$ref': '#/components/schemas/PaperReviewerResponse'
+            },
+            type: 'object',
+            title: 'Reviewer Responses'
+        },
+        ac_current: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Ac Current'
+        },
+        citations: {
+            items: {
+                '$ref': '#/components/schemas/PaperCitationMatch'
+            },
+            title: 'Citations',
+            type: 'array'
         }
     },
     type: 'object',
@@ -9042,6 +10047,159 @@ export const PaperRenderResponseSchema = {
                 }
             ],
             title: 'Typst Url'
+        },
+        resolved_template: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/ResolvedTemplate'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        template_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Template Id'
+        },
+        template_version: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Template Version'
+        },
+        template_name: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Template Name'
+        },
+        template_customized: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Template Customized'
+        },
+        build_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Build Id'
+        },
+        expected_build_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Expected Build Id'
+        },
+        is_current_build: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Is Current Build'
+        },
+        validation: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/PaperRenderValidation'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        layout_plan: {
+            anyOf: [
+                {
+                    additionalProperties: true,
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Layout Plan'
+        },
+        layout_plan_hash: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Layout Plan Hash'
+        },
+        layout_adapter_hash: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Layout Adapter Hash'
+        },
+        layout_adapter: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 32768
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Layout Adapter'
+        },
+        confirmation_required: {
+            type: 'boolean',
+            title: 'Confirmation Required',
+            default: false
+        },
+        confirmed: {
+            type: 'boolean',
+            title: 'Confirmed',
+            default: false
         }
     },
     type: 'object',
@@ -9148,6 +10306,17 @@ export const PaperReviewResponseSchema = {
             type: 'string',
             title: 'Content Hash'
         },
+        revision: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Revision'
+        },
         baseline_dimensions: {
             items: {
                 additionalProperties: true,
@@ -9193,6 +10362,19 @@ export const PaperReviewUpdateSchema = {
                 }
             ],
             title: 'Title'
+        },
+        base_revision: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 128,
+                    minLength: 1
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Base Revision'
         }
     },
     type: 'object',
@@ -9426,7 +10608,7 @@ export const PaperRuntimeSessionResponseSchema = {
     type: 'object',
     required: ['runtime_url', 'session_id'],
     title: 'PaperRuntimeSessionResponse',
-    description: 'Opaque browser session for an embedded research runtime.'
+    description: 'Authenticated native conversation and its API root.'
 } as const;
 
 export const PaperSourceFileResponseSchema = {
@@ -9789,7 +10971,14 @@ export const PaperWorkspaceDetailSchema = {
         },
         rebuttal_entries: {
             items: {
-                '$ref': '#/components/schemas/RebuttalEntry'
+                anyOf: [
+                    {
+                        '$ref': '#/components/schemas/RebuttalEntry'
+                    },
+                    {
+                        '$ref': '#/components/schemas/LegacyRebuttalEntry'
+                    }
+                ]
             },
             type: 'array',
             title: 'Rebuttal Entries'
@@ -10103,7 +11292,14 @@ export const PaperWorkspaceSummarySchema = {
         },
         rebuttal_entries: {
             items: {
-                '$ref': '#/components/schemas/RebuttalEntry'
+                anyOf: [
+                    {
+                        '$ref': '#/components/schemas/RebuttalEntry'
+                    },
+                    {
+                        '$ref': '#/components/schemas/LegacyRebuttalEntry'
+                    }
+                ]
             },
             type: 'array',
             title: 'Rebuttal Entries'
@@ -11317,6 +12513,13 @@ export const RebuttalEntrySchema = {
             type: 'array',
             maxItems: 200,
             title: 'Source Refs'
+        },
+        citations: {
+            items: {
+                '$ref': '#/components/schemas/PaperCitation'
+            },
+            title: 'Citations',
+            type: 'array'
         }
     },
     type: 'object',
@@ -11359,6 +12562,13 @@ export const RebuttalGlobalResponseSchema = {
             type: 'array',
             maxItems: 200,
             title: 'Source Refs'
+        },
+        citations: {
+            items: {
+                '$ref': '#/components/schemas/PaperCitation'
+            },
+            title: 'Citations',
+            type: 'array'
         }
     },
     type: 'object',
@@ -11407,6 +12617,11 @@ export const RebuttalOutputSchema = {
         ready_for_submission: {
             type: 'boolean',
             title: 'Ready For Submission'
+        },
+        needs_assembly: {
+            type: 'boolean',
+            title: 'Needs Assembly',
+            default: false
         }
     },
     type: 'object',
@@ -14828,6 +16043,85 @@ export const ResendVerifyCodeResponseSchema = {
     description: '重新发送验证码响应，当 SKIP_EMAIL_VERIFICATION 开启时额外返回验证码。'
 } as const;
 
+export const ResolvedTemplateSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            title: 'Id'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        version: {
+            type: 'string',
+            title: 'Version'
+        },
+        parameters: {
+            '$ref': '#/components/schemas/TemplateParameters'
+        },
+        config_path: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Config Path'
+        },
+        style_paths: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Style Paths'
+        },
+        customized: {
+            type: 'boolean',
+            title: 'Customized',
+            default: false
+        },
+        legacy: {
+            type: 'boolean',
+            title: 'Legacy',
+            default: false
+        },
+        style_hash: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Style Hash'
+        },
+        upgrade_available: {
+            type: 'boolean',
+            title: 'Upgrade Available',
+            default: false
+        },
+        upgrade_to_version: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Upgrade To Version'
+        }
+    },
+    type: 'object',
+    required: ['id', 'name', 'version'],
+    title: 'ResolvedTemplate',
+    description: 'Actual saved template identity, including legacy and customized sources.'
+} as const;
+
 export const ResultRenderGenerateRequestSchema = {
     properties: {
         result_type: {
@@ -15899,6 +17193,236 @@ export const TaskUpdateSchema = {
     type: 'object',
     title: 'TaskUpdate',
     description: '任务更新请求（所有字段均可选）。'
+} as const;
+
+export const TemplateApplyRequestSchema = {
+    properties: {
+        template_id: {
+            type: 'string',
+            title: 'Template Id'
+        },
+        expected_source_version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Expected Source Version Id'
+        },
+        expected_source_hash: {
+            type: 'string',
+            minLength: 1,
+            title: 'Expected Source Hash'
+        },
+        parameters: {
+            '$ref': '#/components/schemas/TemplateParameters'
+        },
+        reset_customizations: {
+            type: 'boolean',
+            title: 'Reset Customizations',
+            default: false
+        },
+        upgrade_compatibility_style: {
+            type: 'boolean',
+            title: 'Upgrade Compatibility Style',
+            default: false
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['template_id', 'expected_source_version_id', 'expected_source_hash'],
+    title: 'TemplateApplyRequest',
+    description: 'Author-confirmed source identity and an explicit customization reset choice.'
+} as const;
+
+export const TemplateApplyResponseSchema = {
+    properties: {
+        source_version: {
+            '$ref': '#/components/schemas/PaperSourceVersionResponse'
+        },
+        template: {
+            '$ref': '#/components/schemas/TemplateItem'
+        }
+    },
+    type: 'object',
+    required: ['source_version', 'template'],
+    title: 'TemplateApplyResponse',
+    description: 'The exact saved revision to use for a subsequent explicit preview request.'
+} as const;
+
+export const TemplateCatalogResponseSchema = {
+    properties: {
+        items: {
+            items: {
+                '$ref': '#/components/schemas/TemplateItem'
+            },
+            type: 'array',
+            title: 'Items'
+        },
+        fingerprint: {
+            type: 'string',
+            title: 'Fingerprint',
+            default: ''
+        },
+        default_template_id: {
+            type: 'string',
+            title: 'Default Template Id',
+            default: 'research-document'
+        }
+    },
+    type: 'object',
+    required: ['items'],
+    title: 'TemplateCatalogResponse',
+    description: 'Read-only catalog; inspection neither saves source nor invokes compilers.'
+} as const;
+
+export const TemplateItemSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            title: 'Id'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        description: {
+            type: 'string',
+            title: 'Description'
+        },
+        version: {
+            type: 'string',
+            title: 'Version'
+        },
+        upstream_url: {
+            type: 'string',
+            title: 'Upstream Url'
+        },
+        upstream_revision: {
+            type: 'string',
+            title: 'Upstream Revision'
+        },
+        discovery_url: {
+            type: 'string',
+            title: 'Discovery Url'
+        },
+        license: {
+            type: 'string',
+            title: 'License'
+        },
+        attribution: {
+            type: 'string',
+            title: 'Attribution'
+        },
+        style_paths: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Style Paths'
+        },
+        sample_pdf_url: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Sample Pdf Url'
+        },
+        sample_image_url: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Sample Image Url'
+        },
+        category: {
+            type: 'string',
+            title: 'Category'
+        },
+        is_default: {
+            type: 'boolean',
+            title: 'Is Default',
+            default: false
+        },
+        capabilities: {
+            additionalProperties: {
+                items: {
+                    type: 'string'
+                },
+                type: 'array'
+            },
+            type: 'object',
+            title: 'Capabilities'
+        },
+        customized: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Customized'
+        }
+    },
+    type: 'object',
+    required: ['id', 'name', 'description', 'version', 'upstream_url', 'upstream_revision', 'discovery_url', 'license', 'attribution', 'style_paths', 'category'],
+    title: 'TemplateItem',
+    description: 'Licensed, verified catalog entry with actual project-local resource paths.'
+} as const;
+
+export const TemplateParametersSchema = {
+    properties: {
+        title: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 2000
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Title'
+        },
+        authors: {
+            anyOf: [
+                {
+                    items: {
+                        type: 'string'
+                    },
+                    type: 'array',
+                    maxItems: 100
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Authors'
+        },
+        layout_language: {
+            anyOf: [
+                {
+                    type: 'string',
+                    enum: ['zh', 'en']
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Layout Language'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    title: 'TemplateParameters',
+    description: 'Literal document metadata, never executable Typst or resource paths.'
 } as const;
 
 export const TokenSchema = {
@@ -17336,4 +18860,1051 @@ export const tasks_upload_task_dataSchema = {
     type: 'object',
     required: ['files'],
     title: 'Body_llm4ad.tasks-upload_task_data'
+} as const;
+
+export const LayoutConfirmationSchema = {
+    properties: {
+        expected_source_hash: {
+            type: 'string',
+            maxLength: 128,
+            minLength: 1,
+            title: 'Expected Source Hash'
+        },
+        build_id: {
+            type: 'string',
+            pattern: '^[a-f0-9]{64}$',
+            title: 'Build Id'
+        },
+        acknowledge_warnings: {
+            type: 'boolean',
+            title: 'Acknowledge Warnings',
+            default: false
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['expected_source_hash', 'build_id'],
+    title: 'LayoutConfirmation',
+    description: 'Confirm only the exact successfully checked source and PDF build.'
+} as const;
+
+export const LayoutIssueSchema = {
+    properties: {
+        code: {
+            type: 'string',
+            title: 'Code'
+        },
+        message: {
+            type: 'string',
+            title: 'Message'
+        },
+        severity: {
+            type: 'string',
+            enum: ['error', 'warning', 'info'],
+            title: 'Severity',
+            default: 'error'
+        },
+        page: {
+            anyOf: [
+                {
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Page'
+        }
+    },
+    type: 'object',
+    required: ['code', 'message'],
+    title: 'LayoutIssue',
+    description: 'One actionable job or full-document check finding.'
+} as const;
+
+export const LayoutJobSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Id'
+        },
+        workspace_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Workspace Id'
+        },
+        source_version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Source Version Id'
+        },
+        source_hash: {
+            type: 'string',
+            title: 'Source Hash'
+        },
+        entry_paths: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Entry Paths'
+        },
+        adaptation: {
+            type: 'string',
+            enum: ['model', 'template'],
+            title: 'Adaptation',
+            default: 'model'
+        },
+        state: {
+            type: 'string',
+            enum: ['queued', 'planning', 'compiling', 'checking', 'repairing', 'ready', 'needs_review', 'failed', 'cancelled', 'interrupted'],
+            title: 'State',
+            default: 'queued'
+        },
+        attempt: {
+            type: 'integer',
+            maximum: 3,
+            minimum: 0,
+            title: 'Attempt',
+            default: 0
+        },
+        updated_at: {
+            type: 'string',
+            title: 'Updated At'
+        },
+        plan: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/LayoutPlan'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        result: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/PaperRenderResponse'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        issues: {
+            items: {
+                '$ref': '#/components/schemas/LayoutIssue'
+            },
+            type: 'array',
+            title: 'Issues'
+        },
+        error: {
+            anyOf: [
+                {
+                    additionalProperties: {
+                        type: 'string'
+                    },
+                    type: 'object'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Error'
+        },
+        confirmed: {
+            type: 'boolean',
+            title: 'Confirmed',
+            default: false
+        },
+        version: {
+            type: 'integer',
+            minimum: 1,
+            title: 'Version',
+            default: 1
+        }
+    },
+    type: 'object',
+    required: ['id', 'workspace_id', 'source_version_id', 'source_hash', 'entry_paths', 'updated_at'],
+    title: 'LayoutJob',
+    description: 'Observable final-stage work; reading this object never starts a model.'
+} as const;
+
+export const LayoutJobCreateSchema = {
+    properties: {
+        job_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Job Id'
+        },
+        expected_source_hash: {
+            type: 'string',
+            maxLength: 128,
+            minLength: 1,
+            title: 'Expected Source Hash'
+        },
+        entry_paths: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            maxItems: 100,
+            minItems: 1,
+            title: 'Entry Paths'
+        },
+        adaptation: {
+            type: 'string',
+            enum: ['model', 'template'],
+            title: 'Adaptation',
+            default: 'model'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['job_id', 'expected_source_hash', 'entry_paths'],
+    title: 'LayoutJobCreate',
+    description: 'An explicit idempotent final-stage action against an observed source.'
+} as const;
+
+export const LayoutPlanSchema = {
+    properties: {
+        schema_version: {
+            type: 'integer',
+            const: 1,
+            title: 'Schema Version',
+            default: 1
+        },
+        rationale: {
+            type: 'string',
+            maxLength: 2000,
+            minLength: 1,
+            title: 'Rationale'
+        },
+        body_font_size: {
+            type: 'number',
+            maximum: 14,
+            minimum: 8,
+            title: 'Body Font Size',
+            default: 11
+        },
+        table_font_size: {
+            type: 'number',
+            maximum: 11,
+            minimum: 7,
+            title: 'Table Font Size',
+            default: 8
+        },
+        leading_em: {
+            type: 'number',
+            maximum: 1.2,
+            minimum: 0.4,
+            title: 'Leading Em',
+            default: 0.65
+        },
+        heading_numbering: {
+            type: 'string',
+            enum: ['preserve', 'automatic'],
+            title: 'Heading Numbering',
+            default: 'preserve'
+        },
+        table_width_strategy: {
+            type: 'string',
+            enum: ['content', 'authored'],
+            title: 'Table Width Strategy',
+            default: 'content'
+        },
+        break_tables: {
+            type: 'boolean',
+            const: true,
+            title: 'Break Tables',
+            default: true
+        },
+        wrap_identifiers: {
+            type: 'boolean',
+            const: true,
+            title: 'Wrap Identifiers',
+            default: true
+        },
+        preserve_template_geometry: {
+            type: 'boolean',
+            const: true,
+            title: 'Preserve Template Geometry',
+            default: true
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['rationale'],
+    title: 'LayoutPlan',
+    description: 'Presentation choices only; no manuscript text, code, paths or tool commands.'
+} as const;
+
+export const PaperRenderCheckSchema = {
+    properties: {
+        code: {
+            type: 'string',
+            title: 'Code'
+        },
+        severity: {
+            type: 'string',
+            enum: ['error', 'warning', 'info'],
+            title: 'Severity'
+        },
+        message: {
+            type: 'string',
+            title: 'Message'
+        },
+        page: {
+            anyOf: [
+                {
+                    type: 'integer',
+                    minimum: 1
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Page'
+        },
+        bbox: {
+            anyOf: [
+                {
+                    items: {
+                        type: 'number'
+                    },
+                    type: 'array',
+                    maxItems: 4,
+                    minItems: 4
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Bbox'
+        }
+    },
+    type: 'object',
+    required: ['code', 'severity', 'message'],
+    title: 'PaperRenderCheck',
+    description: 'One measured document-quality finding with an optional PDF location.'
+} as const;
+
+export const PaperRenderValidationSchema = {
+    properties: {
+        status: {
+            type: 'string',
+            enum: ['passed', 'needs_review', 'failed'],
+            title: 'Status'
+        },
+        page_count: {
+            type: 'integer',
+            minimum: 0,
+            title: 'Page Count',
+            default: 0
+        },
+        checked_pages: {
+            type: 'integer',
+            minimum: 0,
+            title: 'Checked Pages',
+            default: 0
+        },
+        counts: {
+            additionalProperties: {
+                type: 'integer'
+            },
+            type: 'object',
+            title: 'Counts'
+        },
+        checks: {
+            items: {
+                '$ref': '#/components/schemas/PaperRenderCheck'
+            },
+            type: 'array',
+            title: 'Checks'
+        }
+    },
+    type: 'object',
+    required: ['status'],
+    title: 'PaperRenderValidation',
+    description: 'Whole-document quality evidence, separate from compiler completion.'
+} as const;
+
+export const ChapterReviewUpdateSchema = {
+    properties: {
+        expected_source_version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Expected Source Version Id'
+        },
+        expected_source_hash: {
+            type: 'string',
+            maxLength: 64,
+            minLength: 1,
+            title: 'Expected Source Hash'
+        },
+        path: {
+            type: 'string',
+            maxLength: 1024,
+            minLength: 1,
+            title: 'Path'
+        },
+        content_hash: {
+            type: 'string',
+            maxLength: 64,
+            minLength: 64,
+            title: 'Content Hash'
+        },
+        reviewed: {
+            type: 'boolean',
+            title: 'Reviewed'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['expected_source_version_id', 'expected_source_hash', 'path', 'content_hash', 'reviewed'],
+    title: 'ChapterReviewUpdate',
+    description: 'An explicit owner action, never inferred from opening a chapter.'
+} as const;
+
+export const FinalizationChapterSchema = {
+    properties: {
+        id: {
+            type: 'string',
+            title: 'Id'
+        },
+        title: {
+            type: 'string',
+            title: 'Title'
+        },
+        path: {
+            type: 'string',
+            title: 'Path'
+        },
+        content_hash: {
+            type: 'string',
+            title: 'Content Hash'
+        },
+        has_content: {
+            type: 'boolean',
+            title: 'Has Content'
+        },
+        reviewed: {
+            type: 'boolean',
+            title: 'Reviewed'
+        },
+        reviewed_at: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Reviewed At'
+        }
+    },
+    type: 'object',
+    required: ['id', 'title', 'path', 'content_hash', 'has_content', 'reviewed'],
+    title: 'FinalizationChapter',
+    description: "One saved chapter and the author's acknowledgement of its exact bytes."
+} as const;
+
+export const PaperFinalizationSchema = {
+    properties: {
+        workspace_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Workspace Id'
+        },
+        source_version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Source Version Id'
+        },
+        source_hash: {
+            type: 'string',
+            title: 'Source Hash'
+        },
+        entry_paths: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Entry Paths'
+        },
+        chapters: {
+            items: {
+                '$ref': '#/components/schemas/FinalizationChapter'
+            },
+            type: 'array',
+            title: 'Chapters'
+        },
+        resolved_template: {
+            '$ref': '#/components/schemas/ResolvedTemplate'
+        },
+        template_selected: {
+            type: 'boolean',
+            title: 'Template Selected'
+        },
+        result: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/PaperRenderResponse'
+                },
+                {
+                    type: 'null'
+                }
+            ]
+        },
+        confirmed: {
+            type: 'boolean',
+            title: 'Confirmed',
+            default: false
+        }
+    },
+    type: 'object',
+    required: ['workspace_id', 'source_version_id', 'source_hash', 'entry_paths', 'chapters', 'resolved_template', 'template_selected'],
+    title: 'PaperFinalization',
+    description: 'Read-only state shared by the right panel and existing native assistant.'
+} as const;
+
+export const LegacyRebuttalEntrySchema = {
+    properties: {
+        id: {
+            type: 'string',
+            const: '',
+            title: 'Id'
+        },
+        title: {
+            type: 'string',
+            title: 'Title'
+        },
+        reviewer_id: {
+            type: 'string',
+            title: 'Reviewer Id'
+        },
+        response: {
+            type: 'string',
+            title: 'Response'
+        },
+        source_refs: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Source Refs'
+        },
+        concern_ids: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Concern Ids'
+        }
+    },
+    type: 'object',
+    required: ['id', 'title', 'reviewer_id', 'response'],
+    title: 'LegacyRebuttalEntry',
+    description: 'Read historical response text without assigning an editable identity.'
+} as const;
+
+export const PaperMetadataSchema = {
+    properties: {
+        title: {
+            type: 'string',
+            maxLength: 2000,
+            minLength: 1,
+            pattern: '\\S',
+            title: 'Title'
+        },
+        authors: {
+            items: {
+                type: 'string',
+                maxLength: 500,
+                pattern: '\\S'
+            },
+            type: 'array',
+            maxItems: 2000,
+            title: 'Authors'
+        },
+        venue: {
+            type: 'string',
+            maxLength: 1000,
+            title: 'Venue',
+            default: ''
+        },
+        submission_id: {
+            type: 'string',
+            maxLength: 500,
+            title: 'Submission Id',
+            default: ''
+        },
+        abstract: {
+            type: 'string',
+            maxLength: 100000,
+            title: 'Abstract',
+            default: ''
+        },
+        source_path: {
+            type: 'string',
+            maxLength: 2048,
+            minLength: 1,
+            pattern: '\\S',
+            title: 'Source Path',
+            description: 'Exact relative path of the active main manuscript file.'
+        },
+        source_version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Source Version Id'
+        },
+        origin: {
+            type: 'string',
+            enum: ['assistant', 'author'],
+            title: 'Origin'
+        },
+        revision: {
+            type: 'string',
+            title: 'Revision'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['title', 'source_path', 'source_version_id', 'origin', 'revision'],
+    title: 'PaperMetadata',
+    description: 'Current facts and the revision needed to correct them.'
+} as const;
+
+export const PaperMetadataPatchSchema = {
+    properties: {
+        title: {
+            type: 'string',
+            maxLength: 2000,
+            minLength: 1,
+            pattern: '\\S',
+            title: 'Title'
+        },
+        authors: {
+            items: {
+                type: 'string',
+                maxLength: 500,
+                pattern: '\\S'
+            },
+            type: 'array',
+            maxItems: 2000,
+            title: 'Authors'
+        },
+        venue: {
+            type: 'string',
+            maxLength: 1000,
+            title: 'Venue',
+            default: ''
+        },
+        submission_id: {
+            type: 'string',
+            maxLength: 500,
+            title: 'Submission Id',
+            default: ''
+        },
+        abstract: {
+            type: 'string',
+            maxLength: 100000,
+            title: 'Abstract',
+            default: ''
+        },
+        source_path: {
+            type: 'string',
+            maxLength: 2048,
+            minLength: 1,
+            pattern: '\\S',
+            title: 'Source Path',
+            description: 'Exact relative path of the active main manuscript file.'
+        },
+        source_version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Source Version Id'
+        },
+        base_revision: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 128,
+                    minLength: 1
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Base Revision'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['title', 'source_path', 'source_version_id', 'base_revision'],
+    title: 'PaperMetadataPatch',
+    description: 'Correct the active paper, using a null base only for initial entry.'
+} as const;
+
+export const PaperReplyCheckSchema = {
+    properties: {
+        region_id: {
+            type: 'string',
+            maxLength: 1000,
+            minLength: 1,
+            title: 'Region Id'
+        },
+        base_revision: {
+            type: 'string',
+            maxLength: 128,
+            minLength: 1,
+            title: 'Base Revision'
+        },
+        checked: {
+            type: 'boolean',
+            title: 'Checked'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['region_id', 'base_revision', 'checked'],
+    title: 'PaperReplyCheck',
+    description: 'Author verification of one exact individual or shared response.'
+} as const;
+
+export const PaperReviewerResponseSchema = {
+    properties: {
+        opening: {
+            type: 'string',
+            title: 'Opening'
+        },
+        text: {
+            type: 'string',
+            title: 'Text'
+        },
+        revision: {
+            type: 'string',
+            title: 'Revision'
+        },
+        current: {
+            type: 'boolean',
+            title: 'Current'
+        }
+    },
+    type: 'object',
+    required: ['opening', 'text', 'revision', 'current'],
+    title: 'PaperReviewerResponse',
+    description: 'A saved reviewer response and the freshness of its exact author confirmations.'
+} as const;
+
+export const PaperCitationMatchSchema = {
+    description: 'A versioned source excerpt with exclusive UTF-16 end offset or PDF highlights.',
+    properties: {
+        id: {
+            title: 'Id',
+            type: 'string'
+        },
+        target_id: {
+            title: 'Target Id',
+            type: 'string'
+        },
+        source: {
+            enum: ['review', 'paper', 'supplement'],
+            title: 'Source',
+            type: 'string'
+        },
+        path: {
+            title: 'Path',
+            type: 'string'
+        },
+        review_id: {
+            title: 'Review Id',
+            type: 'string'
+        },
+        version: {
+            title: 'Version',
+            type: 'string'
+        },
+        quote: {
+            title: 'Quote',
+            type: 'string'
+        },
+        section: {
+            title: 'Section',
+            type: 'string'
+        },
+        page: {
+            anyOf: [
+                {
+                    minimum: 1,
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            default: null,
+            title: 'Page'
+        },
+        claim: {
+            title: 'Claim',
+            type: 'string'
+        },
+        before: {
+            title: 'Before',
+            type: 'string'
+        },
+        after: {
+            title: 'After',
+            type: 'string'
+        },
+        start: {
+            anyOf: [
+                {
+                    minimum: 0,
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            default: null,
+            title: 'Start'
+        },
+        end: {
+            anyOf: [
+                {
+                    minimum: 0,
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            default: null,
+            title: 'End'
+        },
+        rects: {
+            items: {
+                '$ref': '#/components/schemas/PaperCitationRect'
+            },
+            title: 'Rects',
+            type: 'array'
+        },
+        status: {
+            enum: ['located', 'ambiguous', 'missing', 'stale'],
+            title: 'Status',
+            type: 'string'
+        }
+    },
+    required: ['id', 'target_id', 'source', 'path', 'review_id', 'version', 'quote', 'section', 'claim', 'before', 'after', 'status'],
+    title: 'PaperCitationMatch',
+    type: 'object'
+} as const;
+
+export const PaperCitationRectSchema = {
+    description: 'A PDF highlight in normalized top-left page coordinates.',
+    properties: {
+        page: {
+            minimum: 1,
+            title: 'Page',
+            type: 'integer'
+        },
+        x: {
+            maximum: 1,
+            minimum: 0,
+            title: 'X',
+            type: 'number'
+        },
+        y: {
+            maximum: 1,
+            minimum: 0,
+            title: 'Y',
+            type: 'number'
+        },
+        width: {
+            maximum: 1,
+            minimum: 0,
+            title: 'Width',
+            type: 'number'
+        },
+        height: {
+            maximum: 1,
+            minimum: 0,
+            title: 'Height',
+            type: 'number'
+        }
+    },
+    required: ['page', 'x', 'y', 'width', 'height'],
+    title: 'PaperCitationRect',
+    type: 'object'
+} as const;
+
+export const PaperCitationSchema = {
+    additionalProperties: false,
+    description: 'An original passage to locate in the active paper, supplement or report.',
+    properties: {
+        source: {
+            enum: ['review', 'paper', 'supplement'],
+            title: 'Source',
+            type: 'string'
+        },
+        quote: {
+            description: 'Verbatim excerpt from the original source.',
+            title: 'Quote',
+            type: 'string'
+        },
+        path: {
+            default: '',
+            description: 'Exact relative file path in the active source manifest.',
+            title: 'Path',
+            type: 'string'
+        },
+        section: {
+            default: '',
+            title: 'Section',
+            type: 'string'
+        },
+        page: {
+            anyOf: [
+                {
+                    minimum: 1,
+                    type: 'integer'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            default: null,
+            description: 'One-based PDF page.',
+            title: 'Page'
+        },
+        before: {
+            default: '',
+            title: 'Before',
+            type: 'string'
+        },
+        after: {
+            default: '',
+            title: 'After',
+            type: 'string'
+        },
+        claim: {
+            default: '',
+            description: 'Exact snippet of the response supported by this excerpt.',
+            title: 'Claim',
+            type: 'string'
+        },
+        review_id: {
+            default: '',
+            description: 'Report UUID or saved alias. Omit for the scoped report.',
+            title: 'Review Id',
+            type: 'string'
+        }
+    },
+    required: ['source', 'quote'],
+    title: 'PaperCitation',
+    type: 'object'
+} as const;
+
+export const PaperRegenerationRequestSchema = {
+    properties: {
+        source_version_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Source Version Id'
+        },
+        review_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Review Id'
+        },
+        base_revision: {
+            anyOf: [
+                {
+                    type: 'string',
+                    pattern: '^[0-9a-f]{64}$'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Base Revision'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['source_version_id', 'review_id', 'base_revision'],
+    title: 'PaperRegenerationRequest',
+    description: 'Explicit scope and preview token for author-initiated redrafting.'
+} as const;
+
+export const PaperRegenerationResultSchema = {
+    properties: {
+        revision: {
+            type: 'string',
+            title: 'Revision'
+        },
+        review_ids: {
+            items: {
+                type: 'string',
+                format: 'uuid'
+            },
+            type: 'array',
+            title: 'Review Ids'
+        },
+        concern_count: {
+            type: 'integer',
+            title: 'Concern Count'
+        },
+        reply_count: {
+            type: 'integer',
+            title: 'Reply Count'
+        },
+        summary_count: {
+            type: 'integer',
+            title: 'Summary Count'
+        },
+        shared_changed: {
+            type: 'boolean',
+            title: 'Shared Changed'
+        },
+        clears_chair: {
+            type: 'boolean',
+            title: 'Clears Chair'
+        },
+        clears_full: {
+            type: 'boolean',
+            title: 'Clears Full'
+        },
+        has_work: {
+            type: 'boolean',
+            title: 'Has Work'
+        },
+        checkpoint_id: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Checkpoint Id'
+        }
+    },
+    type: 'object',
+    required: ['revision', 'review_ids', 'concern_count', 'reply_count', 'summary_count', 'shared_changed', 'clears_chair', 'clears_full', 'has_work'],
+    title: 'PaperRegenerationResult',
+    description: 'Describe the exact impact and, after confirmation, the recovery point.'
 } as const;

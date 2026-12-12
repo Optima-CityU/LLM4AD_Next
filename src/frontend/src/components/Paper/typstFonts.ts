@@ -27,7 +27,7 @@
  * with no usable error. Self-hosting costs image size once, and it is the only
  * arrangement that renders correctly without outbound internet access.
  *
- * Every entry below is verified to exist at the pinned tag. The two repositories
+ * Every entry below is verified against its pinned build-time source. The two repositories
  * do not hold the same files, and their `main` branch holds more than the tag
  * does — listing a face that the tag lacks yields a 404 at compile time and the
  * font silently never loads, so the source of each entry matters.
@@ -45,7 +45,7 @@
  *
  * `public/typst-fonts/` holds the union of the `text` and `cjk` groups that
  * `typst.ts` preloads by default plus the faces listed below, all pinned to the
- * `typst-assets` / `typst-dev-assets` v0.13.1 tag that `typst.ts` defaults to.
+ * default Typst assets, TeX Gyre 2.501, and a pinned Inconsolata revision.
  * Both upstream repositories are merged into one directory, so the two groups
  * and the extra faces below resolve through the same prefix — which is also
  * what lets the default groups be redirected here via `assetUrlPrefix`.
@@ -79,4 +79,19 @@ export const TYPST_EXTRA_FONTS: string[] = [
   `${TYPST_FONT_BASE}Ubuntu-Regular.ttf`,
   `${TYPST_FONT_BASE}IBMPlexSans-Regular.ttf`,
   `${TYPST_FONT_BASE}IBMPlexSerif-Regular.ttf`,
+  // Conference faces use the same checksum-verified build cache as the backend.
+  `${TYPST_FONT_BASE}texgyretermes-regular.otf`,
+  `${TYPST_FONT_BASE}texgyretermes-bold.otf`,
+  `${TYPST_FONT_BASE}texgyretermes-italic.otf`,
+  `${TYPST_FONT_BASE}texgyretermes-bolditalic.otf`,
+  `${TYPST_FONT_BASE}texgyreheros-regular.otf`,
+  `${TYPST_FONT_BASE}texgyreheros-bold.otf`,
+  `${TYPST_FONT_BASE}texgyreheros-italic.otf`,
+  `${TYPST_FONT_BASE}texgyreheros-bolditalic.otf`,
+  `${TYPST_FONT_BASE}texgyrecursor-regular.otf`,
+  `${TYPST_FONT_BASE}texgyrecursor-bold.otf`,
+  `${TYPST_FONT_BASE}texgyrecursor-italic.otf`,
+  `${TYPST_FONT_BASE}texgyrecursor-bolditalic.otf`,
+  `${TYPST_FONT_BASE}Inconsolata-Regular.ttf`,
+  `${TYPST_FONT_BASE}Inconsolata-Bold.ttf`,
 ]

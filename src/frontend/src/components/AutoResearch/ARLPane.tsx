@@ -61,8 +61,8 @@ import {
   ARL_TONE_DOT,
   ARL_TONE_PILL,
   arlRoleClass,
-  isValidationReady,
   describeAgent,
+  isValidationReady,
   modeText,
   workerWaitKey,
 } from "./arlAgentMeta"
@@ -175,6 +175,7 @@ export default function ARLPane({
   const restoreScroll = useRef<{ height: number; top: number } | null>(null)
 
   const scrollBox = useRef<HTMLDivElement | null>(null)
+  const historyContent = useRef<HTMLDivElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const anchor = useRef<HTMLDivElement | null>(null)
   const stickToBottom = useRef(true)
@@ -203,18 +204,45 @@ export default function ARLPane({
     if (!box || restoreScroll.current) return
     if (!onLoadOlder(role)) return
     restoreScroll.current = { height: box.scrollHeight, top: box.scrollTop }
+    stickToBottom.current = false
   }, [onLoadOlder, role])
+
+  const syncScrollGeometry = useCallback((fromScroll = false) => {
+    const box = scrollBox.current
+    if (!box) return
+    const fits = box.scrollHeight - box.clientHeight <= 1
+    const near =
+      fits ||
+      box.scrollHeight - box.scrollTop - box.clientHeight <=
+        NEAR_BOTTOM_THRESHOLD
+    if (fromScroll || (fits && !restoreScroll.current))
+      stickToBottom.current = near
+    setAtBottom(near)
+  }, [])
 
   const handleScroll = useCallback(() => {
     const box = scrollBox.current
     if (!box) return
-    const distance = box.scrollHeight - box.scrollTop - box.clientHeight
-    const near = distance <= NEAR_BOTTOM_THRESHOLD
-    stickToBottom.current = near
-    setAtBottom(near)
+    syncScrollGeometry(true)
     // Same trigger as the native client: nearing the top loads more.
     if (box.scrollTop <= HISTORY_START_THRESHOLD) requestOlder()
-  }, [requestOlder])
+  }, [requestOlder, syncScrollGeometry])
+
+  useLayoutEffect(() => {
+    const box = scrollBox.current
+    const content = historyContent.current
+    if (!box || !content) return
+    const resize = () => {
+      if (stickToBottom.current && !restoreScroll.current)
+        box.scrollTop = box.scrollHeight
+      syncScrollGeometry()
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(box)
+    observer.observe(content)
+    resize()
+    return () => observer.disconnect()
+  }, [syncScrollGeometry])
 
   // Once the older page lands (or the request ends), keep the rows the user
   // was reading in place: the prepended content grows the box above them.
@@ -271,9 +299,9 @@ export default function ARLPane({
   // and the page frame along with it.
   const scrollToBottom = () => {
     const box = scrollBox.current
-    if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" })
     stickToBottom.current = true
-    setAtBottom(true)
+    if (box) box.scrollTo({ top: box.scrollHeight, behavior: "instant" })
+    syncScrollGeometry()
   }
 
   // The menu tracks the text: open while the input is `/` plus a partial
@@ -558,7 +586,10 @@ export default function ARLPane({
           onScroll={handleScroll}
           className="h-full w-full overflow-y-auto overflow-x-hidden overscroll-y-contain mask-[linear-gradient(to_bottom,transparent,black_20px)]"
         >
-          <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col px-5 pb-4 pt-4">
+          <div
+            ref={historyContent}
+            className="mx-auto flex min-h-full w-full max-w-[820px] flex-col px-5 pb-4 pt-4"
+          >
             {state.items.length === 0 ? (
               <EmptyState
                 role={role}
@@ -830,7 +861,9 @@ export default function ARLPane({
                   ? t("autoResearch.arl.bootingPlaceholder")
                   : state.resetting
                     ? t("autoResearch.arl.resetting")
-                    : t("autoResearch.arl.placeholderShort", { role: roleLabel })
+                    : t("autoResearch.arl.placeholderShort", {
+                        role: roleLabel,
+                      })
               }
               className="block max-h-40 min-h-[48px] w-full resize-none bg-transparent px-4 pt-3 text-[14.5px] leading-[21px] outline-none placeholder:text-muted-foreground/50 disabled:cursor-not-allowed"
             />
@@ -895,7 +928,9 @@ export default function ARLPane({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t("autoResearch.arl.clearCancel")}</AlertDialogCancel>
+            <AlertDialogCancel>
+              {t("autoResearch.arl.clearCancel")}
+            </AlertDialogCancel>
             <AlertDialogAction onClick={() => onReset(role)}>
               {t("autoResearch.arl.clearConfirm")}
             </AlertDialogAction>

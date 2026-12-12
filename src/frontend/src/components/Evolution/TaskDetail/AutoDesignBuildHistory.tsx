@@ -1,252 +1,465 @@
-import { useInfiniteQuery } from "@tanstack/react-query"
-import { useId } from "react"
+import { useQuery } from "@tanstack/react-query"
+import {
+  ChevronDown,
+  GitBranch,
+  GitFork,
+  History,
+  LockKeyhole,
+  MessagesSquare,
+  X,
+} from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import Markdown from "react-markdown"
 
-import type { AutoDesignBuildMessage, AutoDesignBuildTool } from "@/client"
-import { Llm4AdAutodesignService } from "@/client"
+import { Llm4AdTasksService } from "@/client"
+import DesignHistoryConversation from "@/components/AutoDesign/DesignHistoryConversation"
+import DesignHistoryEvidence, {
+  ParentEvidence,
+} from "@/components/AutoDesign/DesignHistoryEvidence"
+import DesignHistoryGraph from "@/components/AutoDesign/DesignHistoryGraph"
 import {
-  CollabToolCard,
-  type CollabToolCall,
-} from "@/components/AutoResearch/CollabToolCard"
-import { CollabToolGroup } from "@/components/AutoResearch/CollabToolGroup"
-import { groupConsecutiveCollabTools } from "@/components/AutoResearch/collabToolGrouping"
-import {
-  MARKDOWN_REHYPE_PLUGINS,
-  MARKDOWN_REMARK_PLUGINS,
-  makeMarkdownComponents,
-} from "@/components/markdown/markdownComponents"
-import PaperRegionDiff from "@/components/Paper/PaperRegionDiff"
-import { Badge } from "@/components/ui/badge"
+  hasTrace,
+  historyDate,
+  historyKey as k,
+  latestVersionSnapshot,
+  versionLabel,
+} from "@/components/AutoDesign/DesignHistoryModel"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { cn } from "@/lib/utils"
+import {
+  type DesignHistoryProps,
+  type DesignJournal,
+  type DesignJournalEvent,
+  type DesignJournalVariant,
+  getDesignJournal,
+} from "@/lib/autoDesignStudio"
+import "@/components/AutoDesign/DesignHistory.css"
 
-type BuildEntry = AutoDesignBuildMessage | AutoDesignBuildTool
+const noVersions: DesignJournalVariant[] = []
 
-function toToolCall(entry: AutoDesignBuildTool): CollabToolCall {
-  return {
-    id: entry.id,
-    name: entry.name,
-    done: true,
-    input: entry.input ?? null,
-    inputRaw: "",
-    output: entry.output ?? "",
-    state: entry.failed ? "error" : "",
-  }
-}
-
-function BuildTool({
-  entry,
-  diagramId,
-}: {
-  entry: AutoDesignBuildTool
-  diagramId: string
-}) {
-  const { t } = useTranslation()
-  const input = entry.input as Record<string, unknown> | null | undefined
-  const before = input?.old_string
-  const after = input?.new_string
-  const inputContent =
-    typeof before === "string" && typeof after === "string" ? (
-      <div className="mt-1 space-y-2">
-        <PaperRegionDiff original={before} replacement={after} />
-        <details>
-          <summary className="cursor-pointer text-xs text-muted-foreground">
-            {t("evolution.aiBuildHistoryRawInput")}
-          </summary>
-          <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words">
-            {JSON.stringify(input, null, 2)}
-          </pre>
-        </details>
-      </div>
-    ) : undefined
-
-  return (
-    <CollabToolCard
-      call={toToolCall(entry)}
-      inputContent={inputContent}
-      showFullInput
-    >
-      {entry.output == null && (
-        <p className="text-xs text-muted-foreground">
-          {t("evolution.aiBuildHistoryNoToolResult")}
-        </p>
-      )}
-      {!!entry.activity?.length && (
-        <div className="space-y-2 pt-2">
-          <p className="font-medium text-muted-foreground">
-            {t("evolution.aiBuildHistorySubagent")}
-          </p>
-          <BuildTranscript entries={entry.activity} diagramId={diagramId} />
-        </div>
-      )}
-    </CollabToolCard>
-  )
-}
-
-function BuildTranscript({
-  entries,
-  diagramId,
-}: {
-  entries: BuildEntry[]
-  diagramId: string
-}) {
-  const { t } = useTranslation()
-  const grouped = groupConsecutiveCollabTools(entries, (entry) =>
-    entry.kind === "tool_use" ? entry.name : null,
-  )
-  return grouped.map((row) => {
-    if (row.kind === "group") {
-      const tools = row.items.filter((entry) => entry.kind === "tool_use")
-      return (
-        <CollabToolGroup
-          key={row.items[0].id}
-          calls={tools.map(toToolCall)}
-          renderCall={(call, index) => (
-            <BuildTool
-              key={call.id}
-              entry={tools[index]}
-              diagramId={diagramId}
-            />
-          )}
-        />
+function useJournal(taskId: string, sessionId?: string) {
+  return useQuery({
+    queryKey: ["design-journal", taskId, sessionId],
+    queryFn: async () => {
+      const journal = await getDesignJournal(taskId, sessionId)
+      if (
+        taskId ? journal.task_id !== taskId : journal.workspace_id !== sessionId
       )
-    }
-
-    const entry = row.item
-    if (entry.kind === "tool_use") {
-      return <BuildTool key={entry.id} entry={entry} diagramId={diagramId} />
-    }
-    const label =
-      entry.kind === "error"
-        ? "evolution.aiBuildHistoryError"
-        : entry.kind === "tool_result"
-          ? "autoResearch.collab.toolOutput"
-          : entry.role === "user"
-            ? "evolution.aiBuildHistoryUser"
-            : "evolution.aiBuildHistoryAssistant"
-    return (
-      <article
-        key={entry.id}
-        className={cn(
-          "min-w-0 space-y-2 rounded-lg border px-4 py-3",
-          entry.kind === "error" && "border-destructive/40 bg-destructive/5",
-        )}
-      >
-        <p className="text-sm font-medium">{t(label)}</p>
-        {entry.content && (
-          <div className="min-w-0 break-words text-sm leading-relaxed">
-            {entry.kind === "text" ? (
-              <Markdown
-                remarkPlugins={MARKDOWN_REMARK_PLUGINS}
-                rehypePlugins={MARKDOWN_REHYPE_PLUGINS}
-                components={makeMarkdownComponents(`${diagramId}-${entry.id}`)}
-              >
-                {entry.content}
-              </Markdown>
-            ) : (
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words">
-                {entry.content}
-              </pre>
-            )}
-          </div>
-        )}
-        {!!entry.attachments?.length && (
-          <ul className="flex flex-wrap gap-2">
-            {entry.attachments.map((name, index) => (
-              <li key={`${name}-${index}`} className="min-w-0">
-                <Badge variant="outline" className="max-w-full truncate">
-                  {name}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        )}
-      </article>
-    )
+        throw new Error("Mismatched history selection")
+      return journal
+    },
+    enabled: !!(taskId || sessionId),
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    staleTime: 0,
   })
 }
 
-export default function AutoDesignBuildHistory({
+function BranchButton({
   taskId,
-  onClose,
+  onBranch,
+}: Required<Pick<DesignHistoryProps, "taskId" | "onBranch">>) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle")
+  const pending = useRef<ReturnType<typeof Llm4AdTasksService.getTask> | null>(
+    null,
+  )
+  useEffect(
+    () => () => {
+      pending.current?.cancel()
+      pending.current = null
+    },
+    [],
+  )
+  async function branch() {
+    if (pending.current) return
+    setState("loading")
+    const read = Llm4AdTasksService.getTask({ taskId })
+    pending.current = read
+    try {
+      const task = await read
+      if (pending.current !== read) return
+      if (task.id !== taskId) throw new Error("Mismatched branch source")
+      setState("idle")
+      onBranch(task)
+    } catch {
+      if (pending.current === read) setState("error")
+    } finally {
+      if (pending.current === read) pending.current = null
+    }
+  }
+  return (
+    <>
+      {state === "error" && <small role="alert">{t(`${k}.branchError`)}</small>}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={state === "loading"}
+        onClick={() => void branch()}
+      >
+        <GitFork />
+        {t(`${k}.branch`)}
+      </Button>
+    </>
+  )
+}
+
+function VersionDifference({
+  journal,
+  parentId,
+}: {
+  journal: DesignJournal
+  parentId: string
+}) {
+  const { t } = useTranslation()
+  const latest = latestVersionSnapshot(journal)
+  const parent = useJournal(
+    latest && !latest.truncated && parentId !== journal.task_id ? parentId : "",
+  )
+  if (parent.isLoading)
+    return (
+      <p role="status" className="dh-meta">
+        {t(`${k}.loading`)}
+      </p>
+    )
+  if (!parent.data || parent.isError)
+    return (
+      <p className="dh-meta">
+        {t(`${k}.noBaseline`)}
+        {parent.isError && (
+          <Button
+            variant="link"
+            size="sm"
+            onClick={() => void parent.refetch()}
+          >
+            {t(`${k}.retry`)}
+          </Button>
+        )}
+      </p>
+    )
+  return <ParentEvidence journal={journal} parent={parent.data} />
+}
+
+function ConversationDisclosure({
+  taskId,
+  event,
+  open,
+  onToggle,
+  sourceName,
 }: {
   taskId: string
-  onClose: () => void
+  event?: DesignJournalEvent
+  open: boolean
+  onToggle: () => void
+  sourceName: (id: string) => string
 }) {
   const { t } = useTranslation()
-  const diagramId = useId()
-  const history = useInfiniteQuery({
-    queryKey: ["autodesign-build-history", taskId],
-    queryFn: ({ pageParam }) =>
-      Llm4AdAutodesignService.getTaskBuildHistory({
-        taskId,
-        offset: pageParam,
-      }),
-    initialPageParam: 0,
-    getNextPageParam: (page) => page.next_offset ?? undefined,
-  })
-  const messages =
-    history.data?.pages
-      .slice()
-      .reverse()
-      .flatMap((page) => page.messages) ?? []
-
+  const linked = event && hasTrace(event)
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>{t("evolution.aiBuildHistory")}</DialogTitle>
-          <DialogDescription>
-            {t("evolution.aiBuildHistoryDesc")}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain pr-2">
-          {history.isPending && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {t("common.loading")}
-            </p>
-          )}
-          {history.isError && (
-            <div className="flex items-center justify-between gap-3 rounded-md border p-3">
-              <p role="alert" className="text-sm">
-                {t("evolution.aiBuildHistoryFailed")}
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void history.refetch()}
-              >
-                {t("common.retry")}
-              </Button>
-            </div>
-          )}
-          {history.hasNextPage && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={history.isFetchingNextPage}
-              onClick={() => void history.fetchNextPage()}
+    <div className="dh-trace">
+      <button
+        type="button"
+        data-history-conversation={event?.id ?? "version"}
+        data-history-trace={
+          event ? (linked ? "linked" : "unlinked") : undefined
+        }
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <MessagesSquare size={15} />
+        {t(`${k}.${linked ? "trace" : "openConversation"}`)}
+        <ChevronDown size={15} />
+      </button>
+      {event && !linked && (
+        <p className="dh-meta dh-unlinked">{t(`${k}.unlinked`)}</p>
+      )}
+      {open && (
+        <DesignHistoryConversation
+          taskId={taskId}
+          trace={linked ? event : undefined}
+          sourceName={sourceName}
+        />
+      )}
+    </div>
+  )
+}
+
+function JournalBody({
+  journal,
+  taskId,
+  sessionId,
+  versions,
+  select,
+  retry,
+  pending,
+  onBranch,
+}: {
+  journal?: DesignJournal
+  versions: DesignJournalVariant[]
+  select: (id: string) => void
+  retry: () => void
+  pending: boolean
+} & Pick<DesignHistoryProps, "taskId" | "sessionId" | "onBranch">) {
+  const { t, i18n } = useTranslation()
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const [conversation, setConversation] = useState<string>()
+  const [showMap, setShowMap] = useState(true)
+  const list = useRef<HTMLOListElement>(null)
+  const selected = versions.find((v) => v.id === taskId)
+  const events = journal?.events ?? []
+  const sourceName = (id: string) => {
+    const version = versions.find((v) => v.id === id)
+    return version ? versionLabel(version) : id
+  }
+  function toggle(id: string) {
+    const next = new Set(expanded)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setExpanded(next)
+  }
+  function openPrevious(id: string) {
+    setExpanded((current) => new Set(current).add(id))
+    const target = Array.from(
+      list.current?.querySelectorAll<HTMLButtonElement>(
+        "[data-history-event]",
+      ) ?? [],
+    ).find((el) => el.dataset.historyEvent === id)
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: "start" })
+  }
+  function discussion(event?: DesignJournalEvent) {
+    const key = event?.id ?? "version"
+    return taskId ? (
+      <ConversationDisclosure
+        taskId={taskId}
+        event={event}
+        open={conversation === key}
+        onToggle={() => setConversation(conversation === key ? undefined : key)}
+        sourceName={sourceName}
+      />
+    ) : null
+  }
+  const hasMap = !!taskId && versions.length > 0
+  return (
+    <div className="dh-body" data-task-id={taskId}>
+      {hasMap && (
+        <aside
+          className="dh-aside"
+          data-large={versions.length > 4 || undefined}
+        >
+          <div className="dh-map">
+            <button
+              type="button"
+              className="dh-label"
+              aria-expanded={showMap}
+              onClick={() => setShowMap((value) => !value)}
             >
-              {t("evolution.aiBuildHistoryEarlier")}
-            </Button>
+              <GitBranch size={15} />
+              {t(`${k}.lineage`)} <small>{versions.length}</small>
+              <ChevronDown size={15} />
+            </button>
+            <label className="dh-select">
+              <span className="sr-only">{t(`${k}.version`)}</span>
+              <select value={taskId} onChange={(e) => select(e.target.value)}>
+                {!selected && <option value={taskId}>{taskId}</option>}
+                {versions.map((v) => (
+                  <option value={v.id} key={v.id} title={v.id}>
+                    {versionLabel(v)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {showMap && (
+            <DesignHistoryGraph
+              versions={versions}
+              active={taskId}
+              select={select}
+            />
           )}
-          {history.isSuccess &&
-            messages.length === 0 &&
-            !history.hasNextPage && (
-              <p className="text-sm text-muted-foreground">
-                {t("evolution.aiBuildHistoryEmpty")}
-              </p>
+        </aside>
+      )}
+      <div className="dh-detail dh-scroll">
+        <div className="dh-heading">
+          <div className="dh-version">
+            <h2>{selected?.name || taskId || t(`${k}.draft`)}</h2>
+            {selected && (
+              <div className="dh-flex dh-meta">
+                {selected.tag && <span>{selected.tag}</span>}
+                <span data-status={selected.status}>
+                  {t(`${k}.status.${selected.status}`, {
+                    defaultValue: selected.status,
+                  })}
+                </span>
+                {selected.parent_id && (
+                  <span>
+                    {t(`${k}.basedOn`, {
+                      source: sourceName(selected.parent_id),
+                    })}
+                  </span>
+                )}
+              </div>
             )}
-          <BuildTranscript entries={messages} diagramId={diagramId} />
+          </div>
+          {onBranch && selected && (
+            <BranchButton taskId={taskId} onBranch={onBranch} />
+          )}
         </div>
+        {selected && (
+          <details className="dh-version-info">
+            <summary>{t(`${k}.versionInfo`)}</summary>
+            <dl className="dh-facts">
+              <dt>{t(`${k}.version`)}</dt>
+              <dd>
+                <code>{selected.id}</code>
+              </dd>
+              <dt>{t(`${k}.created`)}</dt>
+              <dd>{historyDate(selected.created_at, i18n.language)}</dd>
+              <dt>{t(`${k}.versionTime`)}</dt>
+              <dd>{historyDate(selected.version_time, i18n.language)}</dd>
+            </dl>
+          </details>
+        )}
+        {journal?.provenance === "legacy" && (
+          <p className="dh-notice">{t(`${k}.legacy`)}</p>
+        )}
+        {journal?.provenance === "inherited" && (
+          <p className="dh-notice">
+            {t(`${k}.inherited`, {
+              source: journal.source_task_id
+                ? sourceName(journal.source_task_id)
+                : t(`${k}.legacy`),
+            })}
+          </p>
+        )}
+        {journal?.provenance === "exact" && selected?.parent_id && (
+          <VersionDifference journal={journal} parentId={selected.parent_id} />
+        )}
+        {journal?.truncated && <p className="dh-meta">{t(`${k}.limited`)}</p>}
+        {pending ? (
+          <p role="status" className="dh-info">
+            {t(`${k}.loading`)}
+          </p>
+        ) : !journal ? (
+          <div role="alert" className="dh-info">
+            {t(`${k}.journalError`)}{" "}
+            <Button size="sm" variant="outline" onClick={retry}>
+              {t(`${k}.retry`)}
+            </Button>
+          </div>
+        ) : !events.length ? (
+          <p className="dh-info">
+            {t(
+              `${k}.${journal.provenance === "legacy" ? "noLegacy" : "noEvents"}`,
+            )}
+          </p>
+        ) : (
+          <ol
+            className="dh-timeline"
+            aria-label={t(`${k}.timeline`)}
+            ref={list}
+          >
+            {events
+              .slice()
+              .reverse()
+              .map((event, index) => (
+                <li key={event.id}>
+                  <DesignHistoryEvidence
+                    journal={journal}
+                    scope={{ taskId, sessionId }}
+                    event={event}
+                    expanded={expanded.has(event.id)}
+                    onToggle={() => toggle(event.id)}
+                    onPrevious={openPrevious}
+                    sourceName={sourceName}
+                  >
+                    {(index === 0 ||
+                      expanded.has(event.id) ||
+                      conversation === event.id ||
+                      hasTrace(event)) &&
+                      discussion(event)}
+                  </DesignHistoryEvidence>
+                </li>
+              ))}
+          </ol>
+        )}
+        {!pending && !events.length && discussion()}
+      </div>
+    </div>
+  )
+}
+
+function HistoryWorkspace({ taskId, sessionId, onBranch }: DesignHistoryProps) {
+  const { t } = useTranslation()
+  const [selected, select] = useState(taskId)
+  const workspace = selected ? undefined : sessionId
+  const initial = useJournal(taskId, taskId ? undefined : sessionId)
+  const other = useJournal(selected === taskId ? "" : selected)
+  const journal = selected === taskId ? initial : other
+  const versions =
+    journal.data?.variants ?? initial.data?.variants ?? noVersions
+  return (
+    <>
+      <header className="dh-header">
+        <DialogTitle className="dh-title">
+          <History size={19} />
+          {t(`${k}.title`)}
+        </DialogTitle>
+        <DialogDescription className="sr-only">
+          {t(`${k}.description`)}
+        </DialogDescription>
+        <span className="dh-readonly">
+          <LockKeyhole size={12} />
+          {t(`${k}.readOnly`)}
+        </span>
+        <DialogClose asChild>
+          <Button
+            className="dh-close"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t(`${k}.close`)}
+          >
+            <X />
+          </Button>
+        </DialogClose>
+      </header>
+      <JournalBody
+        key={selected}
+        onBranch={onBranch}
+        journal={journal.data}
+        versions={versions}
+        select={select}
+        taskId={selected}
+        sessionId={workspace}
+        pending={journal.isLoading}
+        retry={() => void journal.refetch()}
+      />
+    </>
+  )
+}
+
+export default function AutoDesignBuildHistory(props: DesignHistoryProps) {
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) props.onClose()
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        data-testid="design-history"
+        className="dh-studio flex flex-col gap-0 overflow-hidden p-0"
+      >
+        <HistoryWorkspace key={props.taskId || props.sessionId} {...props} />
       </DialogContent>
     </Dialog>
   )

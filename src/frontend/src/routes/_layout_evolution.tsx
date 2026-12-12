@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next"
 import { z } from "zod"
 import type { ReportType, TaskResponse, TaskStatus } from "@/client"
 import { Llm4AdProjectsService, Llm4AdTasksService } from "@/client"
+import { AutoResearchHelpMenu } from "@/components/AutoResearch/HelpMenu"
 import LanguageToggle from "@/components/Common/LanguageToggle"
 import ThemeToggle from "@/components/Common/ThemeToggle"
 import ConnectionStatus from "@/components/Evolution/ConnectionStatus"
@@ -613,14 +614,14 @@ function Layout() {
       ? taskViewSelection.view
       : "workbench"
   const setTaskView = useCallback(
-    (view: TaskWorkbenchView) => {
-      setTaskViewSelection({ taskId: effectiveTaskId, view })
+    (view: TaskWorkbenchView, targetId?:string) => {
+      setTaskViewSelection({ taskId: targetId??effectiveTaskId, view })
     },
     [effectiveTaskId],
   )
-  const compactTaskHeader = Boolean(
-    effectiveTaskId && !isDemo && !isDemoTaskId(effectiveTaskId),
-  )
+  const designActive = !isDemo && Boolean(designSessionId || taskView === "agent")
+  const compactTaskHeader =
+    designActive || Boolean(effectiveTaskId && !isDemo && !isDemoTaskId(effectiveTaskId))
   useEffect(() => {
     if (isMobile && (designSessionId || taskView === "agent")) {
       setMobileLeftCollapsed(true)
@@ -1127,6 +1128,11 @@ function Layout() {
                 projectName={projectName}
                 compact={compactTaskHeader}
               />
+            )}
+            {designActive && (
+              <div data-design-help="">
+                <AutoResearchHelpMenu />
+              </div>
             )}
             <ConnectionStatus />
             <div className="hidden sm:block">
