@@ -22,13 +22,14 @@ function decode(raw: string | null) {
   return DEFAULT_PROPOSAL_PANE_FONT
 }
 
-export const ReadingPaneMode = createContext<"proposal" | "manuscript">(
-  "proposal",
-)
+export const ReadingPaneMode = createContext<
+  "proposal" | "manuscript" | ReturnType<typeof createFontPreference>
+>("proposal")
 
-function createFontPreference(storageKey: string) {
+/** Without a key, keep the preference in this workspace only. */
+export function createFontPreference(storageKey?: string) {
   function readStored() {
-    if (typeof window === "undefined") return undefined
+    if (!storageKey || typeof window === "undefined") return undefined
     try {
       return decode(window.localStorage.getItem(storageKey))
     } catch {
@@ -52,7 +53,7 @@ function createFontPreference(storageKey: string) {
   }
 
   function subscribe(listener: () => void) {
-    if (listeners.size === 0 && typeof window !== "undefined") {
+    if (storageKey && listeners.size === 0 && typeof window !== "undefined") {
       // Recheck changes made while every reading pane was unmounted. Failed
       // writes retain the in-memory preference for the lifetime of this window.
       if (!persistenceFailed) current = readStored() ?? current
@@ -61,7 +62,7 @@ function createFontPreference(storageKey: string) {
     listeners.add(listener)
     return () => {
       listeners.delete(listener)
-      if (listeners.size === 0 && typeof window !== "undefined")
+      if (storageKey && listeners.size === 0 && typeof window !== "undefined")
         window.removeEventListener("storage", receiveStorage)
     }
   }
@@ -71,11 +72,13 @@ function createFontPreference(storageKey: string) {
       MIN_PROPOSAL_PANE_FONT,
       Math.min(MAX_PROPOSAL_PANE_FONT, value),
     )
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(current))
-      persistenceFailed = false
-    } catch {
-      persistenceFailed = true
+    if (storageKey) {
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(current))
+        persistenceFailed = false
+      } catch {
+        persistenceFailed = true
+      }
     }
     emit()
   }
@@ -103,6 +106,7 @@ const preferences = {
 
 /** Share a local display preference across panes and same-origin windows. */
 export function useProposalPaneFont() {
+  const mode = useContext(ReadingPaneMode)
   const {
     subscribe,
     getSnapshot,
@@ -110,7 +114,7 @@ export function useProposalPaneFont() {
     decrease,
     increase,
     reset,
-  } = preferences[useContext(ReadingPaneMode)]
+  } = typeof mode === "string" ? preferences[mode] : mode
   const size = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
   return { size, decrease, increase, reset }
 }

@@ -62,12 +62,16 @@ export default function ProposalWorkspaceFrame({
   files,
   filesTriggerRef,
   requestFilesKey,
+  persistLayout = true,
+  filesAction,
   children,
 }: {
   mode?: "proposal" | "manuscript"
   files: (dismiss: (afterClose?: () => void) => void) => ReactNode
   filesTriggerRef?: Ref<HTMLButtonElement>
   requestFilesKey?: number
+  persistLayout?: boolean
+  filesAction?: ReactNode
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -78,7 +82,11 @@ export default function ProposalWorkspaceFrame({
   const desktop = frameWidth >= DESKTOP_WIDTH
   const [filesOpen, setFilesOpen] = useState(false)
   const [filesCollapsed, setFilesCollapsed] = usePersistentState(
-    manuscript ? "autorebuttal:filesCollapsed" : "autoproposal:filesCollapsed",
+    !persistLayout
+      ? null
+      : manuscript
+        ? "autorebuttal:filesCollapsed"
+        : "autoproposal:filesCollapsed",
     false,
   )
   useLayoutEffect(() => {
@@ -87,8 +95,12 @@ export default function ProposalWorkspaceFrame({
     else setFilesOpen(true)
   }, [requestFilesKey, desktop, setFilesCollapsed])
   const [savedFilesWidth, setSavedFilesWidth] = usePersistentState(
-    manuscript ? "autorebuttal:filesWidth:v2" : "autoproposal:filesWidth:v3",
-    manuscript ? 0 : migrateFilesWidth,
+    !persistLayout
+      ? null
+      : manuscript
+        ? "autorebuttal:filesWidth:v2"
+        : "autoproposal:filesWidth:v3",
+    manuscript ? 0 : persistLayout ? migrateFilesWidth : DEFAULT_FILES_WIDTH,
   )
   const maxFilesWidth = Math.min(
     manuscript ? 1850 : MAX_FILES_WIDTH,
@@ -130,12 +142,29 @@ export default function ProposalWorkspaceFrame({
         <div className="flex shrink-0 justify-end border-b bg-muted/25 px-2 py-1">
           <Sheet open={filesOpen} onOpenChange={setFilesOpen}>
             <SheetTrigger asChild>
-              <Button ref={filesTriggerRef} variant="ghost" size="sm">
+              <Button
+                data-paper-files-trigger=""
+                ref={filesTriggerRef}
+                variant="ghost"
+                size="sm"
+              >
                 <FolderTree data-icon="inline-start" />
                 {filesLabel}
               </Button>
             </SheetTrigger>
             <SheetContent
+              data-paper-files-sheet=""
+              onPointerDownOutside={(event) => {
+                // Touch dismissal waits for click. The child dialog may have
+                // closed by then, but that same tap must not dismiss the sheet.
+                const target = event.target
+                if (
+                  target instanceof Element &&
+                  (!target.isConnected ||
+                    target.closest('[role="dialog"], [role="alertdialog"]'))
+                )
+                  event.preventDefault()
+              }}
               onCloseAutoFocus={(event) => {
                 const handoff = afterDismiss.current
                 afterDismiss.current = undefined
@@ -149,6 +178,7 @@ export default function ProposalWorkspaceFrame({
               <SheetTitle className="border-b px-3 py-3 pr-12 text-sm">
                 {filesLabel}
               </SheetTitle>
+              {filesAction}
               <ProposalPaneReadability>
                 {files((afterClose) => {
                   afterDismiss.current = afterClose

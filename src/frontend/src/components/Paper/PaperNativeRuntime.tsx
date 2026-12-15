@@ -31,10 +31,8 @@ import {
   type PaperRuntimeSessionCreate,
   type ProposalStageState,
 } from "@/client"
-import {
-  AgentComposerActionIcon,
-  AgentHistoryLoading,
-} from "@/components/AgentBridge/AgentActivityFeedback"
+import { AgentHistoryLoading } from "@/components/AgentBridge/AgentActivityFeedback"
+import { AgentComposerPanel } from "@/components/AgentBridge/AgentComposerPanel"
 import { AgentErrorNotice } from "@/components/AgentBridge/AgentErrorNotice"
 import { AgentModelControls } from "@/components/AgentBridge/AgentModelControls"
 import { AgentRuntimeProgress } from "@/components/AgentBridge/AgentRuntimeProgress"
@@ -67,12 +65,7 @@ import {
   recoverPendingAgentSend,
 } from "@/components/AgentBridge/agentSendFeedback"
 import { Button } from "@/components/ui/button"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupTextarea,
-} from "@/components/ui/input-group"
+import { InputGroup, InputGroupTextarea } from "@/components/ui/input-group"
 import {
   Item,
   ItemActions,
@@ -1299,7 +1292,8 @@ function PaperAgentConversation({
       } = {},
     ) => {
       // Only a deliberate send from this composer may consume its attachments.
-      const manual = options.fromComposer && !options.replaceMessageId && !options.turnId
+      const manual =
+        options.fromComposer && !options.replaceMessageId && !options.turnId
       const attachment = manual ? composerContext : undefined
       if (
         (!composerText.trim() && !attachment?.prompt) ||
@@ -1354,7 +1348,9 @@ function PaperAgentConversation({
             interpolation: { escapeValue: false },
           })
         : attachment
-          ? [attachment.prompt, composerText].filter((part) => part.trim()).join("\n\n")
+          ? [attachment.prompt, composerText]
+              .filter((part) => part.trim())
+              .join("\n\n")
           : composerText
       const token = reference?.token ?? attachment?.token
       const owned: OwnedAgentTurn = retryingUnknown
@@ -1417,7 +1413,9 @@ function PaperAgentConversation({
           if (!current) {
             restoreTurn(turnId, true)
             forgetOwnedTurn(turnId)
-            setPendingSend((pending) => pending?.turnId === turnId ? null : pending)
+            setPendingSend((pending) =>
+              pending?.turnId === turnId ? null : pending,
+            )
             return
           }
         }
@@ -1684,12 +1682,14 @@ function PaperAgentConversation({
         : `paper.workflow.stage.${stage}Examples`,
       { returnObjects: true },
     )
-  const hasDesignDraft = stage === "autodesign" && Boolean(draft.text || composerContext)
-  const stageExamples = !hasDesignDraft && Array.isArray(translatedExamples)
-    ? translatedExamples.filter(
-        (example): example is string => typeof example === "string",
-      )
-    : []
+  const hasDesignDraft =
+    stage === "autodesign" && Boolean(draft.text || composerContext)
+  const stageExamples =
+    !hasDesignDraft && Array.isArray(translatedExamples)
+      ? translatedExamples.filter(
+          (example): example is string => typeof example === "string",
+        )
+      : []
   const showRevisionSummary =
     stageState?.status === "needs_revision" &&
     !autoWorkflow &&
@@ -1785,37 +1785,19 @@ function PaperAgentConversation({
   )
 
   const composerPanel = (
-    <InputGroup className="agent-composer-panel rounded-2xl">
-      <div className="agent-composer-input">
-        <label htmlFor={inputId} className="sr-only">
-          {t("agentBridge.composer.label")}
-        </label>
-        <InputGroupTextarea
-          ref={textareaRef}
-          id={inputId}
-          form={`${inputId}-form`}
-          value={draft.text}
-          rows={2}
-          className="agent-textarea"
-          placeholder={
-            composerContext?.placeholder ??
-            guidance?.placeholder ??
-            t("agentBridge.composer.placeholder")
-          }
-          aria-invalid={Boolean(composerInputError) || undefined}
-          aria-describedby={
-            composerInputError ? `${inputId}-command-error` : undefined
-          }
-          onChange={(event) => updateDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey) return
-            if (event.nativeEvent.isComposing || event.keyCode === 229) return
-            event.preventDefault()
-            if (canSend) event.currentTarget.form?.requestSubmit()
-          }}
-        />
-      </div>
-      <InputGroupAddon align="block-end" className="agent-composer-actions">
+    <AgentComposerPanel
+      inputId={inputId}
+      textareaRef={textareaRef}
+      value={draft.text}
+      updateDraft={updateDraft}
+      placeholder={composerContext?.placeholder ?? guidance?.placeholder}
+      error={Boolean(composerInputError)}
+      canSend={canSend}
+      canSendDraft={canSendDraft}
+      submitting={submitting}
+      stopping={stopping}
+      onStop={activeTurnId ? stop : undefined}
+      controls={
         <AgentModelControls
           controls={controls}
           disabled={busy || editing}
@@ -1823,36 +1805,8 @@ function PaperAgentConversation({
           onConfigurePreferences={onConfigurePreferences}
           action={composerAction}
         />
-        {activeTurnId ? (
-          <InputGroupButton
-            type="button"
-            variant="destructive"
-            className="agent-stop rounded-full"
-            size="icon-sm"
-            aria-label={t("agentBridge.stop")}
-            title={t(stopping ? "agentBridge.stopping" : "agentBridge.stop")}
-            disabled={stopping}
-            onClick={(event) => {
-              event.preventDefault()
-              void stop()
-            }}
-          >
-            <AgentComposerActionIcon state={stopping ? "stopping" : "stop"} />
-          </InputGroupButton>
-        ) : (
-          <InputGroupButton
-            type="submit"
-            variant="default"
-            size="icon-sm"
-            className="agent-send rounded-full"
-            disabled={!canSendDraft}
-            aria-label={t("agentBridge.send")}
-          >
-            <AgentComposerActionIcon state={submitting ? "sending" : "send"} />
-          </InputGroupButton>
-        )}
-      </InputGroupAddon>
-    </InputGroup>
+      }
+    />
   )
 
   const cancelEdit = () => {
@@ -2375,7 +2329,11 @@ function PaperAgentConversation({
             {showWelcome && (
               <div className="agent-welcome">
                 <span className="agent-welcome-eyebrow">
-                  {t(stage === "autodesign" ? "autodesign.agent" : "agentBridge.assistant")}
+                  {t(
+                    stage === "autodesign"
+                      ? "autodesign.agent"
+                      : "agentBridge.assistant",
+                  )}
                 </span>
                 {guidance?.icon}
                 <h2>{stageTitle}</h2>

@@ -1,0 +1,14 @@
+.demo-rebuttal-shortcut {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 6px 8px;
+  border-block-start: 1px solid var(--border);
+  background: var(--card);
+}
+.demo-rebuttal-shortcut button {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  text-wrap: balance;
+}

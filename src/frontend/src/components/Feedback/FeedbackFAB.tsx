@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 
 import { ContactUsDialog } from "@/components/Feedback/ContactUsDialog"
 import { UserManualDialog } from "@/components/Guide/UserManualDialog"
+import { researchDemoMode } from "@/lib/researchWorkspace"
 import { GITHUB_ISSUES_URL } from "@/lib/siteMetadata"
 import { cn } from "@/lib/utils"
 
@@ -70,6 +71,7 @@ export function FeedbackFAB() {
   // Paper detail pages expose these actions in the account menu instead.
   const hidden =
     FAB_HIDDEN_PATHS.some((p) => pathname.startsWith(p)) ||
+    researchDemoMode(pathname) !== undefined ||
     /^\/papers\/[0-9a-f-]{36}(?:\/|$)/i.test(pathname)
 
   const { pos, hasMoved, onPointerDown } = useDraggable({

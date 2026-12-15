@@ -244,7 +244,10 @@ function Preview({
   )
 }
 
+export type SamplePassage = { quote: string; note: string; label: string }
+
 export default function RebuttalDiscussion({
+  samplePassages,
   region,
   notes,
   label,
@@ -258,6 +261,7 @@ export default function RebuttalDiscussion({
   batches,
   onRefresh,
 }: {
+  samplePassages?: SamplePassage[]
   region: PaperRegion
   notes: RebuttalNotes
   label: string
@@ -635,6 +639,46 @@ export default function RebuttalDiscussion({
             ))}
           </div>
           <div className="rd-input">
+            {samplePassages && !editing && (
+              <div className="flex flex-wrap gap-1">
+                {samplePassages.map(({ quote, note, label }, index) => {
+                  const start = region.content.indexOf(quote)
+                  if (
+                    start < 0 ||
+                    start !== region.content.lastIndexOf(quote) ||
+                    comments.some(
+                      ({ range }) =>
+                        range.start < start + quote.length && range.end > start,
+                    )
+                  )
+                    return null
+                  return (
+                    <Button
+                      key={quote}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      data-sample-passage={index}
+                      disabled={sending || stale || !!text.trim()}
+                      title={quote}
+                      onClick={() => {
+                        change({
+                          selected: {
+                            start,
+                            end: start + quote.length,
+                            original_text: quote,
+                          },
+                          text: note,
+                        })
+                        memoField.current?.focus({ preventScroll: true })
+                      }}
+                    >
+                      {label}
+                    </Button>
+                  )
+                })}
+              </div>
+            )}
             {selected && (
               <blockquote data-testid="discussion-quote">
                 {selected.original_text}

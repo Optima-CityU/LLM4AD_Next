@@ -11,7 +11,6 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-
 import type { PaperSourceVersionResponse } from "@/client"
 import ArtifactCodeEditor from "@/components/AutoResearch/ArtifactCodeEditor"
 import { Button } from "@/components/ui/button"
@@ -24,6 +23,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { usePaperServices } from "@/hooks/paperServices"
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard"
 import {
   paperSourceFileOptions,
@@ -73,6 +73,7 @@ export default function ProposalFileDialog({
   target,
   activeSource,
   chapterReview,
+  samplePassages,
   onClose,
   onOpenFile,
   onRequestAgent,
@@ -81,12 +82,14 @@ export default function ProposalFileDialog({
   target: ProposalFileTarget
   activeSource?: PaperSourceVersionResponse
   chapterReview?: ChapterReviewProps
+  samplePassages?: readonly { quote: string; instruction: string }[]
   onClose: () => void
   onOpenFile: (path: string) => void
   onRequestAgent: (request: AnnotationAgentRequest) => void
   onRestoreFocus: () => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { local } = usePaperServices()
   const queryClient = useQueryClient()
   const [, copy] = useCopyToClipboard()
   const { path, workspaceId } = target
@@ -236,12 +239,13 @@ export default function ProposalFileDialog({
     return () =>
       document.removeEventListener("selectionchange", captureSelection)
   }, [captureSelection])
-  const openAI = (passage?: ChapterSelection) => {
+  const openAI = (passage?: ChapterSelection, instruction?: string) => {
     if (saving) return
     if (passage && (dirty || changed || removed || !source.data)) return
     setAITarget({
       id: crypto.randomUUID(),
       selected: passage,
+      instruction,
       ...(passage && retarget?.path === path
         ? { annotationId: retarget.id }
         : {}),
@@ -376,7 +380,6 @@ export default function ProposalFileDialog({
     if (inFlight.current || aiInFlight.current || !draft || !dirty || conflict)
       return
     inFlight.current = true
-    setError(null)
     try {
       const revision = await updateFile.mutateAsync({
         sourceVersionId: baseline.versionId,
@@ -393,6 +396,7 @@ export default function ProposalFileDialog({
         hash: revision.content_hash,
       })
       setDraft({ initial: draft.content, content: draft.content })
+      setError(null)
     } catch (cause) {
       setError(
         (cause as { status?: number })?.status === 409 ? "conflict" : "save",
@@ -507,15 +511,18 @@ export default function ProposalFileDialog({
         {(conflict || removed || error === "save") && (
           <div
             role="alert"
-            className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm"
+            aria-busy={saving}
+            className="flex shrink-0 flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm aria-busy:border-border aria-busy:bg-muted"
           >
             <span className="min-w-0 flex-1">
               {t(
-                removed
-                  ? "paper.proposalWorkspace.fileRemoved"
-                  : conflict
-                    ? "paper.proposalWorkspace.fileConflict"
-                    : "paper.proposalWorkspace.fileSaveFailed",
+                saving
+                  ? "paper.flowFiles.saving"
+                  : removed
+                    ? "paper.proposalWorkspace.fileRemoved"
+                    : conflict
+                      ? "paper.proposalWorkspace.fileConflict"
+                      : "paper.proposalWorkspace.fileSaveFailed",
               )}
             </span>
             {(conflict || removed) && dirty && draft && (
@@ -568,7 +575,7 @@ export default function ProposalFileDialog({
                   <FileText data-icon="inline-start" />
                   {t("paper.editor.preview")}
                 </TabsTrigger>
-                {isText && (
+                {isText && !local && (
                   <TabsTrigger
                     value="source"
                     disabled={
@@ -612,6 +619,65 @@ export default function ProposalFileDialog({
                 />
               </div>
             </div>
+            {samplePassages?.length && local && savedContent !== undefined ? (
+              <div
+                className="flex shrink-0 flex-wrap gap-2"
+                data-sample-passages=""
+              >
+                {samplePassages.map(({ quote, instruction }, index) => {
+                  const start = savedContent.indexOf(quote)
+                  const included = annotations.draft.items.some(
+                    (item) =>
+                      item.baseRevision ===
+                        annotations.regions.find(
+                          (region) => region.id === item.regionId,
+                        )?.revision &&
+                      item.path === path &&
+                      item.selection?.original_text === quote &&
+                      item.selection.start === start,
+                  )
+                  return (
+                    <Button
+                      key={quote}
+                      size="sm"
+                      variant="outline"
+                      data-sample-passage={index}
+                      data-demo-reading-end={!aiOpen || undefined}
+                      type="button"
+                      title={instruction}
+                      disabled={
+                        busy ||
+                        changed ||
+                        removed ||
+                        included ||
+                        !quote ||
+                        start < 0 ||
+                        start !== savedContent.lastIndexOf(quote)
+                      }
+                      onClick={() =>
+                        openAI(
+                          {
+                            selection: {
+                              start,
+                              end: start + quote.length,
+                              original_text: quote,
+                            },
+                            displayText: quote,
+                          },
+                          instruction,
+                        )
+                      }
+                    >
+                      {i18n.language.startsWith("zh")
+                        ? "示例批注"
+                        : "Sample note"}{" "}
+                      {index + 1}
+                      {included ? " ✓" : ""}
+                    </Button>
+                  )
+                })}
+              </div>
+            ) : null}
             <div className="proposal-annotation-layout">
               <div
                 ref={readingTrack}
@@ -676,6 +742,10 @@ export default function ProposalFileDialog({
                   {selected && !dirty && !changed && (
                     <Button
                       data-testid="proposal-chapter-selection-action"
+                      data-sample-selection={samplePassages?.findIndex(
+                        (passage) =>
+                          passage.quote === selected.selection.original_text,
+                      )}
                       type="button"
                       size="sm"
                       className="absolute top-3 right-3 shadow-sm"

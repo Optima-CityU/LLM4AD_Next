@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { usePaperServices } from "@/hooks/paperServices"
 import { templateAssetUrl } from "@/hooks/useProposalTemplates"
-import { authFetch } from "@/utils/auth"
 
 /** Download the exact source bundle that includes editable template notices. */
 export function ProposalTemplateSourceDownload({
@@ -15,12 +15,13 @@ export function ProposalTemplateSourceDownload({
   sourceVersionId: string
 }) {
   const { t } = useTranslation()
+  const { fetch } = usePaperServices()
   const [pending, setPending] = useState(false)
   const download = async () => {
     if (pending) return
     setPending(true)
     try {
-      const response = await authFetch(
+      const response = await fetch(
         `${import.meta.env.VITE_API_URL || ""}/api/v1/llm4ad/papers/source-versions/${encodeURIComponent(sourceVersionId)}/download`,
       )
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
@@ -64,22 +65,26 @@ export function ProposalTemplateAsset({
   kind,
   title,
   thumbnail = false,
+  thumbnailUrl,
 }: {
   templateId: string
   version: string
   kind: "sample.pdf" | "sample.png"
   title: string
   thumbnail?: boolean
+  thumbnailUrl?: string
 }) {
   const { t } = useTranslation()
+  const { fetch, local } = usePaperServices()
   const [object, setObject] = useState<{ key: string; url: string } | null>(
     null,
   )
   const key = `${templateId}:${version}:${kind}`
   const query = useQuery({
     queryKey: ["proposal-template-asset", templateId, version, kind],
+    enabled: !local,
     queryFn: async ({ signal }) => {
-      const response = await authFetch(templateAssetUrl(templateId, kind), {
+      const response = await fetch(templateAssetUrl(templateId, kind), {
         signal,
       })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
@@ -94,7 +99,14 @@ export function ProposalTemplateAsset({
     setObject({ key, url })
     return () => URL.revokeObjectURL(url)
   }, [query.data, key])
-  const url = object?.key === key ? object.url : null
+  const publicImage =
+    thumbnail &&
+    kind === "sample.png" &&
+    thumbnailUrl &&
+    /^\/demo\/(?:[\w-]+\/)*[\w-]+\.(?:webp|png)$/.test(thumbnailUrl)
+      ? thumbnailUrl
+      : null
+  const url = local ? publicImage : object?.key === key ? object.url : null
   if (thumbnail && !url)
     return (
       <FileText

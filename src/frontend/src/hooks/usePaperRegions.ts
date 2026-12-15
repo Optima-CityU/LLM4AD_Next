@@ -5,9 +5,9 @@ import type {
   PaperRegionRequest,
   PaperRegionSnapshot,
 } from "@/client"
+import { type PaperServices, usePaperServices } from "@/hooks/paperServices"
 import { paperWorkspaceKeys } from "@/hooks/usePapers"
 import type { PaperRegionSelection } from "@/lib/paperRegions"
-import { authFetch } from "@/utils/auth"
 
 export const paperRegionKeys = {
   snapshot: (workspaceId: string | undefined) =>
@@ -24,12 +24,13 @@ export class PaperRegionError extends Error {
 }
 
 async function regionRequest<T>(
+  request: PaperServices["fetch"],
   workspaceId: string,
   path: string,
   init?: RequestInit,
 ): Promise<T> {
   const root = `${import.meta.env.VITE_API_URL || ""}/api/v1/llm4ad/papers/workspaces/${encodeURIComponent(workspaceId)}`
-  const response = await authFetch(`${root}/${path}`, {
+  const response = await request(`${root}/${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   })
@@ -40,18 +41,25 @@ async function regionRequest<T>(
 }
 
 export function usePaperRegions(workspaceId?: string) {
-  return useQuery({
+  const { snapshot, fetch: request } = usePaperServices()
+  return useQuery<PaperRegionSnapshot>({
     queryKey: paperRegionKeys.snapshot(workspaceId),
     queryFn: ({ signal }) =>
-      regionRequest<PaperRegionSnapshot>(workspaceId!, "regions", { signal }),
+      snapshot ??
+      regionRequest<PaperRegionSnapshot>(request, workspaceId!, "regions", {
+        signal,
+      }),
+    initialData: snapshot,
+    select: snapshot ? () => snapshot : undefined,
     enabled: Boolean(workspaceId),
-    refetchInterval: 3000,
+    refetchInterval: snapshot ? false : 3000,
     retry: 1,
   })
 }
 
 /** Persist regional actions and refresh both regional and canonical paper views. */
 export function usePaperRegionActions(workspaceId?: string) {
+  const { fetch: request } = usePaperServices()
   const client = useQueryClient()
   const refresh = () =>
     Promise.all([
@@ -65,6 +73,7 @@ export function usePaperRegionActions(workspaceId?: string) {
   const save = useMutation({
     mutationFn: (body: { region: PaperRegion; content: string }) =>
       regionRequest(
+        request,
         workspaceId!,
         `regions/${encodeURIComponent(body.region.id)}`,
         {
@@ -87,6 +96,7 @@ export function usePaperRegionActions(workspaceId?: string) {
       idempotencyKey: string
     }) =>
       regionRequest<PaperRegionRequest>(
+        request,
         workspaceId!,
         `regions/${encodeURIComponent(body.region.id)}/requests`,
         {
@@ -109,6 +119,7 @@ export function usePaperRegionActions(workspaceId?: string) {
       revision: PaperRegion["revision"]
     }) =>
       regionRequest(
+        request,
         workspaceId!,
         `region-requests/${encodeURIComponent(body.request.id)}/${body.action}`,
         {

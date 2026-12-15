@@ -8,7 +8,7 @@ import {
   Send,
   Trash2,
 } from "lucide-react"
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import PaperRegionRequests from "@/components/Paper/PaperRegionRequests"
 import { usePaperRegionWorkbench } from "@/components/Paper/PaperRegionWorkbench"
@@ -25,6 +25,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
+import { localAnnotationError, usePaperServices } from "@/hooks/paperServices"
 import { PaperRegionError } from "@/hooks/usePaperRegions"
 import {
   type AnnotationAgentRequest,
@@ -43,6 +44,7 @@ export type ChapterTargetRequest = {
   id: string
   selected?: ChapterSelection
   annotationId?: string
+  instruction?: string
 }
 
 /** Collect workspace remarks separately from model execution and source approval. */
@@ -79,12 +81,18 @@ export default function ProposalChapterAIPanel({
 }) {
   const { t } = useTranslation()
   const context = usePaperRegionWorkbench()
+  const { local } = usePaperServices()
   const inputId = useId()
   const handledTarget = useRef<string | null>(null)
   const submitting = useRef(false)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | Error | null>(null)
+  const alert = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => {
+    if (error)
+      alert.current?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [error])
   const { draft, regions, query } = annotations
   const region = regions.find(
     (item) => item.kind === "proposal_section" && item.title === path,
@@ -130,10 +138,20 @@ export default function ProposalChapterAIPanel({
         ? annotations.retargetItem(target.annotationId, region, target.selected)
         : annotations.add(region, target.selected)
       if (!id) return
+      if (target.instruction && !draft.items.some((item) => item.id === id))
+        annotations.changeItem(id, { instruction: target.instruction })
       setActiveId(id)
       setError(null)
     }
-  }, [target, ready, region, annotations.add, annotations.retargetItem])
+  }, [
+    target,
+    ready,
+    region,
+    annotations.add,
+    annotations.retargetItem,
+    annotations.changeItem,
+    draft.items,
+  ])
   useEffect(() => {
     if (!activeId) return
     const element = document.getElementById(`${inputId}-${activeId}`)
@@ -157,9 +175,10 @@ export default function ProposalChapterAIPanel({
         })
     } catch (cause) {
       setError(
-        cause instanceof PaperRegionError && cause.status === 409
-          ? "paper.annotations.requestConflict"
-          : "paper.annotations.requestFailed",
+        localAnnotationError(local, cause) ??
+          (cause instanceof PaperRegionError && cause.status === 409
+            ? "paper.annotations.requestConflict"
+            : "paper.annotations.requestFailed"),
       )
     } finally {
       submitting.current = false
@@ -520,8 +539,13 @@ export default function ProposalChapterAIPanel({
             </p>
           )}
           {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {t(error)}
+            <p
+              ref={alert}
+              role="alert"
+              data-demo-error={error instanceof Error || undefined}
+              className="text-sm text-destructive"
+            >
+              {error instanceof Error ? error.message : t(error)}
             </p>
           )}
         </form>

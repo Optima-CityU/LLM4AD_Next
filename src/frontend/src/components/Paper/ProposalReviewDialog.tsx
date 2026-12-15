@@ -6,7 +6,14 @@ import {
   ListChecks,
   Loader2,
 } from "lucide-react"
-import { useCallback, useEffect, useId, useRef, useState } from "react"
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
@@ -19,10 +26,7 @@ import {
 } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { useProposalRender } from "@/hooks/useProposalRender"
-import type {
-  ProposalTemplateParameters,
-  ProposalTemplatesController,
-} from "@/hooks/useProposalTemplates"
+import type { ProposalTemplateParameters } from "@/hooks/useProposalTemplates"
 import type {
   ProposalChapter,
   ProposalRenderRevision,
@@ -41,7 +45,9 @@ import { usesReadingLayout } from "./ProposalLayoutAdjustment"
 import ProposalLayoutLanguage from "./ProposalLayoutLanguage"
 import { type PdfReviewProps, ProposalPdfReview } from "./ProposalPdfReview"
 import { ProposalPreviewPlan } from "./ProposalPreviewPlan"
-import ProposalTemplateChooser from "./ProposalTemplateChooser"
+import ProposalTemplateChooser, {
+  type ProposalTemplateView,
+} from "./ProposalTemplateChooser"
 import {
   type ProposalLayoutDraft,
   type ProposalTemplateApplyOptions,
@@ -56,6 +62,20 @@ const key = "paper.proposalGuidance.review"
 const reviewKey = "paper.reviewTypesetting"
 const finalizationKey = "paper.finalization"
 export type ReviewTab = "checklist" | "templates" | "layout"
+export type ReviewView = {
+  tab: ReviewTab
+  edited: boolean
+  saved: boolean
+  previewReady: boolean
+}
+type ReviewRender = ReturnType<typeof useProposalRender>
+type StaticPreview = Pick<
+  ReviewRender,
+  "pending" | "failed" | "errorKind" | "phase" | "stale" | "canExport"
+> & {
+  result: ReviewRender["result"] | null
+  preview: (onReady: (pdf: ProposalPreviewPdf | null) => void) => ReactNode
+}
 type Session = {
   workspaceId: string
   identity: string
@@ -80,6 +100,8 @@ export default function ProposalReviewDialog({
   chapters,
   unresolved,
   render,
+  onViewChange,
+  fixedMetadataHint,
   onOpenChapter,
   onRestoreFocus,
   templates,
@@ -100,10 +122,12 @@ export default function ProposalReviewDialog({
   onOpenChange: (open: boolean) => void
   chapters: readonly ProposalChapter[]
   unresolved: readonly string[]
-  render: ReturnType<typeof useProposalRender>
+  render: ReviewRender | StaticPreview
+  onViewChange?: (view: ReviewView) => void
+  fixedMetadataHint?: string
   onOpenChapter: (path: string) => boolean
   onRestoreFocus: () => void
-  templates?: ProposalTemplatesController
+  templates?: ProposalTemplateView
   projectTitle?: string
   startOnTemplates?: boolean
   initialTab?: ReviewTab
@@ -552,6 +576,11 @@ export default function ProposalReviewDialog({
     conflict && lockedReason === `${reviewKey}.sourceConflict`
       ? null
       : lockedReason
+  const edited = Boolean(ownSession?.edited)
+  const previewReady = Boolean(visibleProof)
+  useEffect(() => {
+    if (open) onViewChange?.({ tab, edited, saved: outcome, previewReady })
+  }, [open, onViewChange, tab, edited, outcome, previewReady])
 
   return (
     <Dialog
@@ -748,7 +777,7 @@ export default function ProposalReviewDialog({
           >
             {templates && onApplyTemplate && onPreviewSample && ownSession ? (
               <>
-                {!templates.legacy && (
+                {!templates.legacy && !fixedMetadataHint && (
                   <ProposalLayoutLanguage
                     value={ownSession.draft.layoutLanguage ?? null}
                     disabled={
@@ -769,6 +798,7 @@ export default function ProposalReviewDialog({
                 <ProposalTemplateChooser
                   controller={templates}
                   title={projectTitle}
+                  fixedMetadataHint={fixedMetadataHint}
                   disabled={busy || conflict}
                   draft={ownSession.draft}
                   onDraftChange={changeDraft}
@@ -821,6 +851,8 @@ export default function ProposalReviewDialog({
                 onChooseTemplate={() => changeTab("templates")}
                 onOpenChapter={readChapter}
               />
+            ) : "preview" in render ? (
+              render.preview(receivePdf)
             ) : (
               <ProposalLayoutPreview
                 render={{
@@ -875,24 +907,27 @@ export default function ProposalReviewDialog({
                 <span>{status ?? (footerReason ? t(footerReason) : "")}</span>
               </div>
               <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-                {tab === "templates" && selected && !outcome && (
-                  <Button
-                    className="proposal-template-focus"
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      document
-                        .getElementById(formId)
-                        ?.querySelector<HTMLInputElement>(
-                          ".proposal-template-parameters input",
-                        )
-                        ?.focus()
-                    }}
-                  >
-                    {t(`${reviewKey}.parameters`)}
-                  </Button>
-                )}
+                {tab === "templates" &&
+                  selected &&
+                  !outcome &&
+                  !fixedMetadataHint && (
+                    <Button
+                      className="proposal-template-focus"
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        document
+                          .getElementById(formId)
+                          ?.querySelector<HTMLInputElement>(
+                            ".proposal-template-parameters input",
+                          )
+                          ?.focus()
+                      }}
+                    >
+                      {t(`${reviewKey}.parameters`)}
+                    </Button>
+                  )}
                 {tab === "templates" &&
                 outcome &&
                 !ownSession?.edited &&

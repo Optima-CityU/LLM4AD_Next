@@ -62,7 +62,9 @@ export type RebuttalFlowCanvasProps = {
   active: string
   onSelect: (id: string) => void
   locate?: number
-  scope: string
+  fitOverview?: boolean
+  /** A null scope keeps the view and folded branches local to this mount. */
+  scope: string | null
 }
 
 const key = "paper.flowGraph"
@@ -269,9 +271,9 @@ const nodeTypes = { rebuttal: GraphCard }
 
 type View = { positions: Map<string, XYPosition>; viewport: Viewport | null }
 
-function readView(storageKey: string): View {
+function readView(storageKey: string | null): View {
   try {
-    const raw = sessionStorage.getItem(storageKey)
+    const raw = storageKey && sessionStorage.getItem(storageKey)
     if (raw) {
       const { positions, viewport } = JSON.parse(raw)
       const valid = (point: XYPosition) =>
@@ -304,6 +306,7 @@ type DrawingProps = RebuttalFlowCanvasProps & {
 function Drawing({
   branches,
   chair,
+  fitOverview,
   active,
   onSelect,
   paperTitle,
@@ -318,7 +321,10 @@ function Drawing({
 }: DrawingProps) {
   const { t } = useTranslation()
   const id = useId()
-  const storageKey = `llm4ad:rebuttal:graph:stack:${compact ? "column" : "tree"}:${scope}`
+  const storageKey =
+    scope === null
+      ? null
+      : `llm4ad:rebuttal:graph:stack:${compact ? "column" : "tree"}:${scope}`
   const [view, setView] = useState(() => readView(storageKey))
   const snapshot = useRef(view)
   useLayoutEffect(() => {
@@ -326,6 +332,7 @@ function Drawing({
   }, [view])
   // Save only when leaving this view, never in the drag or pan event stream.
   useEffect(() => {
+    if (storageKey === null) return
     const save = () => {
       const { positions, viewport } = snapshot.current
       try {
@@ -357,8 +364,9 @@ function Drawing({
     [active, branches, chair, compact, folded, view.positions],
   )
   const initialViewport = useMemo(
-    () => flowViewport(boxes, { width, height }, compact),
-    [boxes, width, height, compact],
+    () =>
+      flowViewport(boxes, { width, height }, compact, fitOverview && !compact),
+    [boxes, width, height, compact, fitOverview],
   )
   const viewport = view.viewport ?? initialViewport
   // Manual panning must remain independent from the currently selected node.
@@ -441,7 +449,10 @@ function Drawing({
           source,
           target: box.id,
           type: "smoothstep",
-          pathOptions: { borderRadius: 10, offset: 5 },
+          // Join near the chair so shorter branches clear the deepest summary.
+          pathOptions: letter
+            ? { borderRadius: 10, offset: 13, stepPosition: 1 }
+            : { borderRadius: 10, offset: 5 },
           className: [
             box.highlighted && "arfg-highlight",
             letter && "arfg-chair-link",
@@ -450,7 +461,7 @@ function Drawing({
             .filter(Boolean)
             .join(" "),
           domAttributes: { "aria-hidden": true },
-          zIndex: box.highlighted ? 1 : 0,
+          zIndex: box.highlighted && !letter ? 1 : 0,
           interactionWidth: 0,
         }))
       }),
@@ -548,7 +559,7 @@ function ScopedCanvas(props: RebuttalFlowCanvasProps) {
   const host = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [folded, setFolded] = usePersistentState<string[]>(
-    `llm4ad:rebuttal:folds:${props.scope}`,
+    props.scope === null ? null : `llm4ad:rebuttal:folds:${props.scope}`,
     [],
   )
   // Expand a folded parent only for an explicit lookup, never on a background refresh.

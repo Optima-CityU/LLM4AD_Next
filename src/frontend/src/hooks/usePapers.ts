@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-
 import {
   ApiError,
   Llm4AdPapersService,
@@ -20,6 +19,7 @@ import {
   type PaperWorkspaceDetail,
   type PaperWorkspaceUpdate,
 } from "@/client"
+import { type PaperServices, usePaperServices } from "@/hooks/paperServices"
 import {
   type PaperSourceUpload,
   paperSourceUploadFormData,
@@ -33,10 +33,11 @@ export const paperWorkspaceKeys = {
 }
 
 export function usePaperWorkspaces(search = "") {
+  const { papers } = usePaperServices()
   return useQuery({
     queryKey: paperWorkspaceKeys.list(search),
     queryFn: () =>
-      Llm4AdPapersService.listWorkspaces({
+      papers.listWorkspaces({
         skip: 0,
         limit: 100,
         search: search.trim() || undefined,
@@ -45,10 +46,10 @@ export function usePaperWorkspaces(search = "") {
 }
 
 export function usePaperWorkspace(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   return useQuery({
     queryKey: paperWorkspaceKeys.detail(workspaceId),
-    queryFn: () =>
-      Llm4AdPapersService.getWorkspace({ workspaceId: workspaceId! }),
+    queryFn: () => papers.getWorkspace({ workspaceId: workspaceId! }),
     enabled: Boolean(workspaceId),
     refetchInterval: (query) =>
       query.state.data?.workflow_available ? 5000 : false,
@@ -62,6 +63,7 @@ export function usePaperRuntimeSession(
   profileKey: string,
   autoWorkflow = false,
 ) {
+  const { papers } = usePaperServices()
   const browserLanguage =
     typeof navigator === "undefined"
       ? ""
@@ -76,7 +78,7 @@ export function usePaperRuntimeSession(
       autoWorkflow,
     ],
     queryFn: async () => ({
-      ...(await Llm4AdPapersService.createRuntimeSession({
+      ...(await papers.createRuntimeSession({
         workspaceId,
         requestBody: {
           workflow_stage: workflowStage,
@@ -113,11 +115,12 @@ export function usePaperRuntimeSession(
 }
 
 export function useInvalidatePaperWorkflowStage(workspaceId: string) {
+  const { papers } = usePaperServices()
   const queryClient = useQueryClient()
   const detailKey = paperWorkspaceKeys.detail(workspaceId)
   return useMutation({
     mutationFn: (body: PaperStageInvalidateRequest) =>
-      Llm4AdPapersService.invalidateWorkflowStage({
+      papers.invalidateWorkflowStage({
         workspaceId,
         requestBody: body,
       }),
@@ -167,37 +170,41 @@ function useRefreshPapers(workspaceId?: string | null) {
 }
 
 export function useCreatePaperWorkspace() {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers()
   return useMutation({
     mutationFn: (body: PaperWorkspaceCreate) =>
-      Llm4AdPapersService.createWorkspace({ requestBody: body }),
+      papers.createWorkspace({ requestBody: body }),
     onSuccess: refresh,
   })
 }
 
 export function useUpdatePaperWorkspace(workspaceId: string) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (body: PaperWorkspaceUpdate) =>
-      Llm4AdPapersService.updateWorkspace({ workspaceId, requestBody: body }),
+      papers.updateWorkspace({ workspaceId, requestBody: body }),
     onSuccess: refresh,
   })
 }
 
 export function useDeletePaperWorkspace() {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers()
   return useMutation({
     mutationFn: (workspaceId: string) =>
-      Llm4AdPapersService.deleteWorkspace({ workspaceId }),
+      papers.deleteWorkspace({ workspaceId }),
     onSuccess: refresh,
   })
 }
 
 export function useUploadPaperSource(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (selection: PaperSourceUpload) =>
-      Llm4AdPapersService.uploadSource({
+      papers.uploadSource({
         workspaceId: workspaceId!,
         formData: paperSourceUploadFormData(selection),
       }),
@@ -206,10 +213,11 @@ export function useUploadPaperSource(workspaceId: string | null) {
 }
 
 export function useUpdatePaperModelBinding(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (body: PaperModelBindingUpdate) =>
-      Llm4AdPapersService.updateModelBinding({
+      papers.updateModelBinding({
         workspaceId: workspaceId!,
         requestBody: body,
       }),
@@ -221,11 +229,12 @@ export function paperSourceFileOptions(
   sourceVersionId: string | null,
   path: string | null,
   contentHash?: string | null,
+  service: Pick<PaperServices["papers"], "getSourceFile"> = Llm4AdPapersService,
 ) {
   return {
     queryKey: ["paper-source-file", sourceVersionId, path, contentHash],
     queryFn: () =>
-      Llm4AdPapersService.getSourceFile({
+      service.getSourceFile({
         sourceVersionId: sourceVersionId!,
         path: path!,
       }),
@@ -238,10 +247,14 @@ export function usePaperSourceFile(
   path: string | null,
   contentHash?: string | null,
 ) {
-  return useQuery(paperSourceFileOptions(sourceVersionId, path, contentHash))
+  const { papers } = usePaperServices()
+  return useQuery(
+    paperSourceFileOptions(sourceVersionId, path, contentHash, papers),
+  )
 }
 
 export function useDeletePaperSourcePath(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (variables: {
@@ -249,7 +262,7 @@ export function useDeletePaperSourcePath(workspaceId: string | null) {
       path: string
       workflowStage?: PaperSourcePathDeleteRequest["workflow_stage"]
     }) =>
-      Llm4AdPapersService.deleteSourcePath({
+      papers.deleteSourcePath({
         sourceVersionId: variables.sourceVersionId,
         requestBody: {
           path: variables.path,
@@ -261,13 +274,14 @@ export function useDeletePaperSourcePath(workspaceId: string | null) {
 }
 
 export function useUpdatePaperSourceFile(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (variables: {
       sourceVersionId: string
       body: PaperSourceFileUpdateRequest
     }) =>
-      Llm4AdPapersService.updateSourceFile({
+      papers.updateSourceFile({
         sourceVersionId: variables.sourceVersionId,
         requestBody: variables.body,
       }),
@@ -276,13 +290,14 @@ export function useUpdatePaperSourceFile(workspaceId: string | null) {
 }
 
 export function useAttachReviewerFeedback(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (variables: {
       sourceVersionId: string
       body: PaperReviewCreate
     }) =>
-      Llm4AdPapersService.attachReviewerFeedback({
+      papers.attachReviewerFeedback({
         sourceVersionId: variables.sourceVersionId,
         requestBody: variables.body,
       }),
@@ -291,20 +306,21 @@ export function useAttachReviewerFeedback(workspaceId: string | null) {
 }
 
 export function usePaperReviewContent(reviewId: string | null) {
+  const { papers } = usePaperServices()
   return useQuery({
     queryKey: ["paper-review-content", reviewId],
-    queryFn: () =>
-      Llm4AdPapersService.getReviewerFeedback({ reviewId: reviewId! }),
+    queryFn: () => papers.getReviewerFeedback({ reviewId: reviewId! }),
     enabled: Boolean(reviewId),
   })
 }
 
 export function useUpdateReviewerFeedback(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (variables: { reviewId: string; body: PaperReviewUpdate }) =>
-      Llm4AdPapersService.updateReviewerFeedback({
+      papers.updateReviewerFeedback({
         reviewId: variables.reviewId,
         requestBody: variables.body,
       }),
@@ -318,11 +334,12 @@ export function useUpdateReviewerFeedback(workspaceId: string | null) {
 }
 
 export function useDeleteReviewerFeedback(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (reviewId: string) =>
-      Llm4AdPapersService.deleteReviewerFeedback({ reviewId }),
+      papers.deleteReviewerFeedback({ reviewId }),
     onSuccess: async (_data, reviewId) => {
       queryClient.removeQueries({
         queryKey: ["paper-review-content", reviewId],
@@ -333,10 +350,11 @@ export function useDeleteReviewerFeedback(workspaceId: string | null) {
 }
 
 export function useUpdatePaperJudgeBindings(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (body: PaperJudgeBindingsUpdate) =>
-      Llm4AdPapersService.updateJudgeBindings({
+      papers.updateJudgeBindings({
         workspaceId: workspaceId!,
         requestBody: body,
       }),
@@ -345,13 +363,14 @@ export function useUpdatePaperJudgeBindings(workspaceId: string | null) {
 }
 
 export function useUpdatePaperTarget(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (variables: {
       targetId: string
       body: PaperOptimizationTargetUpdate
     }) =>
-      Llm4AdPapersService.updateOptimizationTarget({
+      papers.updateOptimizationTarget({
         targetId: variables.targetId,
         requestBody: variables.body,
       }),
@@ -360,22 +379,24 @@ export function useUpdatePaperTarget(workspaceId: string | null) {
 }
 
 export function useAcceptPaperRevision(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (candidateId: string) =>
-      Llm4AdPapersService.acceptRevisionCandidate({ candidateId }),
+      papers.acceptRevisionCandidate({ candidateId }),
     onSuccess: refresh,
   })
 }
 
 export function useCreatePaperRevisionCandidate(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (variables: {
       targetId: string
       body: PaperRevisionCandidateCreate
     }) =>
-      Llm4AdPapersService.createRevisionCandidate({
+      papers.createRevisionCandidate({
         targetId: variables.targetId,
         requestBody: variables.body,
       }),
@@ -384,20 +405,22 @@ export function useCreatePaperRevisionCandidate(workspaceId: string | null) {
 }
 
 export function useExportPaperSource() {
+  const { papers } = usePaperServices()
   return useMutation({
     mutationFn: (sourceVersionId: string) =>
-      Llm4AdPapersService.exportSourceVersion({ sourceVersionId }),
+      papers.exportSourceVersion({ sourceVersionId }),
   })
 }
 
 export function useSelectPaperMetrics(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (variables: {
       sourceVersionId: string
       body: PaperMetricSelectionRequest
     }) =>
-      Llm4AdPapersService.selectMetrics({
+      papers.selectMetrics({
         sourceVersionId: variables.sourceVersionId,
         requestBody: variables.body,
       }),
@@ -406,13 +429,14 @@ export function useSelectPaperMetrics(workspaceId: string | null) {
 }
 
 export function useUpdatePaperProposal(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (variables: {
       proposalId: string
       body: PaperAlgorithmProposalUpdate
     }) =>
-      Llm4AdPapersService.updateProposal({
+      papers.updateProposal({
         proposalId: variables.proposalId,
         requestBody: variables.body,
       }),
@@ -421,10 +445,11 @@ export function useUpdatePaperProposal(workspaceId: string | null) {
 }
 
 export function useCreatePaperProposalTasks(workspaceId: string | null) {
+  const { papers } = usePaperServices()
   const refresh = useRefreshPapers(workspaceId)
   return useMutation({
     mutationFn: (body: PaperProposalTaskCreateRequest) =>
-      Llm4AdPapersService.createProposalTasks({
+      papers.createProposalTasks({
         workspaceId: workspaceId!,
         requestBody: body,
       }),

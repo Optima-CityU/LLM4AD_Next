@@ -27,13 +27,13 @@ function AnnotationBatch({
 }: Props & { batch: PaperAnnotationBatch }) {
   const { t } = useTranslation()
   const inputId = useId()
-  const [selected, setSelected] = useState(
-    () => new Set(batch.items.map((item) => item.id)),
-  )
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const submitting = useRef(false)
   const candidate = batch.state === "candidate"
+  const selected = candidate
+    ? annotations.selectionFor(batch)
+    : new Set<string>()
   const active = ["queued", "dispatched", "processing"].includes(batch.state)
   const terminal = ["applied", "rejected"].includes(batch.state)
   const selectedItems = batch.items.filter((item) => selected.has(item.id))
@@ -153,12 +153,10 @@ function AnnotationBatch({
                           number,
                         })}
                         onCheckedChange={(checked) => {
-                          setSelected((value) => {
-                            const next = new Set(value)
-                            if (checked === true) next.add(item.id)
-                            else next.delete(item.id)
-                            return next
-                          })
+                          const next = new Set(selected)
+                          if (checked === true) next.add(item.id)
+                          else next.delete(item.id)
+                          annotations.saveSelection(batch.id, next)
                         }}
                         className="mt-1"
                       />

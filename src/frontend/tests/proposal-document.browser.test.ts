@@ -1109,6 +1109,7 @@ async function actualRoute(
     holdGet?: ReturnType<typeof deferred>
     holdPost?: ReturnType<typeof deferred>
     holdSave?: ReturnType<typeof deferred>
+    holdSaveAttempt?: number
     holdApply?: ReturnType<typeof deferred>
     holdAgentSession?: ReturnType<typeof deferred>
     regionalRequests?: PaperRegionRequest[]
@@ -1886,7 +1887,10 @@ async function actualRoute(
         })
       if (state.failSave)
         return route.fulfill({ status: 500, json: { detail: "Save rejected" } })
-      if (options.holdSave && state.saves.length === 1)
+      if (
+        options.holdSave &&
+        state.saves.length === (options.holdSaveAttempt ?? 1)
+      )
         await options.holdSave.promise
       const next = `${id![0]}-${Number(id!.slice(2)) + 1}`
       if (state.layouts[id!]) state.layouts[next] = state.layouts[id!]
@@ -5470,9 +5474,12 @@ test("mobile files sheet opens a file modal without resetting the primary compos
 
 test("a failed explicit save keeps the draft and allows retry before opening another file", async () => {
   const page = await browser.newPage({ viewport: { width: 1400, height: 920 } })
+  const retry = deferred()
   try {
     const { state, errors } = await actualRoute(page, {
       additionalChapter: true,
+      holdSave: retry,
+      holdSaveAttempt: 2,
     })
     const dialog = await openFile(page)
     state.failSave = true
@@ -5493,6 +5500,12 @@ test("a failed explicit save keeps the draft and allows retry before opening ano
     assert.deepEqual(state.posts, [])
     state.failSave = false
     await action(page, "Save").click()
+    await expect(dialog.getByRole("alert")).toHaveText(
+      en.paper.flowFiles.saving,
+    )
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeVisible()
+    retry.resolve()
     await expect(dialog.getByRole("alert")).toHaveCount(0)
     await expectNoChapterRendering(dialog)
     assert.deepEqual(state.gets, [])
@@ -5517,6 +5530,7 @@ test("a failed explicit save keeps the draft and allows retry before opening ano
     assert.deepEqual(state.posts, [])
     assert.deepEqual(errors, [])
   } finally {
+    retry.resolve()
     await page.close()
   }
 })

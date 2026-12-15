@@ -195,6 +195,7 @@ export function ProposalGuidancePanel({
               type="button"
               size="sm"
               onClick={act}
+              data-proposal-advance=""
               className="h-auto min-h-9 w-full justify-between gap-3 whitespace-normal px-3 py-2 text-left"
             >
               <span>
@@ -243,6 +244,7 @@ export function ProposalGuidancePanel({
                 size="sm"
                 variant="ghost"
                 onClick={onReview}
+                data-proposal-review=""
                 className="h-auto min-h-8 justify-start gap-1.5 whitespace-normal px-0 text-xs text-muted-foreground hover:bg-transparent hover:text-primary"
               >
                 <FileCheck2 className="size-3.5 shrink-0" aria-hidden="true" />
@@ -304,10 +306,11 @@ export function ProposalDecision({
               </ul>
             )}
             {waiting.options.length > 0 && (
-              <div className="proposal-action-options">
-                {waiting.options.map((option) => (
+              <div className="proposal-action-options" data-proposal-options="">
+                {waiting.options.map((option, index) => (
                   <Button
                     key={option}
+                    data-proposal-option={index}
                     type="button"
                     size="sm"
                     variant="outline"
@@ -421,6 +424,7 @@ function StageWork({
                   {chapter.has_content ? (
                     <button
                       type="button"
+                      data-proposal-chapter={chapter.id}
                       onClick={() => onOpenChapter(chapter.path)}
                     >
                       {inner}
@@ -436,6 +440,7 @@ function StageWork({
             <button
               type="button"
               aria-controls={id}
+              data-proposal-expand=""
               aria-expanded={expanded}
               className="proposal-stage-more"
               onClick={() => setExpanded((value) => !value)}

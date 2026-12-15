@@ -31,6 +31,7 @@ type ProposalStartExperienceProps = {
   uploading?: boolean
   submitting?: boolean
   materials: string[]
+  sampleBriefs?: Record<ProposalStartKind, string> & { description: string }
   onConfigureModel: () => void
   onUploadReferences: () => void
   onUploadDraft: () => void
@@ -56,6 +57,7 @@ function ProposalStartForm({
   uploading = false,
   submitting = false,
   materials,
+  sampleBriefs,
   onConfigureModel,
   onUploadReferences,
   onUploadDraft,
@@ -64,8 +66,8 @@ function ProposalStartForm({
   const { t } = useTranslation()
   const id = useId()
   const [intake, setIntake] = usePersistentState<LocalIntake>(
-    `autoproposal:start:v1:${workspaceId}`,
-    { kind: "idea", briefs: {}, paths: {} },
+    sampleBriefs ? null : `autoproposal:start:v1:${workspaceId}`,
+    { kind: "idea", briefs: sampleBriefs ?? {}, paths: {} },
   )
   const kind =
     startingPoints.find((option) => option.kind === intake?.kind)?.kind ??
@@ -90,6 +92,40 @@ function ProposalStartForm({
     onStart({ kind, brief: [brief.trim(), files].filter(Boolean).join("\n\n") })
   }
 
+  const footer = (!modelReady || kind) && (
+    <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t border-border/65 pt-3">
+      {!modelReady ? (
+        <>
+          <p className="min-w-0 flex-1 basis-48 text-xs leading-5 text-muted-foreground">
+            {t(`${startKey}.modelHint`)}
+          </p>
+          <Button
+            type="button"
+            variant={kind ? "default" : "outline"}
+            className="h-auto min-h-10 max-w-full whitespace-normal"
+            disabled={submitting}
+            onClick={onConfigureModel}
+          >
+            <SlidersHorizontal aria-hidden="true" />
+            {t(`${startKey}.configureModel`)}
+          </Button>
+        </>
+      ) : (
+        <Button
+          type="submit"
+          className="h-auto min-h-10 max-w-full whitespace-normal"
+          disabled={!canStart}
+        >
+          {submitting && (
+            <Loader2 aria-hidden="true" className="motion-safe:animate-spin" />
+          )}
+          {t(`${startKey}.${submitting ? "submitting" : "submit"}`)}
+          {!submitting && <ArrowRight aria-hidden="true" />}
+        </Button>
+      )}
+    </div>
+  )
+
   return (
     <section
       aria-labelledby={`${id}-title`}
@@ -104,7 +140,7 @@ function ProposalStartForm({
           {t(`${startKey}.title`)}
         </h2>
         <p className="max-w-prose text-sm leading-5 text-pretty text-muted-foreground">
-          {t(`${startKey}.description`)}
+          {sampleBriefs?.description ?? t(`${startKey}.description`)}
         </p>
       </header>
 
@@ -160,7 +196,10 @@ function ProposalStartForm({
         </fieldset>
 
         {kind && (
-          <div className="min-w-0 space-y-3">
+          <div
+            data-proposal-start-brief={sampleBriefs ? "" : undefined}
+            className="min-w-0 space-y-3"
+          >
             <div className="space-y-2">
               <Label htmlFor={`${id}-brief`}>
                 {t(`${startKey}.${kind}.label`)}
@@ -175,6 +214,7 @@ function ProposalStartForm({
                 id={`${id}-brief`}
                 aria-describedby={`${id}-brief-hint`}
                 rows={3}
+                readOnly={Boolean(sampleBriefs)}
                 value={brief}
                 disabled={submitting}
                 className="bg-muted/25"
@@ -233,64 +273,33 @@ function ProposalStartForm({
               </fieldset>
             )}
 
-            <Button
-              type="button"
-              variant="outline"
-              className="h-auto min-h-10 max-w-full whitespace-normal"
-              disabled={uploading || submitting}
-              onClick={kind === "draft" ? onUploadDraft : onUploadReferences}
-            >
-              {uploading ? (
-                <Loader2
-                  aria-hidden="true"
-                  className="motion-safe:animate-spin"
-                />
-              ) : (
-                <Upload aria-hidden="true" />
-              )}
-              {t(
-                `${startKey}.${uploading ? "uploading" : kind === "draft" ? "uploadDraft" : "uploadReferences"}`,
-              )}
-            </Button>
-          </div>
-        )}
-
-        {(!modelReady || kind) && (
-          <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t border-border/65 pt-3">
-            {!modelReady ? (
-              <>
-                <p className="min-w-0 flex-1 basis-48 text-xs leading-5 text-muted-foreground">
-                  {t(`${startKey}.modelHint`)}
-                </p>
-                <Button
-                  type="button"
-                  variant={kind ? "default" : "outline"}
-                  className="h-auto min-h-10 max-w-full whitespace-normal"
-                  disabled={submitting}
-                  onClick={onConfigureModel}
-                >
-                  <SlidersHorizontal aria-hidden="true" />
-                  {t(`${startKey}.configureModel`)}
-                </Button>
-              </>
+            {sampleBriefs ? (
+              footer
             ) : (
               <Button
-                type="submit"
+                type="button"
+                variant="outline"
                 className="h-auto min-h-10 max-w-full whitespace-normal"
-                disabled={!canStart}
+                disabled={uploading || submitting}
+                onClick={kind === "draft" ? onUploadDraft : onUploadReferences}
               >
-                {submitting && (
+                {uploading ? (
                   <Loader2
                     aria-hidden="true"
                     className="motion-safe:animate-spin"
                   />
+                ) : (
+                  <Upload aria-hidden="true" />
                 )}
-                {t(`${startKey}.${submitting ? "submitting" : "submit"}`)}
-                {!submitting && <ArrowRight aria-hidden="true" />}
+                {t(
+                  `${startKey}.${uploading ? "uploading" : kind === "draft" ? "uploadDraft" : "uploadReferences"}`,
+                )}
               </Button>
             )}
           </div>
         )}
+
+        {!sampleBriefs && footer}
       </form>
     </section>
   )

@@ -35,4 +35,6 @@ openspec
 *.pdf
 # Keep the verified, read-only proposal template samples in backend images.
 !src/backend/app/templates/proposal_templates/*/sample.pdf
+# Include the offline research walkthrough proofs in the frontend image.
+!src/frontend/public/demo/proposal/*.pdf
 *.zip

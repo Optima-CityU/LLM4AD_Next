@@ -43,6 +43,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { usePaperServices } from "@/hooks/paperServices"
 import {
   LEGACY_PROPOSAL_WRITING_LOG_PATH,
   PROPOSAL_WRITING_LOG_PATH,
@@ -139,6 +140,7 @@ export default function ProposalFilesWorkspace({
   canDelete: (path: string, isDirectory: boolean) => boolean
 }) {
   const { t } = useTranslation()
+  const { local } = usePaperServices()
   const manifest = activeSource?.manifest ?? EMPTY_MANIFEST
   const visibleManifest = useMemo(
     () => manifest.filter((path) => !WRITING_LOG_PATHS.has(path)),
@@ -191,7 +193,7 @@ export default function ProposalFilesWorkspace({
     }
   }
   const actions = (entry: string, isDirectory: boolean) => {
-    if (!activeSource) return null
+    if (!activeSource || local) return null
 
     const items: EntryAction[] = isDirectory
       ? [
@@ -301,6 +303,7 @@ export default function ProposalFilesWorkspace({
           right={
             <>
               <ArtifactIconButton
+                data-proposal-history=""
                 icon={History}
                 title={t("paper.history.title")}
                 onClick={(event) => {

@@ -3,12 +3,9 @@ import { Check, Copy, PencilLine, Plus, Trash2 } from "lucide-react"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-
 import {
   ApiError,
-  Llm4AdPapersService,
   type PaperRegion,
-  PaperRegionsService,
   type PaperReviewResponse,
   type PaperWorkspaceDetail,
 } from "@/client"
@@ -45,6 +42,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
+import { usePaperServices } from "@/hooks/paperServices"
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard"
 import {
   paperWorkspaceKeys,
@@ -70,7 +68,9 @@ function useDraft<T>(workspace: PaperWorkspaceDetail, target: string) {
     workspace.active_source_version_id,
     target,
   ])
+  const { local } = usePaperServices()
   const [draft, set] = useState<T | null>(() => {
+    if (local) return null
     try {
       return JSON.parse(sessionStorage.getItem(name) ?? "null")
     } catch {
@@ -79,6 +79,7 @@ function useDraft<T>(workspace: PaperWorkspaceDetail, target: string) {
   })
   const setDraft = (next: T | null) => {
     set(next)
+    if (local) return
     try {
       if (next) sessionStorage.setItem(name, JSON.stringify(next))
       else sessionStorage.removeItem(name)
@@ -134,6 +135,7 @@ export function useRebuttalEditor({
 }) {
   const { t } = useTranslation()
   const context = usePaperRegionWorkbench()
+  const { local } = usePaperServices()
   const update = useUpdateReviewerFeedback(workspace.id)
   const [draft, setDraft] = useDraft<Edit>(workspace, `edit:${id}`)
   const [error, setError] = useState<"conflict" | "actionFailed" | null>(null)
@@ -145,7 +147,10 @@ export function useRebuttalEditor({
     draft && (revision !== draft.revision || error === "conflict"),
   )
   const canEdit = Boolean(
-    revision && current !== undefined && (metadata || context),
+    revision &&
+      current !== undefined &&
+      (metadata || context) &&
+      (!local || region?.kind === "rebuttal_entry"),
   )
   const changed =
     draft &&
@@ -330,10 +335,10 @@ export function RebuttalArchive({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const { regions } = usePaperServices()
   const query = useQuery({
     queryKey: ["rebuttal-review-source", workspaceId, reviewId, version],
-    queryFn: () =>
-      PaperRegionsService.getReviewSource({ workspaceId, reviewId, version }),
+    queryFn: () => regions.getReviewSource({ workspaceId, reviewId, version }),
     enabled: open,
     staleTime: Infinity,
     retry: false,
@@ -399,10 +404,21 @@ export function RebuttalManualField({
   )
 }
 
+export type ReviewTemplate = {
+  draft: PaperReviewDraft
+  restoreLabel: string
+  hint: string
+  valid: (draft: PaperReviewDraft) => boolean
+}
+
 export function RebuttalAddReport({
   workspace,
+  template,
+  disabledReason,
 }: {
   workspace: PaperWorkspaceDetail
+  template?: ReviewTemplate
+  disabledReason?: string
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -418,7 +434,8 @@ export function RebuttalAddReport({
         <button
           type="button"
           data-testid="rebuttal-add-review"
-          disabled={!workspace.active_source_version_id}
+          disabled={!workspace.active_source_version_id || !!disabledReason}
+          title={disabledReason}
           className="rb-action rb-outline rb-add"
         >
           <Plus aria-hidden="true" />
@@ -427,6 +444,7 @@ export function RebuttalAddReport({
       </DialogTrigger>
       {open && (
         <ReviewForm
+          template={template}
           workspace={workspace}
           saving={saving}
           setSaving={setSaving}
@@ -439,12 +457,14 @@ export function RebuttalAddReport({
 
 /** Pin the draft and the confirmation to the source the author saw on opening. */
 function ReviewForm({
+  template,
   workspace,
   saving,
   setSaving,
   close,
 }: {
   workspace: PaperWorkspaceDetail
+  template?: ReviewTemplate
   saving: boolean
   setSaving: (value: boolean) => void
   close: () => void
@@ -453,7 +473,10 @@ function ReviewForm({
   const client = useQueryClient()
   const context = usePaperRegionWorkbench()
   const [basis] = useState(workspace)
-  const [draft, setDraft] = useDraft<PaperReviewDraft>(basis, "add-review")
+  const { papers } = usePaperServices()
+  const [saved, setDraft] = useDraft<PaperReviewDraft>(basis, "add-review")
+  const draft = saved ?? template?.draft
+  const invalid = !!(draft && template && !template.valid(draft))
   const create = useAttachReviewerFeedback(basis.id)
   const dialog = useRef<HTMLDivElement>(null)
   const lock = useRef(false)
@@ -462,7 +485,7 @@ function ReviewForm({
   const { source, version } = rebuttalMaterials(basis)
   const stale = conflicted || version !== rebuttalMaterials(workspace).version
   const disabled =
-    saving || stale || !draft?.label.trim() || !draft.content.trim()
+    invalid || saving || stale || !draft?.label.trim() || !draft.content.trim()
 
   const conflict = () => {
     setConflicted(true)
@@ -479,7 +502,7 @@ function ReviewForm({
     try {
       // Versioned workspaces can change in another tab between opening and confirming.
       if (basis.source_versions) {
-        const fresh = await Llm4AdPapersService.getWorkspace({
+        const fresh = await papers.getWorkspace({
           workspaceId: basis.id,
         })
         if (!dialog.current?.isConnected) return
@@ -510,6 +533,7 @@ function ReviewForm({
   return (
     <DialogContent
       contentRef={dialog}
+      data-testid="rebuttal-review-form"
       showCloseButton={!saving}
       className="max-h-[92dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-4xl"
     >
@@ -519,6 +543,22 @@ function ReviewForm({
           {t("paper.rebuttal.addReviewDescription")}
         </DialogDescription>
       </DialogHeader>
+      {template && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-sm">
+          <span className={invalid ? "text-destructive" : undefined}>
+            {template.hint}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={saving}
+            data-testid="rebuttal-insert-review"
+            onClick={() => setDraft(template.draft)}
+          >
+            {template.restoreLabel}
+          </Button>
+        </div>
+      )}
       <RebuttalLiveEditor content={draft?.content ?? ""}>
         <PaperReviewFields
           value={draft ?? { label: "", title: "", content: "" }}
@@ -541,7 +581,11 @@ function ReviewForm({
         <Button variant="outline" disabled={saving} onClick={close}>
           {t("common.cancel")}
         </Button>
-        <Button disabled={disabled} onClick={() => void save()}>
+        <Button
+          data-testid="rebuttal-save-review"
+          disabled={disabled}
+          onClick={() => void save()}
+        >
           {saving
             ? t("paper.flowFiles.saving")
             : t("paper.rebuttal.saveReview")}
@@ -562,6 +606,8 @@ export function RebuttalDeleteReport({
   const context = usePaperRegionWorkbench()
   const remove = useDeleteReviewerFeedback(workspaceId)
   const [open, setOpen] = useState(false)
+  const { local } = usePaperServices()
+  if (local) return null
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>

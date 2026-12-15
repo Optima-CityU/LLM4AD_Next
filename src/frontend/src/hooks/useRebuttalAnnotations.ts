@@ -6,14 +6,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-
 import {
   ApiError,
   type PaperAnnotationBatch,
-  PaperRegionsService,
   type PaperWorkspaceDetail,
 } from "@/client"
 import { usePaperRegionWorkbench } from "@/components/Paper/PaperRegionWorkbench"
+import { localAnnotationError, usePaperServices } from "@/hooks/paperServices"
 import type { PaperRegionAgentRequest } from "@/lib/paperRegions"
 import {
   type AnnotationDraft,
@@ -60,6 +59,7 @@ export function useRebuttalAnnotations(
   regionId?: string,
 ) {
   const { workspaceId, workspace, onRequestAgent } = props
+  const { regions: service, local } = usePaperServices()
   const provider = usePaperRegionWorkbench()
   const context =
     provider?.workspaceId === workspaceId &&
@@ -100,7 +100,7 @@ export function useRebuttalAnnotations(
       : stored
   }, [scope, previous])
   const draft = useSyncExternalStore(subscribe, read, read)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | Error | null>(null)
   const [pending, setPending] = useState(false)
   const busy = useRef(false)
   const live = useRef(false)
@@ -135,9 +135,10 @@ export function useRebuttalAnnotations(
       return live.current
     } catch (cause) {
       setError(
-        cause instanceof ApiError && [404, 409, 422].includes(cause.status)
-          ? "conflict"
-          : "failed",
+        localAnnotationError(local, cause) ??
+          (cause instanceof ApiError && [404, 409, 422].includes(cause.status)
+            ? "conflict"
+            : "failed"),
       )
       return false
     } finally {
@@ -169,7 +170,7 @@ export function useRebuttalAnnotations(
       // A lost reply followed by a reload must retry the same command.
       if (readProposalAnnotations(scope).stamp === "initial")
         writeProposalAnnotations(scope, preview)
-      const batch = await PaperRegionsService.createAnnotationBatch({
+      const batch = await service.createAnnotationBatch({
         workspaceId,
         requestBody,
       })
@@ -197,11 +198,11 @@ export function useRebuttalAnnotations(
     return run(async () => {
       const target = { workspaceId, batchId: batch.id }
       const receipt = selected
-        ? await PaperRegionsService.applyAnnotationBatch({
+        ? await service.applyAnnotationBatch({
             ...target,
             requestBody: { annotation_ids: selected },
           })
-        : await PaperRegionsService.rejectAnnotationBatch(target)
+        : await service.rejectAnnotationBatch(target)
       // An older cross-review batch closes atomically. Return leftovers to
       // their owners without including them in this response's next request.
       for (const id of new Set(receipt.items.map((item) => item.region_id))) {

@@ -65,12 +65,14 @@ import { buildRebuttalTree } from "@/lib/rebuttalTree"
 import RebuttalDiscussion, {
   type DiscussionDraft,
   handlePassageHomeEnd,
+  type SamplePassage,
 } from "./RebuttalDiscussion"
 import "./RebuttalAnnotations.css"
 
 const ns = "paper.rebuttalNotes"
 type Props = RebuttalScope & {
   discussionDrafts?: Map<string, DiscussionDraft>
+  samplePassages?: SamplePassage[]
   onAsk?: (prompt: string) => boolean
   renderReplyActions?: (region: PaperRegion) => ReactNode
   target: { region: PaperRegion; key: number } | null
@@ -968,6 +970,7 @@ const consumedTargets = new WeakSet<NonNullable<Props["target"]>>()
 function NotesPanel({
   target,
   onAsk,
+  samplePassages,
   discussionDrafts,
   renderReplyActions,
   lastKey,
@@ -1085,6 +1088,7 @@ function NotesPanel({
               size="icon-sm"
               variant="ghost"
               aria-label={t(`${ns}.close`)}
+              data-testid="rebuttal-notes-close"
             >
               <X aria-hidden="true" />
             </Button>
@@ -1113,13 +1117,20 @@ function NotesPanel({
           )
         )}
         {notes.error && (
-          <p role="alert" className="rebuttal-notes-status">
-            {t(`${ns}.${notes.error}`)}
+          <p
+            role="alert"
+            data-demo-error={notes.error instanceof Error || undefined}
+            className="rebuttal-notes-status"
+          >
+            {notes.error instanceof Error
+              ? notes.error.message
+              : t(`${ns}.${notes.error}`)}
           </p>
         )}
         {screen &&
           (screen.kind === "discussion" && onAsk ? (
             <RebuttalDiscussion
+              samplePassages={samplePassages}
               key={JSON.stringify([screen.region.id, screen.region.revision])}
               region={screen.region}
               questions={details?.questions}

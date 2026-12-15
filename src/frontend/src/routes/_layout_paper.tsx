@@ -32,7 +32,10 @@ import {
 } from "@/components/ui/dropdown-menu"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
 import { PaperHeaderContext } from "@/hooks/usePaperHeader"
-import { parseResearchWorkspaceMode } from "@/lib/researchWorkspace"
+import {
+  parseResearchWorkspaceMode,
+  researchDemoMode,
+} from "@/lib/researchWorkspace"
 import { GITHUB_ISSUES_URL } from "@/lib/siteMetadata"
 import { getInitials } from "@/utils"
 
@@ -56,9 +59,11 @@ function PaperLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const router = useRouterState()
-  const researchWorkspaceMode = parseResearchWorkspaceMode(
-    new URLSearchParams(router.location.searchStr).get("mode"),
-  )
+  const researchWorkspaceMode =
+    researchDemoMode(router.location.pathname) ??
+    parseResearchWorkspaceMode(
+      new URLSearchParams(router.location.searchStr).get("mode"),
+    )
   const [headerCenter, setHeaderCenter] = useState<ReactNode>(null)
   const [headerRight, setHeaderRight] = useState<ReactNode>(null)
   const [manualOpen, setManualOpen] = useState(false)

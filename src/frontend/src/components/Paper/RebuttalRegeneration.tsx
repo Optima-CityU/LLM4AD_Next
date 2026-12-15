@@ -2,11 +2,7 @@ import { History, LoaderCircle, RotateCcw } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import {
-  ApiError,
-  type PaperRegenerationResult,
-  PaperRegionsService,
-} from "@/client"
+import { ApiError, type PaperRegenerationResult } from "@/client"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -17,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { usePaperServices } from "@/hooks/paperServices"
 import type { RebuttalTree } from "@/lib/rebuttalTree"
 import { usePaperRegionWorkbench } from "./PaperRegionWorkbench"
 import type { useRebuttalStance } from "./RebuttalStance"
@@ -33,6 +30,7 @@ const key = "paper.regeneration."
 /** Preview by stable report ID. Only an explicit confirmation may mutate and dispatch. */
 export function RebuttalRegeneration({ tree, actions, stance }: Props) {
   const { t } = useTranslation()
+  const { regions } = usePaperServices()
   const context = usePaperRegionWorkbench()
   const { workspace, assistantBusy } = actions
   const source = workspace.active_source_version_id
@@ -60,7 +58,7 @@ export function RebuttalRegeneration({ tree, actions, stance }: Props) {
   useEffect(() => {
     if (!source || !selection) return
     let current = true
-    const request = PaperRegionsService.regenerateRebuttal({
+    const request = regions.regenerateRebuttal({
       workspaceId: workspace.id,
       requestBody: {
         source_version_id: source,
@@ -80,9 +78,10 @@ export function RebuttalRegeneration({ tree, actions, stance }: Props) {
       })
     return () => {
       current = false
-      request.cancel()
+      if ("cancel" in request && typeof request.cancel === "function")
+        request.cancel()
     }
-  }, [workspace.id, source, selection])
+  }, [workspace.id, source, selection, regions])
 
   const checkScope = (plan: PaperRegenerationResult) =>
     scope
@@ -104,7 +103,7 @@ export function RebuttalRegeneration({ tree, actions, stance }: Props) {
     locked.current = true
     setPending(true)
     try {
-      const receipt = await PaperRegionsService.regenerateRebuttal({
+      const receipt = await regions.regenerateRebuttal({
         workspaceId: workspace.id,
         requestBody: {
           source_version_id: source,
@@ -157,8 +156,10 @@ export function RebuttalRegeneration({ tree, actions, stance }: Props) {
           className="rf-icon rf-regenerate"
           data-testid="rebuttal-regenerate"
           aria-label={t(key + "title")}
-          title={t(key + "title")}
-          disabled={assistantBusy || !context?.query.data}
+          title={actions.readOnlyHint ?? t(key + "title")}
+          disabled={
+            !!actions.readOnlyHint || assistantBusy || !context?.query.data
+          }
         >
           <RotateCcw aria-hidden="true" />
           <span>{t(key + "short")}</span>

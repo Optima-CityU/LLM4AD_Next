@@ -1,7 +1,7 @@
 import { ArrowUpRight, FileText, PenLine, Sparkles } from "lucide-react"
 import { useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { ApiError, type PaperMetadata, PaperRegionsService } from "@/client"
+import { ApiError, type PaperMetadata } from "@/client"
 import { PAPER_DIRECTORY_MARKER } from "@/components/Common/SourceNavigator"
 import { Button } from "@/components/ui/button"
 import {
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { usePaperServices } from "@/hooks/paperServices"
 import type { RebuttalTree } from "@/lib/rebuttalTree"
 import { usePaperRegionWorkbench } from "./PaperRegionWorkbench"
 import { RebuttalMarkdown } from "./RebuttalMarkdown"
@@ -91,6 +92,7 @@ function CorrectionForm({
   close,
 }: Props & { close: () => void }) {
   const { t } = useTranslation()
+  const { regions } = usePaperServices()
   const context = usePaperRegionWorkbench()
   const uid = useId()
   const [basis] = useState(metadata)
@@ -117,7 +119,7 @@ function CorrectionForm({
     setPending(true)
     setFailure("")
     try {
-      await PaperRegionsService.patchPaperMetadata({
+      await regions.patchPaperMetadata({
         workspaceId: actions.workspace.id,
         requestBody: {
           source_version_id: sourceId,
@@ -248,7 +250,8 @@ export function MetadataEditor(props: Props) {
         className="rf-icon"
         type="button"
         aria-label={label}
-        title={label}
+        title={props.actions.readOnlyHint ?? label}
+        disabled={!!props.actions.readOnlyHint}
         data-testid="paper-metadata-edit"
         onClick={() => setEditor(true)}
       >

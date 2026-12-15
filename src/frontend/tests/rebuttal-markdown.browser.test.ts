@@ -152,6 +152,8 @@ async function open(
   })
   page.on("pageerror", (error) => unexpected.push(error.message))
   await page.addInitScript((narrow) => {
+    // Only the app owns the session. Chromium's embedded PDF viewer has an opaque origin.
+    if (window !== window.top) return
     localStorage.setItem("access_token", "fixture")
     localStorage.setItem("llm4ad-language", narrow ? "zh" : "en")
     if (narrow)

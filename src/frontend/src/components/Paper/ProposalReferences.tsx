@@ -13,8 +13,8 @@ import {
   MARKDOWN_REMARK_PLUGINS,
 } from "@/components/markdown/markdownComponents"
 import { Button } from "@/components/ui/button"
+import { usePaperServices } from "@/hooks/paperServices"
 import { rehypeProposalSelection } from "@/lib/proposalTextSelection"
-import { authFetch } from "@/utils/auth"
 import { downloadHistoryFile, revisionFileUrl } from "./history/historyApi"
 import { useProposalMarkdownComponents } from "./ProposalDocumentPreview"
 
@@ -108,6 +108,7 @@ export function ProposalFileDownload({
   path: string
   label: string
 }) {
+  const { fetch: request } = usePaperServices()
   const { t } = useTranslation()
   return (
     <Button
@@ -120,6 +121,7 @@ export function ProposalFileDownload({
           workspaceId,
           `source:${sourceVersionId}`,
           `source/${path}`,
+          request,
         ).catch(() =>
           toast.error(t("paper.proposalDocument.attachmentUnavailable")),
         )
@@ -233,6 +235,7 @@ function ReferenceAsset({
   const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(
     null,
   )
+  const { fetch: authFetch } = usePaperServices()
   const asset = useQuery({
     queryKey: ["paper-proposal-reference", url],
     queryFn: async ({ signal }) => {

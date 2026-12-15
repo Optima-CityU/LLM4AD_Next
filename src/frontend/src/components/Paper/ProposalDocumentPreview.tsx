@@ -9,9 +9,9 @@ import {
 import { ProposalChapterPicker } from "@/components/Paper/ProposalResultsDock"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { usePaperServices } from "@/hooks/paperServices"
 import type { useProposalRender } from "@/hooks/useProposalRender"
 import type { ProposalChapter } from "@/lib/proposalDocument"
-import { authFetch } from "@/utils/auth"
 import { proposalReviewErrorKey } from "./proposalReviewState"
 
 /** Prefer the canonical document while retaining existing Typst entry points. */
@@ -114,6 +114,7 @@ function ProposalImage({
   title?: string
 }) {
   const { t } = useTranslation()
+  const { fetch: authFetch } = usePaperServices()
   const path = proposalAssetPath(entryPath, src)
   const revision = JSON.stringify([
     workspaceId,
@@ -195,6 +196,7 @@ function ProposalAttachment({
   children: ReactNode
 }) {
   const { t } = useTranslation()
+  const { fetch: authFetch } = usePaperServices()
   const [failed, setFailed] = useState(false)
   const [pending, setPending] = useState(false)
   const url = sourceAssetUrl(workspaceId, sourceVersionId, path)
@@ -412,6 +414,7 @@ export function ProposalLayoutPreview({
     revision: string
     url: string
   } | null>(null)
+  const { fetch: authFetch } = usePaperServices()
   const pdf = useQuery({
     queryKey: ["paper-proposal-pdf", revision, result?.pdf_url],
     queryFn: async ({ signal }) => {

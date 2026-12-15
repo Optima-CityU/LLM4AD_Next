@@ -25,12 +25,8 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 import { Group, Panel, Separator, usePanelRef } from "react-resizable-panels"
-import {
-  ApiError,
-  type PaperMetadata,
-  type PaperRegion,
-  PaperRegionsService,
-} from "@/client"
+import { ApiError, type PaperMetadata, type PaperRegion } from "@/client"
+import { usePaperServices } from "@/hooks/paperServices"
 import { buildCitationIndex } from "@/lib/rebuttalCitations"
 import {
   activeMetadata,
@@ -89,6 +85,7 @@ export function ReplyCheck({
 }) {
   const { t } = useTranslation()
   const current = usePaperRegionWorkbench()
+  const { regions } = usePaperServices()
   const [saving, setSaving] = useState(false)
   const [issue, error] = useState("")
   const lock = useRef(false)
@@ -106,7 +103,7 @@ export function ReplyCheck({
     setSaving(true)
     error("")
     try {
-      await PaperRegionsService.setReplyCheck({
+      await regions.setReplyCheck({
         workspaceId,
         requestBody: {
           region_id: region.id,
@@ -241,6 +238,7 @@ function Inspector({
             <button
               type="button"
               className="rf-icon"
+              data-rebuttal-move="previous"
               disabled={!index}
               aria-label={t(`${key}previous`)}
               onClick={() => move(neighbors[index - 1])}
@@ -250,6 +248,7 @@ function Inspector({
             <button
               type="button"
               className="rf-icon"
+              data-rebuttal-move="next"
               disabled={index >= neighbors.length - 1}
               aria-label={t(`${key}following`)}
               onClick={() => move(neighbors[index + 1])}
@@ -362,7 +361,8 @@ export function RebuttalStudio({
 
   const write: FlowText = (k, f) => t(`paper.reviewWriting.${k}`, f)
   const snapshot = context?.query.data
-  const stance = useRebuttalStance(workspace.id)
+  const { local } = usePaperServices()
+  const stance = useRebuttalStance(workspace.id, actions.stance)
   const citations = useMemo(
     () =>
       buildCitationIndex(tree, model, snapshot, t("paper.replyStance.chair")),
@@ -399,6 +399,7 @@ export function RebuttalStudio({
       ? [...model.reports.keys()]
       : model.items.map((point) => point.id))
 
+  const { onNodeChange } = actions
   const open = useCallback(
     (target: string, group?: string) => {
       previewPanel.current?.expand()
@@ -412,23 +413,35 @@ export function RebuttalStudio({
       }
       setView("node")
       setFocus(group)
-      choose(
+      const next =
         work.documents.has(target) || target === "chair"
           ? target
-          : model.resolve(target),
-      )
+          : model.resolve(target)
+      choose(next)
+      onNodeChange?.(next)
       bumpLocate((n) => n + 1)
     },
-    [model, previewPanel, work.documents],
+    [model, previewPanel, work.documents, onNodeChange],
   )
+  const ask = (
+    action: "assemble" | "chair" | "analyze",
+    prompt: string,
+    reviewId?: string,
+  ) =>
+    actions.onWrite
+      ? actions.onWrite(action, prompt, reviewId)
+      : actions.onAsk(prompt)
   const askForDocument = (reviewId: string) =>
-    actions.onAsk(
+    ask(
+      "assemble",
       stance.prompt(write("assemblyPrompt", { id: reviewId }), false),
+      reviewId,
     )
   const trigger = () => {
     switch (work.action) {
       case "analyze":
-        actions.onAsk(
+        ask(
+          "analyze",
           stance.prompt(
             write("analysisPrompt", { ids: work.analyze.join(", ") }),
             true,
@@ -443,7 +456,7 @@ export function RebuttalStudio({
         if (work.check) open(work.check.id)
         break
       case "chair":
-        if (actions.onAsk(stance.prompt(write("chairPrompt"), true)))
+        if (ask("chair", stance.prompt(write("chairPrompt"), true)))
           open("chair")
         break
       case "open-chair":
@@ -557,7 +570,13 @@ export function RebuttalStudio({
             onOpenSource={actions.onOpenSource}
             onHistory={actions.onHistory}
           />
-          <RebuttalAddReport workspace={workspace} />
+          <RebuttalAddReport
+            workspace={workspace}
+            template={actions.reviewTemplate}
+            disabledReason={
+              actions.reviewTemplate ? undefined : actions.readOnlyHint
+            }
+          />
         </header>
         <div className="rf-bar">
           <b className="rf-graph-title">
@@ -602,9 +621,12 @@ export function RebuttalStudio({
                   data-testid="rebuttal-primary"
                   data-action={work.action}
                   className="rb-action rf-primary"
-                  disabled={!!actions.assistantBusy && generating}
+                  disabled={
+                    (!!actions.assistantBusy && generating) ||
+                    !!actions.reviewTemplate
+                  }
                   onClick={trigger}
-                  title={primaryText}
+                  title={actions.reviewTemplate?.hint ?? primaryText}
                 >
                   {work.action === "check" ? (
                     <ArrowRight />
@@ -659,10 +681,11 @@ export function RebuttalStudio({
           </div>
         )}
         <Group className="rf-board" orientation="vertical">
-          <Panel id={plotId} defaultSize="43%" minSize="24%">
+          <Panel id={plotId} defaultSize={local ? "50%" : "43%"} minSize="24%">
             <div className="rf-plot">
               <RebuttalFlowCanvas
-                scope={storage}
+                scope={local ? null : storage}
+                fitOverview={local}
                 branches={work.branches}
                 chair={work.chair}
                 paperTitle={paperTitle}
@@ -677,8 +700,8 @@ export function RebuttalStudio({
           <Panel
             id={detailsId}
             panelRef={previewPanel}
-            defaultSize="57%"
-            minSize="32%"
+            defaultSize={local ? "50%" : "57%"}
+            minSize={local ? "13rem" : "32%"}
             collapsible
             onResize={({ inPixels }) => setVisible(inPixels > 0)}
           >

@@ -24,10 +24,18 @@ import {
   proposalReviewUpgradeAvailable,
 } from "./proposalReviewState"
 
+export type ProposalTemplateView = Omit<
+  ProposalTemplatesController,
+  "apply"
+> & {
+  apply: Pick<ProposalTemplatesController["apply"], "isPending" | "data">
+}
+
 /** Keep provisional values controlled by the review session across tab mounts. */
 export default function ProposalTemplateChooser({
   controller,
   title,
+  fixedMetadataHint,
   disabled,
   draft: controlledDraft,
   onDraftChange,
@@ -37,8 +45,9 @@ export default function ProposalTemplateChooser({
   onApply,
   onSample,
 }: {
-  controller: ProposalTemplatesController
+  controller: ProposalTemplateView
   title: string
+  fixedMetadataHint?: string
   disabled: boolean
   draft?: ProposalLayoutDraft
   onDraftChange?: (draft: ProposalLayoutDraft) => void
@@ -242,6 +251,7 @@ export default function ProposalTemplateChooser({
                           templateId={item.id}
                           version={item.version}
                           kind="sample.png"
+                          thumbnailUrl={item.sample_image_url}
                           thumbnail
                           title={item.name}
                         />
@@ -323,16 +333,18 @@ export default function ProposalTemplateChooser({
               {t("paper.templates.viewSample")}
               <ArrowUpRight />
             </Button>
-            <a
-              href={selected.upstream_url}
-              target="_blank"
-              rel="noreferrer"
-              title={t("paper.templates.source")}
-              className="inline-flex min-w-0 max-w-full items-center gap-1 text-primary hover:underline"
-            >
-              {t("paper.templates.source")}
-              <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
-            </a>
+            {selected.upstream_url && (
+              <a
+                href={selected.upstream_url}
+                target="_blank"
+                rel="noreferrer"
+                title={t("paper.templates.source")}
+                className="inline-flex min-w-0 max-w-full items-center gap-1 text-primary hover:underline"
+              >
+                {t("paper.templates.source")}
+                <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
+              </a>
+            )}
           </div>
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-1.5">
@@ -341,6 +353,7 @@ export default function ProposalTemplateChooser({
               </Label>
               <Input
                 id={`${chooserId}-title`}
+                readOnly={Boolean(fixedMetadataHint)}
                 value={draft.title}
                 maxLength={2000}
                 onChange={(event) => change({ title: event.target.value })}
@@ -353,12 +366,16 @@ export default function ProposalTemplateChooser({
                 </Label>
                 <Input
                   id={`${chooserId}-authors`}
+                  readOnly={Boolean(fixedMetadataHint)}
                   value={draft.authors}
                   onChange={(event) => change({ authors: event.target.value })}
                 />
               </div>
             )}
           </div>
+          {fixedMetadataHint && (
+            <p className="text-xs text-muted-foreground">{fixedMetadataHint}</p>
+          )}
           {upgrade ? (
             <p
               data-testid="proposal-template-upgrade"

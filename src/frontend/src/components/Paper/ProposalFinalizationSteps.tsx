@@ -53,7 +53,7 @@ export type ProposalFinalizationStepsProps = PdfReviewProps & {
   onChooseTemplate: () => void
   onViewDesign?: () => void
   onViewSample?: (id: string) => void
-  onRequestAssistant: (
+  onRequestAssistant?: (
     context: ProposalFinalizationContext,
   ) => void | Promise<void>
   onOpenPdf: () => void
@@ -149,7 +149,7 @@ function Finalization({
   }
   const request = (layoutRequest?: string) => {
     if (!revision || edited || saving) return
-    return onRequestAssistant({
+    return onRequestAssistant?.({
       ...revision,
       entryPaths: [...paths],
       reviewedPaths,
@@ -201,6 +201,7 @@ function Finalization({
               templateId={catalog.id}
               version={catalog.version}
               kind="sample.png"
+              thumbnailUrl={catalog.sample_image_url}
               title={catalog.name}
               thumbnail
             />
@@ -245,6 +246,7 @@ function Finalization({
           size="sm"
           variant="outline"
           disabled={saving}
+          data-testid="proposal-finalization-choose-template"
           onClick={onChooseTemplate}
         >
           <LayoutTemplate aria-hidden="true" />
@@ -327,7 +329,7 @@ function Finalization({
             needsTemplate={!applied}
             readingLayout={usesReadingLayout(applied)}
             onChangeTemplate={onChooseTemplate}
-            onRequestAssistant={request}
+            onRequestAssistant={onRequestAssistant && request}
           />
         )}
       </section>

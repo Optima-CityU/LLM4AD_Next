@@ -4,18 +4,21 @@ import { usePersistentState } from "@/hooks/usePersistentState"
 
 const key = "paper.replyStance."
 const levels = ["careful", "balanced", "assertive"] as const
-type Stance = (typeof levels)[number]
+export type Stance = (typeof levels)[number]
 const valid = (value: string): value is Stance =>
   levels.some((level) => level === value)
 
 /** Only explicit writing actions consume this workspace preference. */
-export function useRebuttalStance(workspace: string) {
+export function useRebuttalStance(
+  workspace: string,
+  controlled?: { value: Stance; onChange: (level: Stance) => void },
+) {
   const { t } = useTranslation()
   const [saved, set] = usePersistentState<string>(
-    "rebuttal:stance:v1:" + workspace,
+    controlled ? null : "rebuttal:stance:v1:" + workspace,
     "balanced",
   )
-  const level = valid(saved) ? saved : "balanced"
+  const level = controlled?.value ?? (valid(saved) ? saved : "balanced")
   const prompt = (task: string, withSources: boolean) =>
     [
       "[rebuttal-stance:" + level + "]",
@@ -38,7 +41,7 @@ export function useRebuttalStance(workspace: string) {
         orientation="horizontal"
         value={level}
         onValueChange={(value) => {
-          if (valid(value)) set(value)
+          if (valid(value)) (controlled?.onChange ?? set)(value)
         }}
       >
         {levels.map((value) => (
@@ -46,6 +49,11 @@ export function useRebuttalStance(workspace: string) {
             key={value}
             data-stance-option={value}
             value={value}
+            onClick={
+              controlled && value === level
+                ? () => controlled.onChange(value)
+                : undefined
+            }
             title={t(key + value + "Help")}
             aria-description={t(key + value + "Help")}
           >

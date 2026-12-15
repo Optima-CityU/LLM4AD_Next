@@ -103,6 +103,7 @@ import { ReplyCheck } from "@/components/Paper/RebuttalStudio"
 import RebuttalWorkbench from "@/components/Paper/RebuttalWorkbench"
 import ResearchAgentProgressPanel from "@/components/Paper/ResearchAgentProgressPanel"
 import TypstLivePreview from "@/components/Paper/TypstLivePreview"
+import ResearchDemoCard from "@/components/ResearchDemo/ResearchDemoCard"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -615,35 +616,51 @@ function PaperProjectManager({
 
   return (
     <>
-      <main className="flex h-full min-h-0 flex-col">
-        <div className="flex shrink-0 flex-wrap items-start gap-3 pb-4">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-primary/20 bg-primary/10 text-primary shadow-sm">
-                <ModeIcon className="size-5" />
-              </span>
-              <h1 className="text-xl font-semibold tracking-tight">
-                {t(`paper.workspace.navigation.${mode}`)}
-              </h1>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {t(`paper.workspace.modeDescription.${mode}`)}
-            </p>
+      <section
+        className="@container flex h-full min-h-0 flex-col"
+        aria-labelledby="research-list-title"
+      >
+        <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 pb-4">
+          <div className="flex min-w-0 items-center gap-2 @md:gap-2.5">
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-primary/20 bg-primary/10 text-primary shadow-sm @md:size-9">
+              <ModeIcon className="size-5" />
+            </span>
+            <h2
+              id="research-list-title"
+              className="text-lg font-semibold tracking-tight @md:text-xl"
+            >
+              {t(`paper.workspace.navigation.${mode}`)}
+            </h2>
           </div>
-          <Button onClick={startDesign}>
-            <Plus className="size-4" /> {t("paper.workspace.create")}
+          <Button
+            onClick={startDesign}
+            aria-label={t("paper.workspace.create")}
+            className="@max-md:gap-1 @max-md:has-[>svg]:px-2"
+          >
+            <Plus className="size-4" />
+            <span className="hidden @md:inline">
+              {t("paper.workspace.create")}
+            </span>
+            <span className="@md:hidden">{t("common.create")}</span>
           </Button>
+          <p className="col-span-full text-pretty text-sm text-muted-foreground">
+            {t(`paper.workspace.modeDescription.${mode}`)}
+          </p>
         </div>
         <div className="relative mb-4 max-w-sm shrink-0">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
+            aria-label={t("paper.workspace.search")}
             placeholder={t("paper.workspace.search")}
             className="pl-9"
           />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1">
+          {mode !== "algorithm" && !search.trim() && (
+            <ResearchDemoCard mode={mode} />
+          )}
           {workspacesQuery.isLoading ? (
             <div className="grid min-h-64 place-items-center">
               <Loader2 className="size-6 animate-spin text-primary" />
@@ -753,7 +770,7 @@ function PaperProjectManager({
             />
           )}
         </div>
-      </main>
+      </section>
       {mode !== "algorithm" && (
         <PaperProjectCreateDialog
           key={`${mode}:${createInstance}`}

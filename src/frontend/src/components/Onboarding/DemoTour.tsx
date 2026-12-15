@@ -1,36 +1,14 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 
 import type { DemoPhase } from "@/hooks/useDemoMode"
 import { setDemoPhase, useDemoState } from "@/hooks/useDemoMode"
 import { useEvolution } from "@/hooks/useEvolution"
 
-/**
- * Phase-driven walkthrough overlay for `/demo`.
- *
- * Three-layer overlay structure addresses leadership feedback #2 and #3:
- *
- *   z-9998: four invisible click-blocker rectangles surrounding the
- *           spotlight cutout. They absorb every click outside the
- *           highlighted region with `pointer-events: auto` and no
- *           background, so the user is forced to hit the highlighted
- *           target (or the in-tooltip Exit button).
- *   z-9999: a single full-screen SVG with a `<mask>` punching a hole
- *           where the spotlight is. Renders the dimming ring/glow without
- *           any seams between sibling divs and is `pointer-events: none`.
- *   z-10000: tooltip + inner pulse ring. Lives above everything and
- *           catches clicks on the in-tooltip controls (Got it / Back /
- *           Exit demo).
- *
- * Spotlight rect coords are quantized to device pixels via
- * `Math.round(value * dpr) / dpr` so the cutout aligns crisply on any
- * `devicePixelRatio` (HiDPI displays, OS scaling, browser zoom). A
- * `ResizeObserver` on the anchor element keeps the rect synced as
- * downstream layouts settle.
- */
+import { DemoTourOverlay } from "./DemoTourOverlay"
 
+/** Algorithm phases and navigation stay independent of the spotlight renderer. */
 interface Step {
   selector: string
   phase: DemoPhase
@@ -64,8 +42,7 @@ const STEPS: Step[] = [
     titleKey: "demoTour.create.title",
     contentKey: "demoTour.create.content",
     titleFallback: "Step 1 · Create a task",
-    contentFallback:
-      'Click "New task" to follow the full guided experience.',
+    contentFallback: 'Click "New task" to follow the full guided experience.',
     placement: "right",
   },
   {
@@ -174,102 +151,17 @@ const STEPS: Step[] = [
   },
 ]
 
-interface Rect {
-  top: number
-  left: number
-  width: number
-  height: number
-}
-
-const CUTOUT_PADDING = 6
-const TOOLTIP_WIDTH = 360
-const TOOLTIP_GAP = 14
-const VIEWPORT_MARGIN = 12
-
-function quantizeToDevicePixels(value: number, dpr: number): number {
-  if (!Number.isFinite(dpr) || dpr <= 0) return Math.round(value)
-  return Math.round(value * dpr) / dpr
-}
-
-function getRect(el: Element): Rect {
-  const r = el.getBoundingClientRect()
-  const dpr = typeof window !== "undefined" ? window.devicePixelRatio : 1
-  return {
-    top: quantizeToDevicePixels(r.top, dpr),
-    left: quantizeToDevicePixels(r.left, dpr),
-    width: quantizeToDevicePixels(r.width, dpr),
-    height: quantizeToDevicePixels(r.height, dpr),
-  }
-}
-
-function placeTooltip(
-  rect: Rect | null,
-  preferred: Step["placement"],
-  tooltipHeight: number,
-): { top: number; left: number } {
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  if (!rect) {
-    // Centered fallback for the final step (no anchor).
-    return {
-      top: Math.max(VIEWPORT_MARGIN, (vh - tooltipHeight) / 2),
-      left: Math.max(VIEWPORT_MARGIN, (vw - TOOLTIP_WIDTH) / 2),
-    }
-  }
-  let top = 0
-  let left = 0
-  switch (preferred ?? "bottom") {
-    case "top":
-      top = rect.top - TOOLTIP_GAP - tooltipHeight
-      left = rect.left + rect.width / 2 - TOOLTIP_WIDTH / 2
-      break
-    case "bottom":
-      top = rect.top + rect.height + TOOLTIP_GAP
-      left = rect.left + rect.width / 2 - TOOLTIP_WIDTH / 2
-      break
-    case "left":
-      top = rect.top + rect.height / 2 - tooltipHeight / 2
-      left = rect.left - TOOLTIP_GAP - TOOLTIP_WIDTH
-      break
-    case "right":
-      top = rect.top + rect.height / 2 - tooltipHeight / 2
-      left = rect.left + rect.width + TOOLTIP_GAP
-      break
-  }
-  left = Math.max(
-    VIEWPORT_MARGIN,
-    Math.min(left, vw - TOOLTIP_WIDTH - VIEWPORT_MARGIN),
-  )
-  top = Math.max(
-    VIEWPORT_MARGIN,
-    Math.min(top, vh - tooltipHeight - VIEWPORT_MARGIN),
-  )
-  return { top, left }
-}
-
 export default function DemoTour() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const demoState = useDemoState()
   const { activeTab } = useEvolution()
   const [subStepIdx, setSubStepIdx] = useState(0)
-  const [rect, setRect] = useState<Rect | null>(null)
-  const [pulseRect, setPulseRect] = useState<Rect | null>(null)
-  const [tooltipHeight, setTooltipHeight] = useState(200)
-  const [tooltipPos, setTooltipPos] = useState<{ top: number; left: number }>({
-    top: 0,
-    left: 0,
-  })
-  const tooltipRef = useRef<HTMLDivElement | null>(null)
 
-  // Reset sub-step when phase changes; clear stale rects so the overlay
-  // doesn't paint against an unmounted target while the new anchor is
-  // still settling.
+  // Start each phase at its first step.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only re-fire on phase change
   useEffect(() => {
     setSubStepIdx(0)
-    setRect(null)
-    setPulseRect(null)
   }, [demoState.phase])
 
   // IDE tab listener: completed-phase step 7 advances to step 8 the moment
@@ -291,141 +183,6 @@ export default function DemoTour() {
     const idx = Math.min(subStepIdx, matching.length - 1)
     return matching[idx] ?? null
   }, [demoState.phase, subStepIdx])
-
-  // Locate the current spotlight target. Uses ResizeObserver on the anchor
-  // for tight sync as layouts settle, plus resize/scroll fallbacks. Also
-  // re-measures at 150 / 350 / 650ms after first hit to catch the final
-  // bounds of elements mounting inside an animating container (Radix
-  // Dialog's zoom-in transform was the symptom that exposed this).
-  useEffect(() => {
-    if (!currentStep) return
-    setRect(null)
-    if (!currentStep.selector) {
-      // Final step has no anchor.
-      return
-    }
-    let cancelled = false
-    let attempts = 0
-    let observer: ResizeObserver | null = null
-    let observedEl: Element | null = null
-    const settleTimers: number[] = []
-
-    const measure = (el: Element) => {
-      const r = getRect(el)
-      if (r.width > 0 && r.height > 0 && !cancelled) {
-        setRect(r)
-      }
-    }
-    const scheduleSettle = (el: Element) => {
-      for (const delay of [150, 350, 650]) {
-        settleTimers.push(
-          window.setTimeout(() => {
-            if (!cancelled && document.contains(el)) measure(el)
-          }, delay),
-        )
-      }
-    }
-    const tick = () => {
-      if (cancelled) return
-      const el = document.querySelector(currentStep.selector)
-      if (el) {
-        measure(el)
-        scheduleSettle(el)
-        if (observer == null) {
-          observer = new ResizeObserver(() => {
-            if (observedEl) measure(observedEl)
-          })
-          observedEl = el
-          observer.observe(el)
-        }
-        return
-      }
-      attempts += 1
-      if (attempts < 40) window.setTimeout(tick, 100)
-    }
-    tick()
-
-    const onUpdate = () => {
-      const el = document.querySelector(currentStep.selector)
-      if (el) measure(el)
-      else if (!cancelled) setRect(null)
-    }
-    window.addEventListener("resize", onUpdate)
-    window.addEventListener("scroll", onUpdate, true)
-    return () => {
-      cancelled = true
-      for (const id of settleTimers) window.clearTimeout(id)
-      observer?.disconnect()
-      window.removeEventListener("resize", onUpdate)
-      window.removeEventListener("scroll", onUpdate, true)
-    }
-  }, [currentStep])
-
-  // Track the optional inner pulse target.
-  //
-  // Re-measure on a short schedule (150 / 350 / 650ms) after the first hit
-  // so we catch the final position of elements that mount inside an
-  // animating container (e.g. Radix Dialog's `data-[state=open]:zoom-in-95`
-  // transform — getBoundingClientRect at frame 0 returns the pre-animation
-  // bounds, which is what made the 1b pulse ring land off-target).
-  useEffect(() => {
-    setPulseRect(null)
-    if (!currentStep?.pulseSelector) return
-    const sel = currentStep.pulseSelector
-    let cancelled = false
-    let attempts = 0
-    let observer: ResizeObserver | null = null
-    let observedEl: Element | null = null
-    const settleTimers: number[] = []
-
-    const measure = (el: Element) => {
-      const r = getRect(el)
-      if (r.width > 0 && r.height > 0 && !cancelled) setPulseRect(r)
-    }
-    const scheduleSettle = (el: Element) => {
-      for (const delay of [150, 350, 650]) {
-        settleTimers.push(
-          window.setTimeout(() => {
-            if (!cancelled && document.contains(el)) measure(el)
-          }, delay),
-        )
-      }
-    }
-    const tick = () => {
-      if (cancelled) return
-      const el = document.querySelector(sel)
-      if (el) {
-        measure(el)
-        scheduleSettle(el)
-        if (observer == null) {
-          observer = new ResizeObserver(() => {
-            if (observedEl) measure(observedEl)
-          })
-          observedEl = el
-          observer.observe(el)
-        }
-        return
-      }
-      attempts += 1
-      if (attempts < 40) window.setTimeout(tick, 100)
-    }
-    tick()
-
-    const onUpdate = () => {
-      const el = document.querySelector(sel)
-      if (el) measure(el)
-      else if (!cancelled) setPulseRect(null)
-    }
-    window.addEventListener("resize", onUpdate)
-    window.addEventListener("scroll", onUpdate, true)
-    return () => {
-      cancelled = true
-      for (const id of settleTimers) window.clearTimeout(id)
-      observer?.disconnect()
-      window.removeEventListener("resize", onUpdate)
-      window.removeEventListener("scroll", onUpdate, true)
-    }
-  }, [currentStep])
 
   // Auto-advance to the next sub-step when its anchor appears in the DOM.
   useEffect(() => {
@@ -452,25 +209,7 @@ export default function DemoTour() {
     }
   }, [demoState.phase, subStepIdx])
 
-  // Reposition the tooltip whenever the spotlight or the tooltip itself
-  // changes size.
-  useEffect(() => {
-    if (!currentStep) return
-    setTooltipPos(placeTooltip(rect, currentStep.placement, tooltipHeight))
-  }, [rect, currentStep, tooltipHeight])
-
-  // Measure tooltip height after render so the clamp keeps it on-screen.
-  useEffect(() => {
-    if (!tooltipRef.current) return
-    const h = tooltipRef.current.getBoundingClientRect().height
-    if (h > 0 && Math.abs(h - tooltipHeight) > 1) setTooltipHeight(h)
-  })
-
   if (!currentStep) return null
-  // For anchored steps without a settled rect, suspend rendering so we
-  // never paint against an unmounted target. The final step has no anchor
-  // and renders even with `rect === null`.
-  if (currentStep.selector && !rect) return null
 
   const phaseIdx = PHASE_ORDER.indexOf(demoState.phase)
   const matching = STEPS.filter((s) => s.phase === demoState.phase)
@@ -481,9 +220,7 @@ export default function DemoTour() {
   const stepNumber = STEPS.indexOf(currentStep) + 1
   const isFinalStep = stepNumber === totalSteps
 
-  const canGoBack =
-    !currentStep.hideBack &&
-    (subStepIdx > 0 || phaseIdx > 0)
+  const canGoBack = !currentStep.hideBack && (subStepIdx > 0 || phaseIdx > 0)
 
   const handleAdvance = () => {
     if (isLastStepInPhase) {
@@ -524,306 +261,43 @@ export default function DemoTour() {
     navigate({ to: "/projects" })
   }
 
-  const isDark =
-    typeof document !== "undefined" &&
-    document.documentElement.classList.contains("dark")
-  const overlayBg = "rgba(0, 8, 24, 0.55)"
-  const ringColor = isDark
-    ? "rgba(0, 212, 255, 0.85)"
-    : "rgba(37, 99, 235, 0.9)"
-  const ringGlow = isDark
-    ? "rgba(0, 212, 255, 0.45)"
-    : "rgba(37, 99, 235, 0.35)"
-  const tooltipBorder = isDark
-    ? "rgba(0, 212, 255, 0.35)"
-    : "rgba(37, 99, 235, 0.25)"
-
-  // The cutout rectangle (with padding) — used by both the SVG mask
-  // visual and the four invisible click-blocker rectangles.
-  const cutout = rect
-    ? {
-        top: rect.top - CUTOUT_PADDING,
-        left: rect.left - CUTOUT_PADDING,
-        width: rect.width + CUTOUT_PADDING * 2,
-        height: rect.height + CUTOUT_PADDING * 2,
-      }
-    : null
-
-  const vw = typeof window !== "undefined" ? window.innerWidth : 1920
-  const vh = typeof window !== "undefined" ? window.innerHeight : 1080
-
-  return createPortal(
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 9998,
-        pointerEvents: "none",
-      }}
+  return (
+    <DemoTourOverlay
+      selector={currentStep.selector}
+      pulseSelector={currentStep.pulseSelector}
+      placement={currentStep.placement}
+      title={t(currentStep.titleKey, {
+        defaultValue: currentStep.titleFallback,
+      })}
+      body={t(currentStep.contentKey, {
+        defaultValue: currentStep.contentFallback,
+      })}
+      step={stepNumber}
+      total={totalSteps}
     >
-      {/* z-9998: invisible click-blocker rectangles surrounding the cutout.
-          Pure event sinks — no background, no visual. They sit underneath
-          the visual mask so the dimmed area looks seamless. When there is
-          no cutout (final step), a single full-screen blocker is rendered. */}
-      {cutout ? (
-        <>
-          <div
-            style={{
-              position: "fixed",
-              top: 0,
-              left: 0,
-              right: 0,
-              height: Math.max(0, cutout.top),
-              pointerEvents: "auto",
-            }}
-            onClickCapture={(e) => e.stopPropagation()}
-            onMouseDownCapture={(e) => e.stopPropagation()}
-            aria-hidden="true"
-          />
-          <div
-            style={{
-              position: "fixed",
-              top: cutout.top + cutout.height,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              pointerEvents: "auto",
-            }}
-            onClickCapture={(e) => e.stopPropagation()}
-            onMouseDownCapture={(e) => e.stopPropagation()}
-            aria-hidden="true"
-          />
-          <div
-            style={{
-              position: "fixed",
-              top: cutout.top,
-              left: 0,
-              width: Math.max(0, cutout.left),
-              height: cutout.height,
-              pointerEvents: "auto",
-            }}
-            onClickCapture={(e) => e.stopPropagation()}
-            onMouseDownCapture={(e) => e.stopPropagation()}
-            aria-hidden="true"
-          />
-          <div
-            style={{
-              position: "fixed",
-              top: cutout.top,
-              left: cutout.left + cutout.width,
-              right: 0,
-              height: cutout.height,
-              pointerEvents: "auto",
-            }}
-            onClickCapture={(e) => e.stopPropagation()}
-            onMouseDownCapture={(e) => e.stopPropagation()}
-            aria-hidden="true"
-          />
-        </>
-      ) : (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            pointerEvents: "auto",
-          }}
-          onClickCapture={(e) => e.stopPropagation()}
-          onMouseDownCapture={(e) => e.stopPropagation()}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* z-9999: SVG-mask visual. One element, one path — no sub-pixel seams. */}
-      <svg
-        style={{
-          position: "fixed",
-          inset: 0,
-          width: vw,
-          height: vh,
-          zIndex: 1,
-          pointerEvents: "none",
-        }}
-        aria-hidden="true"
-      >
-        <title>Demo tour overlay</title>
-        <defs>
-          <mask id="demo-tour-mask">
-            <rect width="100%" height="100%" fill="white" />
-            {cutout && (
-              <rect
-                x={cutout.left}
-                y={cutout.top}
-                width={cutout.width}
-                height={cutout.height}
-                rx={8}
-                ry={8}
-                fill="black"
-              />
-            )}
-          </mask>
-        </defs>
-        <rect
-          width="100%"
-          height="100%"
-          fill={overlayBg}
-          mask="url(#demo-tour-mask)"
-        />
-        {cutout && (
-          <rect
-            x={cutout.left}
-            y={cutout.top}
-            width={cutout.width}
-            height={cutout.height}
-            rx={8}
-            ry={8}
-            fill="none"
-            stroke={ringColor}
-            strokeWidth={2}
-            style={{
-              filter: `drop-shadow(0 0 12px ${ringGlow})`,
-            }}
-          />
+      <div>
+        {canGoBack && (
+          <button type="button" className="demo-tour-back" onClick={handleBack}>
+            {t("demoTour.back", { defaultValue: "Back" })}
+          </button>
         )}
-      </svg>
-
-      {/* Inner pulse ring (purely decorative, no pointer events). */}
-      {pulseRect && (
-        <div
-          style={{
-            position: "fixed",
-            top: pulseRect.top - 4,
-            left: pulseRect.left - 4,
-            width: pulseRect.width + 8,
-            height: pulseRect.height + 8,
-            borderRadius: 10,
-            border: `2px solid ${ringColor}`,
-            boxShadow: `0 0 0 4px ${ringGlow}, 0 0 18px 6px ${ringGlow}`,
-            pointerEvents: "none",
-            animation: "demoPulseRing 1.4s ease-in-out infinite",
-            zIndex: 2,
-          }}
-        />
-      )}
-
-      {/* z-10000: tooltip card. Lives above everything.
-
-          stopPropagation on pointer events is critical when the spotlight
-          target is a Radix dialog: without it, clicking anywhere on the
-          tooltip would trigger the dialog's onPointerDownOutside handler
-          and close the dialog mid-walkthrough. */}
-      <div
-        ref={tooltipRef}
-        role="dialog"
-        aria-modal="false"
-        onPointerDown={(e) => e.stopPropagation()}
-        onMouseDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          position: "fixed",
-          top: tooltipPos.top,
-          left: tooltipPos.left,
-          width: TOOLTIP_WIDTH,
-          background: "var(--popover)",
-          color: "var(--popover-foreground)",
-          border: `1px solid ${tooltipBorder}`,
-          borderRadius: 10,
-          padding: 16,
-          boxShadow: isDark
-            ? "0 12px 32px rgba(0, 0, 0, 0.45), 0 0 16px rgba(0, 212, 255, 0.15)"
-            : "0 12px 32px rgba(15, 23, 42, 0.18), 0 0 16px rgba(37, 99, 235, 0.08)",
-          pointerEvents: "auto",
-          fontSize: 13,
-          lineHeight: 1.55,
-          zIndex: 10,
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: 6,
-          }}
-        >
-          <div style={{ fontSize: 14, fontWeight: 600 }}>
-            {t(currentStep.titleKey, { defaultValue: currentStep.titleFallback })}
-          </div>
-          <div style={{ fontSize: 11, opacity: 0.6 }}>
-            {stepNumber} / {totalSteps}
-          </div>
-        </div>
-        <div style={{ marginBottom: 14, opacity: 0.92, whiteSpace: "pre-wrap" }}>
-          {t(currentStep.contentKey, {
-            defaultValue: currentStep.contentFallback,
-          })}
-        </div>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            {canGoBack && (
-              <button
-                type="button"
-                onClick={handleBack}
-                style={{
-                  fontSize: 12,
-                  padding: "5px 12px",
-                  borderRadius: 6,
-                  border: "1px solid var(--border)",
-                  background: "transparent",
-                  color: "var(--foreground)",
-                  cursor: "pointer",
-                }}
-              >
-                {t("demoTour.back", { defaultValue: "Back" })}
-              </button>
-            )}
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <button
-              type="button"
-              onClick={handleExit}
-              style={{
-                fontSize: 11,
-                color: "var(--muted-foreground)",
-                background: "transparent",
-                border: "none",
-                cursor: "pointer",
-                padding: "5px 8px",
-                textDecoration: "underline",
-              }}
-            >
-              {t("demoTour.exitDemo", { defaultValue: "Exit demo" })}
-            </button>
-            {currentStep.manualNext && (
-              <button
-                type="button"
-                onClick={handleAdvance}
-                style={{
-                  fontSize: 12,
-                  padding: "5px 14px",
-                  borderRadius: 6,
-                  border: "1px solid var(--primary)",
-                  background: "var(--primary)",
-                  color: "var(--primary-foreground)",
-                  cursor: "pointer",
-                  fontWeight: 500,
-                }}
-              >
-                {isFinalStep
-                  ? t("demoTour.finishExit", { defaultValue: "Exit demo" })
-                  : t("demoTour.gotIt", { defaultValue: "Got it" })}
-              </button>
-            )}
-          </div>
-        </div>
       </div>
-    </div>,
-    document.body,
+      <div>
+        <button type="button" className="demo-tour-exit" onClick={handleExit}>
+          {t("demoTour.exitDemo", { defaultValue: "Exit demo" })}
+        </button>
+        {currentStep.manualNext && (
+          <button
+            type="button"
+            className="demo-tour-primary"
+            onClick={handleAdvance}
+          >
+            {isFinalStep
+              ? t("demoTour.finishExit", { defaultValue: "Exit demo" })
+              : t("demoTour.gotIt", { defaultValue: "Got it" })}
+          </button>
+        )}
+      </div>
+    </DemoTourOverlay>
   )
 }

@@ -6,6 +6,8 @@ import { buildRebuttalTree, type RebuttalStep } from "@/lib/rebuttalTree"
 import { usePaperRegionWorkbench } from "./PaperRegionWorkbench"
 import { RebuttalPoint, type RebuttalReading } from "./RebuttalBranches"
 import "./RebuttalWorkbench.css"
+import type { ReviewTemplate } from "./RebuttalEditing"
+import type { Stance } from "./RebuttalStance"
 import { RebuttalStudio } from "./RebuttalStudio"
 
 export type { RebuttalStep } from "@/lib/rebuttalTree"
@@ -17,6 +19,15 @@ export type RebuttalWorkbenchProps = {
   onVisited?: () => void
   requestedNode?: { id: string; key: number }
   onAsk: (prompt: string) => boolean
+  onWrite?: (
+    kind: "analyze" | "assemble" | "chair",
+    prompt: string,
+    reviewId?: string,
+  ) => boolean
+  onNodeChange?: (id: string) => void
+  stance?: { value: Stance; onChange: (level: Stance) => void }
+  reviewTemplate?: ReviewTemplate
+  readOnlyHint?: string
   onDiscuss: (region: PaperRegion) => void
   onAnnotate: (region: PaperRegion) => void
   annotationDock: ReactNode

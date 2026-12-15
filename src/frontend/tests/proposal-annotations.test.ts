@@ -85,7 +85,7 @@ const load = () =>
   ) as Promise<typeof import("../src/lib/proposalAnnotations.ts")>
 
 function item(fields: Partial<AnnotationDraftItem> = {}): AnnotationDraftItem {
-  const result = {
+  const result: AnnotationDraftItem = {
     id: randomUUID(),
     regionId: "proposal:chapter.md",
     path: "chapter.md",
@@ -150,6 +150,83 @@ test("annotation drafts: snapshots stay stable and workspaces never share a draf
   assert.deepEqual(api.readProposalAnnotations("workspace two"), empty)
   assert.equal(session.getItem("manual-draft"), null)
   assert.equal(local.getItem("main-composer"), null)
+})
+
+test("annotation drafts: a real reply named research-demo-methods recovers and syncs across tabs", async () => {
+  const api = await load()
+  const regionId = "rebuttal:research-demo-methods:response"
+  const base = JSON.stringify(["rebuttal", randomUUID(), randomUUID()])
+  const scope = JSON.stringify([base, regionId])
+  const name = storageKey(scope)
+  const saved = draft({ items: [item({ regionId })] })
+  local.setItem(name, JSON.stringify(saved))
+  assert.deepEqual(api.readProposalAnnotations(scope), saved)
+
+  const edited = { ...saved, stamp: "edited" }
+  api.writeProposalAnnotations(scope, edited)
+  assert.equal(local.getItem(name), session.getItem(name))
+  session.clear()
+  assert.deepEqual((await load()).readProposalAnnotations(scope), edited)
+
+  const newer = { ...edited, instruction: "Another tab", stamp: "newer" }
+  const raw = JSON.stringify({ schemaVersion: 1, draft: newer, sequence: 2 })
+  let calls = 0
+  const stop = api.subscribeProposalAnnotations(scope, () => calls++)
+  local.setItem(name, raw)
+  storageEvent(name, raw)
+  assert.equal(calls, 1)
+  assert.deepEqual(api.readProposalAnnotations(scope), newer)
+  stop()
+})
+
+test("annotation drafts: proposal, legacy and nested demo scopes use only this session", async () => {
+  const api = await load()
+  const workspace = `research-demo-${randomUUID()}`
+  const base = JSON.stringify(["rebuttal", workspace, null])
+  const nested = JSON.stringify([
+    JSON.stringify(["rebuttal", workspace, "source"]),
+    "rebuttal:B-2:response",
+  ])
+  for (const scope of [workspace, base, nested]) {
+    const name = storageKey(scope)
+    const foreign = JSON.stringify(draft())
+    local.setItem(name, foreign)
+    session.setItem(legacyKey(scope, "old.md"), JSON.stringify(legacy()))
+    assert.equal(api.readProposalAnnotations(scope).stamp, "initial")
+    let calls = 0
+    const stop = api.subscribeProposalAnnotations(scope, () => calls++)
+    const saved = draft()
+    api.writeProposalAnnotations(scope, saved)
+    assert.equal(calls, 1)
+    assert.equal(local.getItem(name), foreign)
+    assert.deepEqual((await load()).readProposalAnnotations(scope), saved)
+    storageEvent(name, foreign)
+    assert.equal(calls, 1)
+    stop()
+  }
+})
+
+test("annotation drafts: malformed or unrelated scopes cannot claim a demo workspace", async () => {
+  const api = await load()
+  const workspace = `research-demo-${randomUUID()}`
+  const base = JSON.stringify(["rebuttal", workspace, "source"])
+  assert.equal(api.annotationWorkspace(`${storageKey(base)}%ZZ`), null)
+  assert.equal(api.annotationWorkspace(`unrelated:${workspace}`), null)
+  for (const scope of [
+    `another-${workspace}`,
+    JSON.stringify(["rebuttal", randomUUID(), workspace]),
+    JSON.stringify(["other", workspace, null]),
+    JSON.stringify(["rebuttal", workspace]),
+    JSON.stringify(["rebuttal", workspace, 42]),
+    JSON.stringify([base, { region: "B.2" }]),
+    JSON.stringify([base, "B.2", "extra"]),
+    JSON.stringify([base.slice(1), "B.2"]),
+    base.slice(0, -1),
+  ]) {
+    const saved = draft()
+    local.setItem(storageKey(scope), JSON.stringify(saved))
+    assert.deepEqual(api.readProposalAnnotations(scope), saved, scope)
+  }
 })
 
 test("annotation drafts: multiple chapters, unchecked items and follow-up identity survive reload", async () => {

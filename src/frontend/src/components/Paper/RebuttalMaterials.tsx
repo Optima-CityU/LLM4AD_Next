@@ -12,12 +12,7 @@ import {
 } from "lucide-react"
 import { type ReactNode, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-
-import {
-  ApiError,
-  Llm4AdPapersService,
-  type PaperWorkspaceDetail,
-} from "@/client"
+import { ApiError, type PaperWorkspaceDetail } from "@/client"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -33,6 +28,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { usePaperServices } from "@/hooks/paperServices"
 import { paperRegionKeys } from "@/hooks/usePaperRegions"
 import {
   paperWorkspaceKeys,
@@ -74,6 +70,7 @@ function MaterialDialog({
   close: () => void
 }) {
   const { t } = useTranslation()
+  const { papers } = usePaperServices()
   const dialog = useRef<HTMLDivElement>(null)
   const client = useQueryClient()
   const upload = useUploadPaperSource(workspace.id)
@@ -115,7 +112,7 @@ function MaterialDialog({
     setError("")
     try {
       // The upload route merges by workspace ID. Check the saved base before sending files.
-      const fresh = await Llm4AdPapersService.getWorkspace({
+      const fresh = await papers.getWorkspace({
         workspaceId: workspace.id,
       })
       // A workspace switch can dismiss the dialog while the preflight is pending.
@@ -244,6 +241,7 @@ function MaterialsShelf({
 }: RebuttalMaterialsProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const { local } = usePaperServices()
   const [selection, setSelection] = useState<Selection | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const { source, main, originals, supplements, reviews, count, version } =
@@ -267,7 +265,7 @@ function MaterialsShelf({
         <FileText aria-hidden="true" />
         <span>{path.split("/").pop()}</span>
       </button>
-      {original ? (
+      {original || local ? (
         path === main && <small>{t(`${key}.current`)}</small>
       ) : (
         <button
@@ -284,18 +282,19 @@ function MaterialsShelf({
       )}
     </div>
   )
-  const uploadButton = (kind: "paper" | "supplement", label: string) => (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      data-testid={`rebuttal-import-${kind}`}
-      onClick={(event) => start({ kind }, event.currentTarget)}
-    >
-      <FileUp aria-hidden="true" />
-      {t(`${key}.upload`)}
-    </button>
-  )
+  const uploadButton = (kind: "paper" | "supplement", label: string) =>
+    !local && (
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        data-testid={`rebuttal-import-${kind}`}
+        onClick={(event) => start({ kind }, event.currentTarget)}
+      >
+        <FileUp aria-hidden="true" />
+        {t(`${key}.upload`)}
+      </button>
+    )
   const Folder = open ? FolderOpen : FolderClosed
   const Chevron = open ? ChevronUp : ChevronDown
   return (

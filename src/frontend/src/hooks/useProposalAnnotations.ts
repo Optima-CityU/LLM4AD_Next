@@ -1,11 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { useCallback, useSyncExternalStore } from "react"
-
+import { useCallback, useState, useSyncExternalStore } from "react"
 import type {
   PaperAnnotationBatch,
   PaperAnnotationBatchCreate,
   PaperRegion,
 } from "@/client"
+import { usePaperServices } from "@/hooks/paperServices"
 import {
   PaperRegionError,
   paperRegionKeys,
@@ -43,7 +43,8 @@ function stored<T>(key: string): T | null {
 
 function persist(key: string, value: unknown) {
   try {
-    sessionStorage.setItem(key, JSON.stringify(value))
+    if (value === null) sessionStorage.removeItem(key)
+    else sessionStorage.setItem(key, JSON.stringify(value))
   } catch {
     // The current operation and workspace draft remain usable without storage.
   }
@@ -111,8 +112,38 @@ async function annotationRequest<T>(
 
 /** Share local remarks and use the existing regional cache for durable batches. */
 export function useProposalAnnotations(workspaceId: string) {
+  const service = usePaperServices()
   const client = useQueryClient()
   const query = usePaperRegions(workspaceId)
+  const attemptKey = `paper-annotations:${encodeURIComponent(workspaceId)}:attempt`
+  const receiptKey = (batchId: string) => `${attemptKey}:submitted:${batchId}`
+
+  // The panel unmounts while reading. Keep only chosen IDs with the batch's tab-local receipt.
+  const [selections, setSelections] = useState<Record<string, string[]>>({})
+  const selectionKey = (id: string) => `${receiptKey(id)}:selection`
+  const selectionFor = (batch: PaperAnnotationBatch) => {
+    const key = selectionKey(batch.id)
+    const saved = selections[key] ?? stored<unknown>(key)
+    return new Set<string>(
+      Array.isArray(saved) && saved.every((id) => typeof id === "string")
+        ? saved
+        : batch.items.map((item) => item.id),
+    )
+  }
+  const saveSelection = (
+    batchId: string,
+    selected: ReadonlySet<string> | null,
+  ) => {
+    const key = selectionKey(batchId)
+    const ids = selected && [...selected]
+    persist(key, ids)
+    setSelections((previous) => {
+      const next = { ...previous }
+      if (ids) next[key] = ids
+      else delete next[key]
+      return next
+    })
+  }
   const subscribe = useCallback(
     (listener: () => void) =>
       subscribeProposalAnnotations(workspaceId, listener),
@@ -211,8 +242,7 @@ export function useProposalAnnotations(workspaceId: string) {
       parent_batch_id: captured.parentBatchId ?? null,
     }
     const fingerprint = JSON.stringify(payload)
-    const key = `paper-annotations:${encodeURIComponent(workspaceId)}:attempt`
-    let attempt = attempts.get(workspaceId) ?? stored<Attempt>(key)
+    let attempt = attempts.get(workspaceId) ?? stored<Attempt>(attemptKey)
     if (
       attempt?.payload !== fingerprint ||
       typeof attempt.key !== "string" ||
@@ -220,22 +250,23 @@ export function useProposalAnnotations(workspaceId: string) {
     )
       attempt = { payload: fingerprint, key: crypto.randomUUID() }
     attempts.set(workspaceId, attempt)
-    persist(key, attempt)
+    persist(attemptKey, attempt)
     creating.add(workspaceId)
     try {
       const body: PaperAnnotationBatchCreate = {
         ...payload,
         idempotency_key: attempt.key,
       }
-      const batch = await annotationRequest<PaperAnnotationBatch>(
-        workspaceId,
-        "",
-        body,
-      )
+      const batch = service.local
+        ? await service.regions.createAnnotationBatch({
+            workspaceId,
+            requestBody: body,
+          })
+        : await annotationRequest<PaperAnnotationBatch>(workspaceId, "", body)
       const stamps = Object.fromEntries(
         selected.map((item) => [item.id, item.stamp]),
       )
-      const submissionKey = `${key}:submitted:${batch.id}`
+      const submissionKey = receiptKey(batch.id)
       submissions.set(submissionKey, stamps)
       persist(submissionKey, stamps)
       update((current) => ({
@@ -249,7 +280,7 @@ export function useProposalAnnotations(workspaceId: string) {
         stamp: crypto.randomUUID(),
       }))
       attempts.delete(workspaceId)
-      persist(key, null)
+      persist(attemptKey, null)
       void refresh()
       return batch
     } catch (error) {
@@ -268,13 +299,24 @@ export function useProposalAnnotations(workspaceId: string) {
     if (deciding.has(operation)) return null
     deciding.add(operation)
     try {
-      const result = await annotationRequest<PaperAnnotationBatch>(
-        workspaceId,
-        `/${encodeURIComponent(batch.id)}/${action}`,
-        action === "apply" ? { annotation_ids: annotationIds } : undefined,
-      )
+      const result = service.local
+        ? action === "apply"
+          ? await service.regions.applyAnnotationBatch({
+              workspaceId,
+              batchId: batch.id,
+              requestBody: { annotation_ids: annotationIds },
+            })
+          : await service.regions.rejectAnnotationBatch({
+              workspaceId,
+              batchId: batch.id,
+            })
+        : await annotationRequest<PaperAnnotationBatch>(
+            workspaceId,
+            `/${encodeURIComponent(batch.id)}/${action}`,
+            action === "apply" ? { annotation_ids: annotationIds } : undefined,
+          )
       if (action === "apply") {
-        const key = `paper-annotations:${encodeURIComponent(workspaceId)}:attempt:submitted:${batch.id}`
+        const key = receiptKey(batch.id)
         const stamps = submissions.get(key) ?? stored<Submission>(key) ?? {}
         const approved = new Set(annotationIds)
         update((current) => ({
@@ -286,6 +328,7 @@ export function useProposalAnnotations(workspaceId: string) {
         }))
       }
       await refresh()
+      saveSelection(batch.id, null)
       return result
     } catch (error) {
       void refresh()
@@ -330,6 +373,8 @@ export function useProposalAnnotations(workspaceId: string) {
     query,
     regions: query.data?.regions ?? [],
     batches: query.data?.batches ?? [],
+    selectionFor,
+    saveSelection,
     add,
     retargetItem: (
       id: string,

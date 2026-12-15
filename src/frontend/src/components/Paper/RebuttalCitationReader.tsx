@@ -23,6 +23,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { usePaperServices } from "@/hooks/paperServices"
 import type { Citation, CitationSource } from "@/lib/rebuttalCitations"
 import {
   exactRange,
@@ -33,7 +34,6 @@ import {
   sectionLine,
   sourceLines,
 } from "@/lib/rebuttalReader"
-import { authFetch } from "@/utils/auth"
 import { revisionFileUrl } from "./history/historyApi"
 import { RebuttalReader } from "./RebuttalMarkdown"
 import "./RebuttalCitationReader.css"
@@ -198,6 +198,7 @@ function TextDocument({ text, ...props }: DocumentProps & { text: string }) {
 /** Keep the request and PDF worker scoped to a single immutable document. */
 function SourceFile({ url, ...props }: DocumentProps & { url: string }) {
   const { t } = useTranslation()
+  const { fetch: readFile } = usePaperServices()
   const [file, setFile] = useState<{
     content: ArrayBuffer | string
     download: string
@@ -208,7 +209,7 @@ function SourceFile({ url, ...props }: DocumentProps & { url: string }) {
     const signal = controller.signal
     let download: string | undefined
     async function load() {
-      const response = await authFetch(url, { signal })
+      const response = await readFile(url, { signal })
       if (!response.ok) throw new Error("Unavailable source")
       const blob = await response.blob()
       const bytes = await blob.arrayBuffer()
@@ -229,7 +230,7 @@ function SourceFile({ url, ...props }: DocumentProps & { url: string }) {
       controller.abort()
       if (download) URL.revokeObjectURL(download)
     }
-  }, [url, pdf])
+  }, [url, pdf, readFile])
   const loading = (
     <p className="cr-notice" role="status">
       {t("common.loading")}
@@ -267,6 +268,7 @@ function ReaderBody({
   onNavigate,
 }: Props) {
   const { t } = useTranslation()
+  const { local } = usePaperServices()
   const [filter, setFilter] = useState("")
   const [selected, select] = useState(
     initialId ?? (!initialPath ? citations[0]?.id : undefined),
@@ -355,7 +357,7 @@ function ReaderBody({
         </DialogClose>
       </header>
       <div className="cr-body">
-        <aside className="cr-side">
+        <aside className="cr-side" data-demo-tip-area={local || undefined}>
           <select
             aria-label={t(`${k}.filter`)}
             data-testid="citation-filter"
@@ -461,6 +463,7 @@ function ReaderBody({
               <button
                 type="button"
                 data-testid="citation-navigate"
+                data-demo-reading-end={local || undefined}
                 onClick={() => onNavigate(active.target_id)}
               >
                 {t(`${k}.jump`, { label: active.label })}

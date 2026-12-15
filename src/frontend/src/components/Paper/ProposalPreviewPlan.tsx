@@ -19,7 +19,10 @@ export function ProposalPreviewPlan({
   onOpenChapter,
   onChooseTemplate,
 }: Pick<ChapterReviewProps, "chapters" | "reviewStatus"> & {
-  templates?: ProposalTemplatesController
+  templates?: Pick<
+    ProposalTemplatesController,
+    "selected" | "resolved" | "legacy"
+  >
   projectTitle: string
   onOpenChapter: (path: string) => void
   onChooseTemplate: () => void
@@ -100,6 +103,7 @@ export function ProposalPreviewPlan({
                   templateId={selected.id}
                   version={selected.version}
                   kind="sample.png"
+                  thumbnailUrl={selected.sample_image_url}
                   title={selected.name}
                   thumbnail
                 />

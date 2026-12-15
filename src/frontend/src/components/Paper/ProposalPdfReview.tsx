@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next"
 import type { PaperRenderResponse } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { usePaperServices } from "@/hooks/paperServices"
 import type { ProposalRenderRevision } from "@/lib/proposalDocument"
 import {
   proposalRenderBuildMatches,
@@ -34,6 +35,8 @@ export type ProposalFinalizationBuild = {
 export type PdfReviewProps = {
   revision: ProposalRenderRevision | null
   assistantPending?: boolean
+  requestDisabledReason?: string
+  reviewHint?: string
   pdf: {
     result: PaperRenderResponse | null
     pending: boolean
@@ -123,6 +126,7 @@ export function ProposalPdfReview({
   needsTemplate?: boolean
 }) {
   const { t } = useTranslation()
+  const { local } = usePaperServices()
   const { pdf, revision, assistantPending, onConfirmPdf, onDownloadPdf } = props
   const {
     status,
@@ -229,19 +233,24 @@ export function ProposalPdfReview({
           <label htmlFor={warningId}>{t(`${key}.acknowledgeWarnings`)}</label>
         </div>
       )}
-      {hasApprovedFile && !pdf.pending && (
-        <p className="proposal-proof-hint">{t(`${key}.revisionHint`)}</p>
-      )}
-      {!hasApprovedFile && !pdf.pending && (
+      {!pdf.pending && (
         <p className="proposal-proof-hint">
-          {t(
-            `${key}.${canConfirm ? "permissionHint" : needsReview ? "unreviewedAllowed" : needsTemplate ? "saveBeforeConfirm" : checked ? "awaitReview" : "prepareHint"}`,
-          )}
+          {props.requestDisabledReason ??
+            props.reviewHint ??
+            t(
+              `${key}.${hasApprovedFile ? "revisionHint" : canConfirm ? "permissionHint" : needsReview ? "unreviewedAllowed" : needsTemplate ? "saveBeforeConfirm" : checked ? "awaitReview" : "prepareHint"}`,
+            )}
         </p>
       )}
       <div className="proposal-proof-actions">
         {pdf.result?.pdf_url && onOpenPdf && (
-          <Button type="button" size="sm" variant="outline" onClick={onOpenPdf}>
+          <Button
+            data-testid="proposal-finalization-open-pdf"
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onOpenPdf}
+          >
             <Eye aria-hidden="true" />
             {t(`${key}.openPdf`)}
           </Button>
@@ -290,6 +299,7 @@ export function ProposalPdfReview({
               !revision?.sourceVersionId ||
               !revision.sourceHash ||
               !revision.entryPaths.length ||
+              Boolean(props.requestDisabledReason) ||
               busy
             }
             onClick={() => void run("assistant", () => onRequestAssistant())}
@@ -307,6 +317,7 @@ export function ProposalPdfReview({
         {confirmReady && revision && buildId && onConfirmPdf && (
           <Button
             data-testid="proposal-finalization-confirm"
+            data-demo-reading-end={local ? "" : undefined}
             type="button"
             size="sm"
             disabled={busy || (warnings && !acknowledged)}

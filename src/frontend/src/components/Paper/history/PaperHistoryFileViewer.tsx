@@ -11,10 +11,10 @@ import type { PaperHistoryFile, PaperHistoryRevision } from "@/client"
 import { getLanguageFromPath } from "@/components/Evolution/TaskDetail/steps/EvolveAnnotationStep/types"
 import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
-import { authFetch } from "@/utils/auth"
+import { usePaperServices } from "@/hooks/paperServices"
 import { HistoryError, revisionFileUrl } from "./historyApi"
-import { useHistoryText } from "./historyMessages"
 import { resolveHistoryImagePath } from "./historyHelpers"
+import { useHistoryText } from "./historyMessages"
 import "katex/dist/katex.min.css"
 
 // Use the bundled editor and worker, including when the application runs offline.
@@ -54,12 +54,14 @@ function AuthenticatedPreview({
   pdf: boolean
   inlineImage?: boolean
 }) {
+  const { fetch: authFetch } = usePaperServices()
   const text = useHistoryText()
   const [asset, setAsset] = useState<{ url?: string; error?: boolean }>({})
   const [retry, setRetry] = useState(0)
   const { id, state_hash: hash } = side.revision
   const mimeType = inlineImage ? "" : side.file.mime_type
   const Container = inlineImage ? "span" : "div"
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A revision hash change or an explicit retry must refetch the same file URL.
   useEffect(() => {
     const controller = new AbortController()
     let objectUrl: string | undefined
@@ -83,7 +85,7 @@ function AuthenticatedPreview({
       controller.abort()
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [workspaceId, id, hash, path, mimeType, retry])
+  }, [workspaceId, id, hash, path, mimeType, retry, authFetch])
   if (asset.error)
     return (
       <Container role="alert" className="space-y-3 p-5 text-sm">
@@ -215,12 +217,11 @@ export default function PaperHistoryFileViewer(props: Props) {
     Boolean(props.before || props.after)
   if (view === "diff" && !binary && !asset)
     return (
-      <div
+      <section
         ref={container}
         className="h-full min-h-0"
         data-testid="history-text-diff"
         data-inline={!wide}
-        role="region"
         aria-label={path}
       >
         <DiffEditor
@@ -269,7 +270,7 @@ export default function PaperHistoryFileViewer(props: Props) {
             },
           }}
         />
-      </div>
+      </section>
     )
   if (binary && !asset)
     return (

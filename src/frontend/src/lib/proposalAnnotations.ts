@@ -33,9 +33,39 @@ type Snapshot = Persisted & { stored: Stored }
 const snapshots = new Map<string, Snapshot>()
 const listeners = new Map<string, Set<() => void>>()
 const storageHandlers = new Map<string, (event: StorageEvent) => void>()
+const annotationPrefix = "paper-chapter-annotations:"
 
 function key(workspaceId: string): string {
-  return `paper-chapter-annotations:${encodeURIComponent(workspaceId)}`
+  return annotationPrefix + encodeURIComponent(workspaceId)
+}
+
+/** Resolve the owner of a proposal or a legacy/current rebuttal draft key. */
+export function annotationWorkspace(name: string): string | null {
+  if (!name.startsWith(annotationPrefix)) return null
+  try {
+    const scope = decodeURIComponent(name.slice(annotationPrefix.length))
+    if (!scope.startsWith("[")) return scope
+    // Rebuttal scopes use [serializedBase, regionId], formerly just the base.
+    let base: unknown = JSON.parse(scope)
+    if (
+      Array.isArray(base) &&
+      base.length === 2 &&
+      typeof base[0] === "string" &&
+      (base[1] === null || typeof base[1] === "string")
+    )
+      base = JSON.parse(base[0])
+    if (
+      Array.isArray(base) &&
+      base.length === 3 &&
+      base[0] === "rebuttal" &&
+      typeof base[1] === "string" &&
+      (base[2] === null || typeof base[2] === "string")
+    )
+      return base[1]
+  } catch {
+    // Malformed encodings and scopes cannot establish ownership.
+  }
+  return null
 }
 
 function storage(kind: "localStorage" | "sessionStorage"): Storage | null {
@@ -54,9 +84,14 @@ function get(store: Storage | null, name: string): string | null | undefined {
   }
 }
 
+// Local exercise workspaces have a per-attempt namespace and no cross-tab draft.
+function sessionOnly(name: string) {
+  return /^research-demo-[\w-]+$/.test(annotationWorkspace(name) ?? "")
+}
+
 function stored(name: string): Stored {
   return {
-    local: get(storage("localStorage"), name),
+    local: sessionOnly(name) ? null : get(storage("localStorage"), name),
     session: get(storage("sessionStorage"), name),
   }
 }
@@ -140,6 +175,7 @@ function latest(saved: Stored): Persisted | null {
 function persist(name: string, value: Persisted): Stored {
   const raw = JSON.stringify({ schemaVersion: 1, ...value })
   for (const kind of ["localStorage", "sessionStorage"] as const) {
+    if (kind === "localStorage" && sessionOnly(name)) continue
     try {
       storage(kind)?.setItem(name, raw)
     } catch {
@@ -249,7 +285,7 @@ export function readProposalAnnotations(workspaceId: string): AnnotationDraft {
     instruction: "",
     stamp: "initial",
   }
-  if (saved.local === null && saved.session === null) {
+  if (!sessionOnly(name) && saved.local === null && saved.session === null) {
     draft.items = migrate(workspaceId)
     if (draft.items.length) {
       draft.stamp = crypto.randomUUID()
@@ -291,7 +327,7 @@ export function subscribeProposalAnnotations(
   const callbacks = listeners.get(name) ?? new Set<() => void>()
   callbacks.add(callback)
   listeners.set(name, callbacks)
-  if (!storageHandlers.has(name)) {
+  if (!storageHandlers.has(name) && !sessionOnly(name)) {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== null && event.key !== name) return
       if (event.storageArea && event.storageArea !== storage("localStorage"))
