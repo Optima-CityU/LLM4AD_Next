@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import type { ProjectResponse } from "@/client"
+import ArchiveExport from "@/components/Evolution/ArchiveExport"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -33,6 +34,7 @@ export default function ProjectListItem({ project }: ProjectListItemProps) {
     <div
       onClick={handleEnter}
       onKeyDown={(e) => {
+        if (e.currentTarget !== e.target) return
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault()
           handleEnter()
@@ -86,7 +88,10 @@ export default function ProjectListItem({ project }: ProjectListItemProps) {
           <Button
             variant="ghost"
             size="icon"
-            className="size-8 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+            aria-label={t("evolution.exportArchive.menuLabel", {
+              name: project.name,
+            })}
+            className="size-8 shrink-0 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 transition-opacity"
             onClick={(e) => e.stopPropagation()}
           >
             <EllipsisVertical className="size-4" />
@@ -98,6 +103,10 @@ export default function ProjectListItem({ project }: ProjectListItemProps) {
           onClick={(e) => e.stopPropagation()}
         >
           <EditProject project={project} onSuccess={() => setMenuOpen(false)} />
+          <ArchiveExport
+            projectId={project.id}
+            onMenuClose={() => setMenuOpen(false)}
+          />
           <DeleteProject
             id={project.id}
             name={project.name}

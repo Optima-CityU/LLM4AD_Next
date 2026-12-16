@@ -8,8 +8,10 @@ import io
 import json
 import os
 import re
+import shutil
 import tempfile
 import uuid
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -17,6 +19,7 @@ from typing import Any
 import yaml
 from fastapi import HTTPException, UploadFile
 from llm4ad.config.app import AppConfig
+from llm4ad.evaluator.records import read_owned_file
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, col, select
@@ -38,6 +41,7 @@ from app.services import (
     task_service,
 )
 from app.services.paper_workspace_runtime import prepare_paper_workspace_path
+from app.services.remote_evaluation import target_id
 
 _TEXT_DOCUMENT_SUFFIXES = {".txt", ".md", ".markdown", ".rst", ".tex", ".typ", ".bib", ".csv", ".tsv", ".json", ".yaml", ".yml", ".toml"}
 _PACKAGE_IGNORED_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache", ".mypy_cache", ".ruff_cache", "__MACOSX"}
@@ -572,7 +576,7 @@ def _task_source_is_current(db: Session, report: dict) -> bool:
 def _run_root(db: Session, task: models.Task) -> Path:
     """Locate actual execution files using the existing task workspace convention."""
     project = db.get(models.Project, task.project_id)
-    return Path(settings.DOCKER_PROJECT_HOME) / f"code_user-{project.user_id}" / str(task.id)
+    return settings.project_home_path / f"code_user-{project.user_id}" / str(task.id)
 
 
 def get_context(db: Session, current_user: models.User, workspace_id: uuid.UUID, task_id: uuid.UUID | None = None) -> schemas.AutoDesignTaskContext:
@@ -895,31 +899,54 @@ def create_child(db: Session, current_user: models.User, workspace_id: uuid.UUID
         best = _run_root(db, parent) / "llm4ad" / "run" / "best" / "code"
         if not best.is_dir():
             raise HTTPException(status_code=409, detail="This run has no best-code snapshot yet")
-        candidate = str((updated.get("version_control") or {}).get("local_path") or "")
-        _relative(candidate)
+        candidate = _relative(str((updated.get("version_control") or {}).get("local_path") or ""))
         entries = _input_entries(parent)
-        entries = {key: value for key, value in entries.items() if not key.startswith(candidate.rstrip("/") + "/")}
+        entries = {key: value for key, value in entries.items() if not PurePosixPath(key).is_relative_to(candidate)}
+        home = settings.project_home_path
         copied = 0
         for file in best.rglob("*"):
             if file.is_symlink():
                 raise HTTPException(status_code=409, detail="Best snapshot contains a link; select a regular candidate")
             if file.is_file() and _visible(file.relative_to(best).as_posix()):
-                entries[f"{candidate}/{file.relative_to(best).as_posix()}"] = file.read_bytes()
+                try:
+                    entries[f"{candidate}/{file.relative_to(best).as_posix()}"] = read_owned_file(file, home)
+                except (OSError, ValueError) as exc:
+                    raise HTTPException(status_code=409, detail="Best snapshot is no longer readable") from exc
                 copied += 1
         if not copied:
             raise HTTPException(status_code=409, detail="The best-code snapshot is empty")
     elif seed != "input":
         raise HTTPException(status_code=422, detail="Seed must be input or best")
-    child = task_service.copy_task(db, parent.id, current_user, is_child=True, activate_child=False, copy_logs=False, inherit_reports=False)
+    child = task_service.copy_task(
+        db, parent.id, current_user, is_child=True, activate_child=False, copy_inputs=entries is None, commit=False,
+    )
     child.input_args = updated
     if name:
         child.name = name
-    if entries is not None:
-        _replace_input_entries(child, entries)
-    db.add(child)
-    db.commit()
+    child_id = child.id
+    prefix = child.input_data_path
+    draft_path = _source_root(workspace) / "draft" / str(child_id)
+    state_path = _draft_state_path(workspace, child)
+    draft = None
+    try:
+        if entries is not None:
+            _replace_input_entries(child, entries)
+            prefix = child.input_data_path
+        db.flush()
+        draft = _ensure_draft(workspace, child)
+        db.commit()
+    except Exception:
+        db.rollback()
+        # A lost commit acknowledgement must not erase a successfully published child.
+        if draft is None or db.get(models.Task, child_id) is None:
+            shutil.rmtree(draft_path, ignore_errors=True)
+            with suppress(OSError):
+                state_path.unlink(missing_ok=True)
+                state_path.with_suffix(".lock").unlink(missing_ok=True)
+            if prefix:
+                storage.delete_many(storage.list_objects(prefix + "/"))
+            raise
     db.refresh(child)
-    draft = _ensure_draft(workspace, child)
     autodesign_studio.journal(db, current_user, workspace_id, "child", task_id=child.id,
                               project=draft, seed=seed, parent_id=str(parent.id), changes=changes)
     return {"task_id": str(child.id), "task": _task_response(child).model_dump(mode="json"), "changes": changes, "seed": seed, "draft_path": "/workspace/source/" + draft.relative_to(_source_root(workspace)).as_posix()}
@@ -1055,13 +1082,17 @@ def validate_package(db: Session, current_user: models.User, workspace_id: uuid.
 
 
 def _inherit_bindings(imported: dict, parent: models.Task | None) -> dict:
-    """Retain the selected task's server-owned model bindings."""
+    """Retain bindings from the selected local task after stripping draft bindings."""
     if parent is not None:
         for key in ("planner", "coder", "evaluator"):
             current = (parent.input_args or {}).get(key) or {}
             for field in ("provider", "provider_model"):
                 if field in current:
                     imported.setdefault(key, {})[field] = current[field]
+            if key == "evaluator" and current.get("type") == imported[key].get("type") == "remote":
+                # Ambiguous or unbound legacy targets need a fresh selection at setup.
+                with suppress(HTTPException):
+                    imported[key]["gateway_id"] = str(target_id(current))
     return imported
 
 
@@ -1108,8 +1139,11 @@ def prepare_task(db: Session, current_user: models.User, workspace_id: uuid.UUID
     inherited = target or parent
     inherited_memory = ((inherited.input_args or {}).get("memory") or {}) if inherited else {}
     memory["enabled"] = request.enable_memory if request.enable_memory is not None else bool(inherited_memory.get("enabled", True))
-    if "pinned_card_ids" in inherited_memory:
-        memory["pinned_card_ids"] = copy.deepcopy(inherited_memory["pinned_card_ids"])
+    # Portable settings cannot reference another account's cards. For a local
+    # publication, keep the selected task's own retrieval mode and cards together.
+    for field in ("retrieval_mode", "pinned_card_ids"):
+        if field in inherited_memory:
+            memory[field] = copy.deepcopy(inherited_memory[field])
     config["memory"] = memory
     name = request.name or (workspace.title if workspace.title != "AutoDesign" else str(config["project_name"]))
     project_id = target.project_id if target else parent.project_id if parent else request.project_id or session.project_id

@@ -35,9 +35,16 @@ def _apply_memory_defaults(
     from app.services import memory_service
 
     project_defaults = memory_service.get_project_memory_config(db, project_id, current_user)
+    binding_error = memory_service.get_mindmemos_provider_binding_error(db, current_user)
+    return merge_memory_defaults(input_args, project_defaults, binding_error, explicit_memory)
+
+
+def merge_memory_defaults(
+    input_args: dict, project_defaults, binding_error: str | None, explicit_memory: dict | None = None,
+) -> dict:
+    """Apply resolved account defaults to each version without committing an import."""
     existing = input_args.get("memory")
     memory = dict(existing) if isinstance(existing, dict) else {}
-    binding_error = memory_service.get_mindmemos_provider_binding_error(db, current_user)
     mindmemos_available = (
         settings.mindmemos_runtime_available
         and bool(project_defaults.mindmemos_binding_id)
@@ -148,7 +155,7 @@ def list_tasks(
             models.Task.group_id,
             func.count().label("cnt"),
         )
-        .where(models.Task.group_id.in_(root_ids))
+        .where(models.Task.project_id == project_id, models.Task.group_id.in_(root_ids))
         .group_by(models.Task.group_id)
     ).all()
     count_map: dict[uuid.UUID, int] = {row.group_id: row.cnt for row in count_rows}
@@ -158,22 +165,22 @@ def list_tasks(
         t.active_child_id for t in tasks
         if t.active_child_id is not None and t.active_child_id != t.id
     }
-    id_to_status: dict[uuid.UUID, TaskStatus] = {}
+    active_status = {}
     if active_ids:
         active_rows = db.exec(
-            select(models.Task.id, models.Task.status).where(models.Task.id.in_(active_ids))
+            select(models.Task.group_id, models.Task.id, models.Task.status).where(
+                models.Task.project_id == project_id, models.Task.id.in_(active_ids)
+            )
         ).all()
-        id_to_status = {row.id: row.status for row in active_rows}
+        active_status = {(row.group_id, row.id): row.status for row in active_rows}
 
-    active_status_map: dict[uuid.UUID, TaskStatus] = {}
-    for t in tasks:
-        if t.active_child_id is None or t.active_child_id == t.id:
-            active_status_map[t.id] = t.status
-        elif t.active_child_id in id_to_status:
-            active_status_map[t.id] = id_to_status[t.active_child_id]
-        else:
-            # 指向的任务已不存在，回退到自身
-            active_status_map[t.id] = t.status
+    active_status_map = {}
+    for index, task in enumerate(tasks):
+        key = task.id, task.active_child_id
+        active_status_map[task.id] = active_status.get(key, task.status)
+        if task.active_child_id in active_ids and key not in active_status:
+            # A moved or deleted child must not redirect the client to a different project.
+            tasks[index] = task.model_copy(update={"active_child_id": task.id})
 
     return tasks, total, count_map, active_status_map
 
@@ -276,6 +283,9 @@ def copy_task(
     activate_child: bool = True,
     copy_logs: bool = False,
     inherit_reports: bool = False,
+    *,
+    copy_inputs: bool = True,
+    commit: bool = True,
 ) -> models.Task:
     """复制任务：名称加后缀，数据存在则在 S3 中复制一份，状态重置为 UNINITIALIZED。
 
@@ -287,6 +297,8 @@ def copy_task(
         activate_child: Whether to select the new child as the active version.
         copy_logs: Whether to seed the child with the source task's logs.
         inherit_reports: Whether to copy source reports into the new task.
+        copy_inputs: Skip the input copy when the caller supplies a different seed.
+        commit: Let the caller finish staging the copy when false.
 
     Returns:
         复制后的新任务对象
@@ -296,16 +308,17 @@ def copy_task(
     # 如果原始任务有数据，复制 S3 文件
     new_data_path = None
     new_task_id = uuid.uuid4()
-    if src_task.input_data_path:
+    if copy_inputs and src_task.input_data_path:
         ts = int(datetime.now(UTC).timestamp())
         new_data_path = f"tasks/{new_task_id}/{ts}"
         storage.copy_objects(src_task.input_data_path, new_data_path)
 
-    group_id = None
-    parent_id = None
+    root_task = None
     if is_child:
-        parent_id = src_task.id
-        group_id = src_task.group_id if src_task.group_id else src_task.id
+        root_task = db.get(models.Task, src_task.group_id) if src_task.group_id else src_task
+        # A disconnected legacy branch can be copied as an independent task.
+        if root_task is not None and (root_task.project_id != src_task.project_id or root_task.parent_id):
+            root_task = None
 
     new_task = models.Task(
         id=new_task_id,
@@ -318,13 +331,11 @@ def copy_task(
         status=TaskStatus.UNINITIALIZED,
         version_time=datetime.now(UTC),
         celery_task_id=None,
-        group_id=group_id,
-        parent_id=parent_id,
+        group_id=root_task.id if root_task else None,
+        parent_id=src_task.id if root_task else None,
         ai_built=src_task.ai_built,
     )
     db.add(new_task)
-    db.commit()
-    db.refresh(new_task)
 
     # Preserve legacy child logs only when requested.
     if is_child and copy_logs:
@@ -343,15 +354,13 @@ def copy_task(
                 )
             )
 
-    if is_child:
+    if root_task is not None and (activate_child or root_task.active_child_id is None):
         # Keep a non-activating child's root selection on the original task.
-        root_id = group_id
-        root_task = db.get(models.Task, root_id)
-        if root_task is not None and (activate_child or root_task.active_child_id is None):
-            root_task.active_child_id = new_task.id if activate_child else root_task.id
-            root_task.updated_time = datetime.now(UTC)
-            db.add(root_task)
+        root_task.active_child_id = new_task.id if activate_child else root_task.id
+        root_task.updated_time = datetime.now(UTC)
+        db.add(root_task)
 
+    if commit:
         db.commit()
         db.refresh(new_task)
 
@@ -459,7 +468,7 @@ def set_active_child(
 
     if child_id is not None:
         child = db.get(models.Task, child_id)
-        if child is None or child.group_id != task.id:
+        if child is None or child.project_id != task.project_id or child.group_id != task.id:
             raise HTTPException(
                 status_code=404, detail="子任务不存在或不属于该任务的版本组"
             )
@@ -496,7 +505,9 @@ def get_task_tree(
         raise HTTPException(status_code=400, detail="指定的任务不是根任务")
 
     children = db.exec(
-        select(models.Task).where(models.Task.group_id == root_task.id).order_by(models.Task.created_time.asc())
+        select(models.Task)
+        .where(models.Task.project_id == root_task.project_id, models.Task.group_id == root_task.id)
+        .order_by(models.Task.created_time, models.Task.id)
     ).all()
 
     # 首次访问且有子任务时，自动选中最新子任务
@@ -508,8 +519,11 @@ def get_task_tree(
         db.commit()
         db.refresh(root_task)
 
+    root = schemas.TaskTreeItem.model_validate(root_task)
+    if root.active_child_id not in (None, root.id) and not any(c.id == root.active_child_id for c in children):
+        root.active_child_id = root.id
     return schemas.TaskTreeResponse(
-        root=schemas.TaskTreeItem.model_validate(root_task),
+        root=root,
         children=[schemas.TaskTreeItem.model_validate(c) for c in children],
     )
 
@@ -558,7 +572,7 @@ def delete_task(db: Session, task_id: uuid.UUID, current_user: models.User) -> M
     evidence = [(target.id, task_outbox(db, target)) for target in targets]
     if task.group_id:
         root = db.get(models.Task, task.group_id)
-        if root is not None and root.active_child_id in task_ids:
+        if root is not None and root.project_id == task.project_id and root.active_child_id in task_ids:
             root.active_child_id = root.id
             db.add(root)
     for target in targets:

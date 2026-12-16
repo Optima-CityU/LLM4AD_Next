@@ -269,6 +269,119 @@ export type AppConfigSchemaResponse = {
     };
 };
 
+/**
+ * Report the state of an owner-scoped packaging operation.
+ */
+export type ArchiveExport = {
+    transfer_id: string;
+    phase: 'packing' | 'ready' | 'failed';
+    progress: number;
+    size?: number;
+    detail?: (string | null);
+    warnings?: Array<(string)>;
+};
+
+/**
+ * Return the active version link and counts for a committed import.
+ */
+export type ArchiveImported = {
+    project_id: string;
+    task_id: string;
+    versions: number;
+    families: number;
+    warnings: Array<(string)>;
+};
+
+/**
+ * Distinguish a restored snapshot from a local execution.
+ */
+export type ArchiveOrigin = {
+    number: number;
+    status: TaskStatus;
+    created_time: string;
+    imported_at: string;
+    has_evidence: boolean;
+    platform_version: string;
+};
+
+/**
+ * Describe the scope and binding decisions before any import.
+ */
+export type ArchivePreview = {
+    format: 'evolution' | 'legacy';
+    name: string;
+    description: string;
+    icon: (string | null);
+    versions: Array<ArchiveVersion>;
+    warnings: Array<(string)>;
+    transfer_id: (string | null);
+    revision: string;
+};
+
+/**
+ * Acknowledge the exact next byte for the upload.
+ */
+export type ArchiveUpload = {
+    transfer_id: string;
+    offset: number;
+    chunk_size: number;
+};
+
+/**
+ * Reserve space for one incoming ZIP.
+ */
+export type ArchiveUploadRequest = {
+    size: number;
+};
+
+/**
+ * Describe one selectable version without exposing private storage locations.
+ */
+export type ArchiveVersion = {
+    key: string;
+    number: number;
+    parent: (string | null);
+    root: string;
+    active: boolean;
+    name: string;
+    tag: (string | null);
+    status: TaskStatus;
+    created_time: string;
+    evolution_type: string;
+    size: number;
+    results_size: number;
+    history_size: number;
+    logs_size: number;
+    warnings: Array<(string)>;
+    models: Array<(string)>;
+};
+
+/**
+ * Select one version, a family, or all saved task families.
+ */
+export type ExportSelection = {
+    project_id: string;
+    task_id?: (string | null);
+    scope: 'single' | 'family' | 'project';
+    revision: string;
+    results?: boolean;
+    history?: boolean;
+    logs?: boolean;
+};
+
+/**
+ * Select a version and optional destination overrides.
+ */
+export type ImportSelection = {
+    project_id?: (string | null);
+    version?: (string | null);
+    name?: (string | null);
+    description?: (string | null);
+    icon?: (string | null);
+    language?: 'en' | 'zh';
+    enable_memory?: (boolean | null);
+};
+
 export type autodesign_upload_materials = {
     files: Array<((Blob | File))>;
     relative_paths?: (Array<(string)> | null);
@@ -5463,6 +5576,7 @@ export type TaskResponse = {
     active_status?: (TaskStatus | null);
     storage_usage?: (StorageUsage | null);
     children_count?: (number | null);
+    archive_origin?: (ArchiveOrigin | null);
 };
 
 /**
@@ -5574,6 +5688,7 @@ export type TaskTreeItem = {
     active_child_id?: (string | null);
     celery_task_id?: (string | null);
     input_data_path?: (string | null);
+    archive_origin?: (ArchiveOrigin | null);
 };
 
 /**
@@ -6349,6 +6464,65 @@ export type Llm4AdEvaluationsEvaluationArtifactData = {
 };
 
 export type Llm4AdEvaluationsEvaluationArtifactResponse = ((Blob | File));
+
+export type Llm4AdEvolutionArchivesGetEvolutionArchiveOptionsData = {
+    projectId: string;
+    taskId?: (string | null);
+};
+
+export type Llm4AdEvolutionArchivesGetEvolutionArchiveOptionsResponse = (ArchivePreview);
+
+export type Llm4AdEvolutionArchivesStartEvolutionExportData = {
+    requestBody: ExportSelection;
+};
+
+export type Llm4AdEvolutionArchivesStartEvolutionExportResponse = (ArchiveExport);
+
+export type Llm4AdEvolutionArchivesGetEvolutionExportData = {
+    transferId: string;
+};
+
+export type Llm4AdEvolutionArchivesGetEvolutionExportResponse = (ArchiveExport);
+
+export type Llm4AdEvolutionArchivesDownloadEvolutionExportData = {
+    transferId: string;
+};
+
+export type Llm4AdEvolutionArchivesDownloadEvolutionExportResponse = ((Blob | File));
+
+export type Llm4AdEvolutionArchivesDiscardEvolutionTransferData = {
+    transferId: string;
+};
+
+export type Llm4AdEvolutionArchivesDiscardEvolutionTransferResponse = (void);
+
+export type Llm4AdEvolutionArchivesCreateEvolutionUploadData = {
+    requestBody: ArchiveUploadRequest;
+};
+
+export type Llm4AdEvolutionArchivesCreateEvolutionUploadResponse = (ArchiveUpload);
+
+export type Llm4AdEvolutionArchivesUploadEvolutionChunkData = {
+    offset: number;
+    requestBody: (Blob | File);
+    transferId: string;
+};
+
+export type Llm4AdEvolutionArchivesUploadEvolutionChunkResponse = (ArchiveUpload);
+
+export type Llm4AdEvolutionArchivesInspectEvolutionUploadData = {
+    language?: 'en' | 'zh';
+    transferId: string;
+};
+
+export type Llm4AdEvolutionArchivesInspectEvolutionUploadResponse = (ArchivePreview);
+
+export type Llm4AdEvolutionArchivesImportEvolutionArchiveData = {
+    requestBody: ImportSelection;
+    transferId: string;
+};
+
+export type Llm4AdEvolutionArchivesImportEvolutionArchiveResponse = (ArchiveImported);
 
 export type Llm4AdKnowledgeGetParserBindingResponse = (KnowledgeParserBindingResponse);
 

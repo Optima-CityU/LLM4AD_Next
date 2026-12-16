@@ -101,7 +101,7 @@ def _sha(data: bytes) -> str:
 
 def _read_local(root: Path, name: str, limit: int = _MAX_FILE) -> bytes:
     """Pin every directory from the trusted runner home, including the task directory."""
-    with open_owned_file(root / name, Path(settings.DOCKER_PROJECT_HOME)) as stream:
+    with open_owned_file(root / name, settings.project_home_path) as stream:
         stat = os.fstat(stream.fileno())
         if stat.st_nlink != 1:
             raise HTTPException(403, "Linked evidence is not supported")
@@ -517,7 +517,7 @@ class _Run:
         path = self.root / name
         try:
             with (
-                owned_directory(path, Path(settings.DOCKER_PROJECT_HOME)) as directory,
+                owned_directory(path, settings.project_home_path) as directory,
                 os.scandir(directory if directory is not None else path) as entries,
             ):
                 for index, item in enumerate(entries):

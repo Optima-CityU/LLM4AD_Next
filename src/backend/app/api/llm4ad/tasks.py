@@ -87,7 +87,10 @@ def get_task(db: SessionDep, current_user: CurrentUser, task_id: uuid.UUID):
     task = task_service.get_task_with_auth(db, task_id, current_user)
     resp = schemas.TaskResponse.model_validate(task)
     resp.storage_usage = task_service.get_task_storage_usage(task)
-    resp.active_status = task_service.get_active_status(db, task)
+    active = task_service.get_active_version(db, task)
+    resp.active_status = active.status
+    if resp.active_child_id is not None:
+        resp.active_child_id = active.id
     from app.services.autodesign_service import find_build_run
     from app.services.chat_tune_service import find_build_history_task_id
 
@@ -575,7 +578,7 @@ async def stream_task_logs(
     """
     task = task_service.get_task_with_auth(db, task_id, current_user)
 
-    has_persisted_logs = task_service.has_persisted_logs(db, task_id)
+    has_persisted_logs = task.uses_archive_logs_only or task_service.has_persisted_logs(db, task_id)
 
     if has_persisted_logs:
         async def _done_stream():

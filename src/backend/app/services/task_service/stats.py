@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from llm4ad.config import AppConfig
 from loguru import logger
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from app import models
 from app.core.config import settings
@@ -45,11 +45,12 @@ def get_task_stats(
     """
     task = get_task_with_auth(db, task_id, current_user)
 
-    from app.models import TaskLog
     from app.utils.log_persist import task_log_to_dict
 
-    rows = db.exec(select(TaskLog).where(TaskLog.task_id == task.id, TaskLog.type == "generated")).all()
-    if rows:
+    from .logs import persisted_log_rows
+
+    rows = persisted_log_rows(db, task, log_type=["generated"])
+    if rows or task.uses_archive_logs_only:
         entries = [task_log_to_dict(row) for row in rows]
     else:
         from app.core.redis import read_all_logs

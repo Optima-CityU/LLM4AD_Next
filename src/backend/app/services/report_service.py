@@ -494,16 +494,16 @@ def _persist_report(
 
 def _get_task_logs(task: models.Task) -> list[dict]:
     """获取任务日志：优先从 task_log 表读取，回退到 Redis。"""
-    from sqlmodel import Session, select
+    from sqlmodel import Session
 
     from app.core.db import engine
-    from app.models import TaskLog
+    from app.services.task_service.logs import persisted_log_rows
     from app.utils.log_persist import task_log_to_dict
 
     with Session(engine) as db:
-        rows = db.exec(select(TaskLog).where(TaskLog.task_id == task.id).order_by(TaskLog.timestamp.asc())).all()
+        rows = persisted_log_rows(db, task)
 
-    if rows:
+    if rows or task.uses_archive_logs_only:
         return [task_log_to_dict(row) for row in rows]
 
     from app.core.redis import read_all_logs

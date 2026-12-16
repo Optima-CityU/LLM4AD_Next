@@ -45,6 +45,7 @@ import ProjectMemoryDialog from "@/components/Memory/ProjectMemoryDialog"
 import DemoEvolutionTour from "@/components/Onboarding/DemoEvolutionTour"
 import { getProjectIcon } from "@/components/Projects/ProjectIcons"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -392,10 +393,27 @@ function Layout() {
   const queryClient = useQueryClient()
   const isDemo = isDemoProjectId(projectId)
   const demoState = useDemoState()
-  const [selectedTask, setSelectedTaskRaw] = useState<TaskResponse | null>(null)
+  const [selection, setSelectedTaskRaw] = useState<TaskResponse | null>(null)
   const [selectedChildTaskId, setSelectedChildTaskId] = useState<string | null>(
     null,
   )
+  const hasTaskLink = Boolean(
+    projectId && linkedTaskId && !isDemo && !designSessionId,
+  )
+  const linkedTask = useQuery({
+    queryKey: ["getTask", linkedTaskId],
+    queryFn: () => Llm4AdTasksService.getTask({ taskId: linkedTaskId! }),
+    enabled: hasTaskLink,
+  })
+  const linkedTarget =
+    hasTaskLink &&
+    linkedTask.data?.id === linkedTaskId &&
+    linkedTask.data?.project_id === projectId
+      ? linkedTask.data
+      : undefined
+  // A failed or cross-project link must not expose the previous task's actions.
+  const missingLinkedTask = hasTaskLink && !linkedTarget
+  const selectedTask = missingLinkedTask ? null : selection
 
   // Sync demo session: entering /evolution with the demo project id activates
   // demo mode (covers the case where the user visits the URL directly).
@@ -467,7 +485,8 @@ function Layout() {
   selectedTaskRefForSetter.current = selectedTask
   const setSelectedTask = useCallback(
     (task: TaskResponse | null) => {
-      if (designSessionId && task) {
+      // A newly created or copied task can also replace a broken link.
+      if ((designSessionId || missingLinkedTask) && task) {
         void navigate({
           to: "/evolution",
           search: { projectId: task.project_id, taskId: task.id },
@@ -479,7 +498,7 @@ function Layout() {
       setSelectedTaskRaw(task)
       if (prevRoot !== nextRoot) setSelectedChildTaskId(null)
     },
-    [designSessionId, navigate],
+    [designSessionId, missingLinkedTask, navigate],
   )
   const [selectedNodes, setSelectedNodes] = useState<SelectedNodeInfo[]>([])
   const isMobile = useIsMobile()
@@ -581,25 +600,38 @@ function Layout() {
     return selectedTask.active_child_id ?? selectedTask.id
   }, [selectedChildTaskId, selectedTask, designSessionId])
 
-  const linkedTask = useQuery({
-    queryKey: ["getTask", linkedTaskId],
-    queryFn: () => Llm4AdTasksService.getTask({ taskId: linkedTaskId! }),
-    enabled: Boolean(linkedTaskId && projectId && !isDemo),
-  })
   const linkedSelectionRef = useRef<string | null>(null)
   useEffect(() => {
-    const selection = `${projectId}:${linkedTaskId}`
-    if (
-      !linkedTask.data ||
-      linkedTask.data.id !== linkedTaskId ||
-      linkedTask.data.project_id !== projectId ||
-      linkedSelectionRef.current === selection
-    )
+    if (!linkedTarget) {
+      linkedSelectionRef.current = null
+      // Discard the previous family so Retry cannot briefly restart its logs.
+      if (missingLinkedTask) setSelectedTaskRaw(null)
       return
-    linkedSelectionRef.current = selection
-    setSelectedTask(linkedTask.data)
-    setSelectedChildTaskId(linkedTaskVersionOverride(linkedTask.data))
-  }, [linkedTask.data, linkedTaskId, projectId, setSelectedTask])
+    }
+    const key = `${linkedTarget.project_id}:${linkedTarget.id}`
+    if (linkedSelectionRef.current === key) return
+    linkedSelectionRef.current = key
+    setSelectedTask(linkedTarget)
+    setSelectedChildTaskId(linkedTaskVersionOverride(linkedTarget))
+  }, [linkedTarget, missingLinkedTask, setSelectedTask])
+
+  // Only explicit version choices and successful branches update a deep link.
+  // Clearing an override in the task list and background refreshes stay local.
+  const selectVersion = useCallback(
+    (id: string | null) => {
+      const current = selectedTaskRefForSetter.current
+      const rootId = current?.group_id || current?.id
+      setSelectedChildTaskId(id === rootId ? null : id)
+      if (id && hasTaskLink && id !== linkedTaskId) {
+        void navigate({
+          to: "/evolution",
+          search: { projectId, taskId: id },
+          replace: true,
+        })
+      }
+    },
+    [hasTaskLink, linkedTaskId, navigate, projectId],
+  )
 
   // Visualization state
   const [currentGeneration, setCurrentGeneration] = useState(0)
@@ -935,7 +967,7 @@ function Layout() {
         selectedTask,
         setSelectedTask,
         selectedChildTaskId,
-        setSelectedChildTaskId,
+        setSelectedChildTaskId: selectVersion,
         effectiveTaskId,
         effectiveStatus,
         currentGeneration,
@@ -1158,7 +1190,9 @@ function Layout() {
             {...(effectiveLeftCollapsed ? { inert: true } : {})}
           >
             <TechPanel className="h-full flex flex-col w-64">
-              <EvolutionTaskList />
+              <EvolutionTaskList
+                waitingForLinkedTask={hasTaskLink && !selectedTask}
+              />
             </TechPanel>
           </aside>
 
@@ -1192,7 +1226,31 @@ function Layout() {
             <TechCorner position="bottom-left" size={20} />
             <TechCorner position="bottom-right" size={20} />
             <div className="flex-1 min-h-0 overflow-hidden p-4">
-              <Outlet />
+              {missingLinkedTask ? (
+                <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
+                  {linkedTask.isPending ? (
+                    <Loader2
+                      className="size-6 animate-spin"
+                      role="status"
+                      aria-label={t("common.loading")}
+                    />
+                  ) : (
+                    <>
+                      <p role="alert">{t("evolution.cannotLoadTask")}</p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={linkedTask.isFetching}
+                        onClick={() => void linkedTask.refetch()}
+                      >
+                        {t("common.retry")}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <Outlet />
+              )}
             </div>
           </main>
 

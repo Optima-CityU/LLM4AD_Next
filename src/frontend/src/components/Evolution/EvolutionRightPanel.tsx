@@ -85,6 +85,7 @@ import {
   taskKeys,
 } from "@/lib/task-queries"
 import { cn, formatDateTime, formatScore } from "@/lib/utils"
+import ArchiveOriginBadge from "./ArchiveOriginBadge"
 import NodeEvaluationData from "./NodeEvaluationData"
 import { type GANode, ISLAND_COLORS } from "./TaskDetail/island-ga-mock-data"
 import {
@@ -478,7 +479,7 @@ function TaskInfoSection({
           {/* Status — first thing user wants to know */}
           <div className="flex items-center gap-2">
             <span
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium border"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-0.5 rounded text-xs font-medium border"
               style={{
                 color: status.color,
                 borderColor: `${status.color}40`,
@@ -491,6 +492,14 @@ function TaskInfoSection({
               />
               {status.label}
             </span>
+            {displayTask.archive_origin && (
+              <ArchiveOriginBadge
+                key={displayTask.id}
+                taskId={displayTask.id}
+                origin={displayTask.archive_origin}
+                status={displayTask.status}
+              />
+            )}
             {displayTask.ai_built && (
               <Tooltip>
                 <TooltipTrigger asChild>

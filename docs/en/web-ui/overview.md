@@ -25,6 +25,30 @@ The three containers can run on a single host or split across machines.
 | Backend | `src/backend/` | FastAPI service that exposes project / task / report / provider APIs |
 | code-server | `docker/code-server/` | Optional in-browser VS Code for editing generated code |
 
+## Transfer evolution experiments with a ZIP
+
+1. **Choose versions.** In the task version tree, select **Export**. The open version is selected by default. Pick a different version or **All versions of this task**. The **Export project** action on a project card or list row offers a single version or **All tasks and versions**.
+2. **Choose contents.** Each version includes saved inputs, parameters and system configuration. Leave out results and reports or evolution history to reduce the download size. Logs and offline Git history are opt-in. Pending and running tasks contribute only saved inputs and settings.
+3. **Preview the ZIP.** Use **New project → Import ZIP**, or import from the new task dialog in an existing project. Select **Preview ZIP** to review versions, sizes and model bindings. Previewing creates no project and runs no code. Legacy packages with one top-level task folder containing `config.yaml` are also supported.
+4. **Confirm the import.** Importing all versions preserves branches, tags and the active version of each task. A child imported alone becomes an independent root. Open **Imported results** or **Imported inputs** to see its original number and status. Versions with usable results or evolution records remain available for inspection. Further experiments branch from them. Other versions open as editable drafts.
+
+Keep **Evolution history** selected to transfer the full graph. Diagnostic logs are optional. Best solutions and node attachments can include UTF-8 source files with custom extensions or no extension. If a file is excluded, the export retains the node, score and parent links and flags the omission. Open **Imported results** to check the node count.
+
+Importing never starts a job. Check the code, data, dependencies and remote evaluator before running it. Models are matched to the receiving account by provider type and model name, with a notice when the default model is needed. Platform credentials, private service endpoints and chat sessions are excluded. Review user-authored files, logs and commit messages for sensitive information before sharing. The separate **Raw IDE workspace** download retains original files for manual inspection.
+
+### Archive format and deployment
+
+The `llm4ad-evolution-project` v1 format stores version relationships in `manifest.json` and project details in `project.json`. Each `versions/<key>/` includes `config.yaml`, `environment.json`, `metadata.json` and available inputs and history. Large identical files can share a physical member through `metadata.json` entries under `shared`. Imported versions get independent files. Offline Git history contains filtered commit summaries and references. The SHA-256 list in `checksums.json` detects corruption but cannot establish authorship.
+
+Apply database migration `e77bc4dd6102` or later. API workers must share the `.evolution-archives/` staging directory on the project volume. Allow storage for the ZIP, extracted files and restored workspaces. Uploads use 8 MiB chunks. An account can have up to three staged transfers. Existing per-task input quotas still apply.
+
+| Backend setting | Default | Limit |
+|---|---:|---|
+| `EVOLUTION_ARCHIVE_MAX_MB` | 2048 | MiB limit applied separately to compressed and expanded contents, counting shared files on expansion |
+| `EVOLUTION_ARCHIVE_MAX_FILES` | 50000 | Entries per archive, including shared input references |
+| `EVOLUTION_ARCHIVE_MAX_VERSIONS` | 500 | Versions per archive |
+| `EVOLUTION_ARCHIVE_TTL_MINUTES` | 60 | Staging lifetime in minutes for unfinished transfers |
+
 ## Run modes
 
 ### Development (no Docker)

@@ -26,6 +26,7 @@ from app.api.llm4ad import autodesign as llm4ad_autodesign
 from app.api.llm4ad import chat_tune as llm4ad_chat_tune
 from app.api.llm4ad import embedding_providers as llm4ad_embedding_providers
 from app.api.llm4ad import evaluation_gateways, evaluations
+from app.api.llm4ad import evolution_archives as llm4ad_evolution_archives
 from app.api.llm4ad import knowledge as llm4ad_knowledge
 from app.api.llm4ad import llm_proxy as llm4ad_llm_proxy
 from app.api.llm4ad import memory as llm4ad_memory
@@ -61,6 +62,7 @@ api_router.include_router(news.router)
 # ---- LLM4AD 业务路由 ----
 api_router.include_router(llm4ad_projects.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_tasks.router, prefix="/llm4ad")
+api_router.include_router(llm4ad_evolution_archives.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_providers.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_embedding_providers.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_reports.router, prefix="/llm4ad")

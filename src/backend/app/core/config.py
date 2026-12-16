@@ -7,6 +7,7 @@
 
 import secrets
 import warnings
+from pathlib import Path
 from typing import Any, Literal, Self
 
 from pydantic import (
@@ -229,6 +230,13 @@ class Settings(BaseSettings):
     HOST_PROJECT_HOME: str = r"D:/data/project_home/"  # 宿主机：用户项目目录绝对路径，用于动态创建容器挂载
     DOCKER_PROJECT_HOME: str = "/data/project_home/"  # 容器内：用户项目目录绝对路径
 
+    @property
+    def project_home_path(self) -> Path:
+        """Resolve the project volume visible to this process."""
+        from app.core.env_detect import get_project_home
+
+        return Path(get_project_home(self.HOST_PROJECT_HOME, self.DOCKER_PROJECT_HOME))
+
     # ---- 任务容器隔离配置 ----
     TASK_RUNNER_IMAGE: str = "llm4ad-task-runner:latest"  # 任务运行镜像名称
     TASK_CONTAINER_MEMORY_LIMIT: str = "4g"  # 容器内存限制
@@ -391,6 +399,11 @@ class Settings(BaseSettings):
     # ---- 任务文件存储限制 ----
     TASK_MAX_FILE_SIZE_MB: int = 50  # 单文件上传大小上限（MB）
     TASK_MAX_STORAGE_MB: int = 100  # 单任务输入数据总存储上限（MB）
+    # Private staging and expansion limits are separate from per-version input quotas.
+    EVOLUTION_ARCHIVE_MAX_MB: int = Field(default=2048, ge=1)
+    EVOLUTION_ARCHIVE_MAX_FILES: int = Field(default=50000, ge=1)
+    EVOLUTION_ARCHIVE_MAX_VERSIONS: int = Field(default=500, ge=1)
+    EVOLUTION_ARCHIVE_TTL_MINUTES: int = Field(default=60, ge=1)
 
     # ---- 任务运行时其它限制 ----
     # 容器内依赖安装（uv pip install -r requirements.txt）的超时（秒）

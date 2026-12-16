@@ -1629,7 +1629,9 @@ def _copy_user_binding_fields(data: dict[str, Any], user_defaults: UserMemoryCon
     return data
 
 
-def get_user_memory_config(db: Session, current_user: models.User) -> UserMemoryConfigResponse:
+def get_user_memory_config(
+    db: Session, current_user: models.User, *, commit: bool = True
+) -> UserMemoryConfigResponse:
     """Get or create the current user's memory defaults."""
     stmt = select(models.UserMemoryConfig).where(models.UserMemoryConfig.user_id == current_user.id)
     config = db.exec(stmt).first()
@@ -1641,7 +1643,10 @@ def get_user_memory_config(db: Session, current_user: models.User) -> UserMemory
             mindmemos_score_threshold=MINDMEMOS_DEFAULT_SCORE_THRESHOLD if rerank_enabled else None,
         )
         db.add(config)
-        db.commit()
+        if commit:
+            db.commit()
+        else:
+            db.flush()
         db.refresh(config)
     return UserMemoryConfigResponse.model_validate(_with_system_config(config))
 
@@ -2020,13 +2025,15 @@ def get_project_memory_config(
     db: Session,
     project_id: uuid.UUID,
     current_user: models.User,
+    *,
+    commit: bool = True,
 ) -> ProjectMemoryConfigResponse:
     """Get or create project-level memory defaults."""
     get_project_with_auth(db, project_id, current_user)
     stmt = select(models.ProjectMemoryConfig).where(models.ProjectMemoryConfig.project_id == project_id)
     config = db.exec(stmt).first()
+    user_defaults = get_user_memory_config(db, current_user, commit=commit)
     if config is None:
-        user_defaults = get_user_memory_config(db, current_user)
         config = models.ProjectMemoryConfig(
             project_id=project_id,
             enabled=user_defaults.enabled,
@@ -2044,9 +2051,12 @@ def get_project_memory_config(
             mindmemos_fail_open=user_defaults.mindmemos_fail_open,
         )
         db.add(config)
-        db.commit()
+        if commit:
+            db.commit()
+        else:
+            db.flush()
         db.refresh(config)
-    data = _copy_user_binding_fields(_with_system_config(config), get_user_memory_config(db, current_user))
+    data = _copy_user_binding_fields(_with_system_config(config), user_defaults)
     return ProjectMemoryConfigResponse.model_validate(data)
 
 

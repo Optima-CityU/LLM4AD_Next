@@ -127,6 +127,7 @@ def environment(monkeypatch, tmp_path):
         if hasattr(module, "storage"):
             monkeypatch.setattr(module, "storage", objects)
     monkeypatch.setattr(paper_service, "_storage", lambda: objects)
+    monkeypatch.setattr(settings, "HOST_PROJECT_HOME", str(tmp_path))
     monkeypatch.setattr(settings, "DOCKER_PROJECT_HOME", str(tmp_path))
     with Session(engine) as db:
         user = models.User(email="autodesign-owner@example.com", hashed_password="unused")

@@ -103,9 +103,11 @@ async def lifespan(_app: FastAPI):
 
     arl_cleanup_task = asyncio.create_task(run_arl_idle_cleanup_loop())
 
+    from app.services.evolution_archive_transfers import run_archive_cleanup_loop
     from app.services.evolution_recovery import run_evolution_recovery_loop
 
     evolution_recovery_task = asyncio.create_task(run_evolution_recovery_loop())
+    archive_cleanup_task = asyncio.create_task(run_archive_cleanup_loop())
 
     try:
         yield
@@ -133,6 +135,10 @@ async def lifespan(_app: FastAPI):
         evolution_recovery_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await evolution_recovery_task
+
+        archive_cleanup_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await archive_cleanup_task
 
 
 app = FastAPI(

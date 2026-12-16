@@ -16843,6 +16843,16 @@ export const TaskResponseSchema = {
                 }
             ],
             title: 'Children Count'
+        },
+        archive_origin: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/ArchiveOrigin'
+                },
+                {
+                    type: 'null'
+                }
+            ]
         }
     },
     type: 'object',
@@ -17124,6 +17134,16 @@ export const TaskTreeItemSchema = {
                 }
             ],
             title: 'Input Data Path'
+        },
+        archive_origin: {
+            anyOf: [
+                {
+                    '$ref': '#/components/schemas/ArchiveOrigin'
+                },
+                {
+                    type: 'null'
+                }
+            ]
         }
     },
     type: 'object',
@@ -19907,4 +19927,443 @@ export const PaperRegenerationResultSchema = {
     required: ['revision', 'review_ids', 'concern_count', 'reply_count', 'summary_count', 'shared_changed', 'clears_chair', 'clears_full', 'has_work'],
     title: 'PaperRegenerationResult',
     description: 'Describe the exact impact and, after confirmation, the recovery point.'
+} as const;
+export const ArchiveExportSchema = {
+    properties: {
+        transfer_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Transfer Id'
+        },
+        phase: {
+            type: 'string',
+            enum: ['packing', 'ready', 'failed'],
+            title: 'Phase'
+        },
+        progress: {
+            type: 'integer',
+            maximum: 100,
+            minimum: 0,
+            title: 'Progress'
+        },
+        size: {
+            type: 'integer',
+            title: 'Size',
+            default: 0
+        },
+        detail: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Detail'
+        },
+        warnings: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Warnings'
+        }
+    },
+    type: 'object',
+    required: ['transfer_id', 'phase', 'progress'],
+    title: 'ArchiveExport',
+    description: 'Report the state of an owner-scoped packaging operation.'
+} as const;
+export const ArchiveImportedSchema = {
+    properties: {
+        project_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Project Id'
+        },
+        task_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Task Id'
+        },
+        versions: {
+            type: 'integer',
+            title: 'Versions'
+        },
+        families: {
+            type: 'integer',
+            title: 'Families'
+        },
+        warnings: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Warnings'
+        }
+    },
+    type: 'object',
+    required: ['project_id', 'task_id', 'versions', 'families', 'warnings'],
+    title: 'ArchiveImported',
+    description: 'Return the active version link and counts for a committed import.'
+} as const;
+export const ArchiveOriginSchema = {
+    properties: {
+        number: {
+            type: 'integer',
+            title: 'Number'
+        },
+        status: {
+            '$ref': '#/components/schemas/TaskStatus'
+        },
+        created_time: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Created Time'
+        },
+        imported_at: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Imported At'
+        },
+        has_evidence: {
+            type: 'boolean',
+            title: 'Has Evidence'
+        },
+        platform_version: {
+            type: 'string',
+            title: 'Platform Version'
+        }
+    },
+    type: 'object',
+    required: ['number', 'status', 'created_time', 'imported_at', 'has_evidence', 'platform_version'],
+    title: 'ArchiveOrigin',
+    description: 'Distinguish a restored snapshot from a local execution.'
+} as const;
+export const ArchivePreviewSchema = {
+    properties: {
+        format: {
+            type: 'string',
+            enum: ['evolution', 'legacy'],
+            title: 'Format'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        description: {
+            type: 'string',
+            title: 'Description'
+        },
+        icon: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Icon'
+        },
+        versions: {
+            items: {
+                '$ref': '#/components/schemas/ArchiveVersion'
+            },
+            type: 'array',
+            title: 'Versions'
+        },
+        warnings: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Warnings'
+        },
+        transfer_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Transfer Id'
+        },
+        revision: {
+            type: 'string',
+            title: 'Revision'
+        }
+    },
+    type: 'object',
+    required: ['format', 'name', 'description', 'icon', 'versions', 'warnings', 'transfer_id', 'revision'],
+    title: 'ArchivePreview',
+    description: 'Describe the scope and binding decisions before any import.'
+} as const;
+export const ArchiveUploadSchema = {
+    properties: {
+        transfer_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Transfer Id'
+        },
+        offset: {
+            type: 'integer',
+            title: 'Offset'
+        },
+        chunk_size: {
+            type: 'integer',
+            title: 'Chunk Size'
+        }
+    },
+    type: 'object',
+    required: ['transfer_id', 'offset', 'chunk_size'],
+    title: 'ArchiveUpload',
+    description: 'Acknowledge the exact next byte for the upload.'
+} as const;
+export const ArchiveUploadRequestSchema = {
+    properties: {
+        size: {
+            type: 'integer',
+            exclusiveMinimum: 0,
+            title: 'Size'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['size'],
+    title: 'ArchiveUploadRequest',
+    description: 'Reserve space for one incoming ZIP.'
+} as const;
+export const ArchiveVersionSchema = {
+    properties: {
+        key: {
+            type: 'string',
+            title: 'Key'
+        },
+        number: {
+            type: 'integer',
+            title: 'Number'
+        },
+        parent: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Parent'
+        },
+        root: {
+            type: 'string',
+            title: 'Root'
+        },
+        active: {
+            type: 'boolean',
+            title: 'Active'
+        },
+        name: {
+            type: 'string',
+            title: 'Name'
+        },
+        tag: {
+            anyOf: [
+                {
+                    type: 'string'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Tag'
+        },
+        status: {
+            '$ref': '#/components/schemas/TaskStatus'
+        },
+        created_time: {
+            type: 'string',
+            format: 'date-time',
+            title: 'Created Time'
+        },
+        evolution_type: {
+            type: 'string',
+            title: 'Evolution Type'
+        },
+        size: {
+            type: 'integer',
+            title: 'Size'
+        },
+        results_size: {
+            type: 'integer',
+            title: 'Results Size'
+        },
+        history_size: {
+            type: 'integer',
+            title: 'History Size'
+        },
+        logs_size: {
+            type: 'integer',
+            title: 'Logs Size'
+        },
+        warnings: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Warnings'
+        },
+        models: {
+            items: {
+                type: 'string'
+            },
+            type: 'array',
+            title: 'Models'
+        }
+    },
+    type: 'object',
+    required: ['key', 'number', 'parent', 'root', 'active', 'name', 'tag', 'status', 'created_time', 'evolution_type', 'size', 'results_size', 'history_size', 'logs_size', 'warnings', 'models'],
+    title: 'ArchiveVersion',
+    description: 'Describe one selectable version without exposing private storage locations.'
+} as const;
+export const ExportSelectionSchema = {
+    properties: {
+        project_id: {
+            type: 'string',
+            format: 'uuid',
+            title: 'Project Id'
+        },
+        task_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Task Id'
+        },
+        scope: {
+            type: 'string',
+            enum: ['single', 'family', 'project'],
+            title: 'Scope'
+        },
+        revision: {
+            type: 'string',
+            pattern: '^[0-9a-f]{64}$',
+            title: 'Revision'
+        },
+        results: {
+            type: 'boolean',
+            title: 'Results',
+            default: true
+        },
+        history: {
+            type: 'boolean',
+            title: 'History',
+            default: true
+        },
+        logs: {
+            type: 'boolean',
+            title: 'Logs',
+            default: false
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    required: ['project_id', 'scope', 'revision'],
+    title: 'ExportSelection',
+    description: 'Select one version, a family, or all saved task families.'
+} as const;
+export const ImportSelectionSchema = {
+    properties: {
+        project_id: {
+            anyOf: [
+                {
+                    type: 'string',
+                    format: 'uuid'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Project Id'
+        },
+        version: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 80,
+                    minLength: 1
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Version'
+        },
+        name: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 255
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Name'
+        },
+        description: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 255
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Description'
+        },
+        icon: {
+            anyOf: [
+                {
+                    type: 'string',
+                    maxLength: 255
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Icon'
+        },
+        language: {
+            type: 'string',
+            enum: ['en', 'zh'],
+            title: 'Language',
+            default: 'en'
+        },
+        enable_memory: {
+            anyOf: [
+                {
+                    type: 'boolean'
+                },
+                {
+                    type: 'null'
+                }
+            ],
+            title: 'Enable Memory'
+        }
+    },
+    additionalProperties: false,
+    type: 'object',
+    title: 'ImportSelection',
+    description: 'Select a version and optional destination overrides.'
 } as const;
