@@ -6,8 +6,9 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from app.services import paper_service
 from fastapi import HTTPException
+
+from app.services import paper_service
 
 
 @pytest.fixture

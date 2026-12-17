@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from llm4ad.gateway.sdk import RemoteJob
-from llm4ad.gateway.sdk.executions import Executions
+from llm4ad.gateway.sdk.executions import TERMINAL, Executions
 from llm4ad.gateway.sdk.gateway import Gateway
 from llm4ad.gateway.sdk.journal import Journal, Reporter
 from llm4ad.gateway.sdk.lifecycle import execution_control
@@ -63,16 +63,23 @@ class Evaluator(GatewayEvaluator):
     return gateway, job
 
 
-async def advance(gateway, job, predicate, timeout=25):
+async def advance(gateway, job, predicate, timeout=None):
     """Advance local scheduling while deliberately disconnected from the platform."""
-    deadline = time.monotonic() + timeout
+    # All worker launches and retry delays share the job's time budget.
+    deadline = time.monotonic() + (job["timeout"] if timeout is None else timeout)
     while time.monotonic() < deadline:
         await gateway.reconcile(None, job)
         row = gateway.journal.get(job["id"])
         if predicate(row):
             return row
+        if row["state"] in TERMINAL:
+            break
         await asyncio.sleep(0.03)
-    pytest.fail("Local execution did not reach its expected durable state")
+    record = gateway.executions.get(job["id"], job["attempt_id"])
+    pytest.fail(
+        "Local execution did not reach its expected durable state "
+        f"(state={record.get('state')}, executions={record.get('executions', 0)})"
+    )
 
 
 async def test_infrastructure_retry_finishes_without_network_or_custom_recover(tmp_path):
