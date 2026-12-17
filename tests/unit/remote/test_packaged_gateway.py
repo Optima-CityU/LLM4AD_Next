@@ -4,7 +4,6 @@ import asyncio
 import hashlib
 import json
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -58,20 +57,13 @@ def test_backend_lock_satisfies_gateway_runtime_dependencies():
 
 @pytest.mark.parametrize("relative", ["templates/custom", "examples/basic/deployment", "examples/hgamey/deployment"])
 @pytest.mark.parametrize("override", [False, True])
-def test_compose_dashboard_defaults_and_headless_optout(tmp_path, relative, override):
+def test_compose_dashboard_defaults_and_headless_optout(tmp_path, relative, override, gateway_compose):
     """Render real Compose merges without loading credentials or starting containers."""
-    docker = shutil.which("docker")
-    if docker is None:
-        pytest.skip("Docker Compose is not installed")
-    configuration = tmp_path / "docker-config"
-    configuration.mkdir()
-    command = [docker, "--config", str(configuration), "compose"]
-    environment = {"PATH": os.defpath}
-    version = subprocess.run([*command, "version"], env=environment, text=True, capture_output=True, timeout=10)
-    if version.returncode:
+    if gateway_compose is None:
         pytest.skip("Docker Compose plugin is not installed")
+    environment = {"PATH": os.defpath}
     root = Path(__file__).resolve().parents[3] / "src/llm4ad/gateway" / relative
-    command += ["--env-file", os.devnull, "-f", str(root / "compose.yaml")]
+    command = [*gateway_compose, "--env-file", os.devnull, "-f", str(root / "compose.yaml")]
     if override:
         command += ["-f", str(root / "compose.ui.yaml")]
     command += ["config", "--no-env-resolution", "--format", "json"]

@@ -1,8 +1,9 @@
 """Exercise the shared Docker entry point across built-in and custom adapters."""
 
 import json
-import shutil
+import os
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -48,38 +49,46 @@ def test_cli_uses_the_same_docker_launcher(tmp_path, monkeypatch, adapter):
 
 @pytest.mark.parametrize("adapter", ["example", "filament"])
 def test_shared_launcher_renders_existing_recipes_and_preserves_state(
-    tmp_path, monkeypatch, adapter
+    tmp_path, monkeypatch, adapter, gateway_compose
 ):
-    """Render real Compose configuration and retain state across repeated starts."""
-    if shutil.which("docker") is None:
-        pytest.skip("Docker Compose is unavailable")
+    """Check both launches on every host and render the recipes when Compose is installed."""
+    monkeypatch.setattr(docker_launcher.shutil, "which", lambda name: "docker")
     monkeypatch.setattr(docker_launcher.platform, "system", lambda: "Linux")
     monkeypatch.setattr(docker_launcher.platform, "machine", lambda: "x86_64")
     execute = subprocess.run
     configurations = []
 
     def run(command, *, env, check):
-        compose = command[command.index("-f") + 1]
-        result = execute(
-            [
-                "docker",
-                "compose",
-                "--env-file",
-                "/dev/null",
-                "-f",
-                compose,
-                "config",
-                "--format",
-                "json",
-            ],
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=20,
-        )
-        assert result.returncode == 0, result.stderr
-        configurations.append(json.loads(result.stdout)["services"]["gateway"])
+        assert command[:2] == ["docker", "compose"]
         assert "--build" in command and "--wait" in command
+        compose = command[command.index("-f") + 1]
+        gateway = json.loads(Path(compose).read_bytes())["services"]["gateway"]
+        assert env["LLM4AD_GATEWAY_DATA_DIR"] == str(tmp_path / "state")
+        if adapter == "filament":
+            assert env["FILAMENT_DEVICE"] == "fixture-device"
+            assert gateway["environment"]["FILAMENT_DEVICE"].startswith("${FILAMENT_DEVICE:")
+            assert len(gateway["volumes"]) == 1
+            assert gateway["volumes"][0].startswith("${LLM4AD_GATEWAY_DATA_DIR:")
+            assert gateway["volumes"][0].endswith(":/state")
+        else:
+            assert "${LLM4AD_GATEWAY_UI_PORT:-8768}:8768" in gateway["ports"][0]
+        if gateway_compose is not None:
+            result = execute(
+                [*gateway_compose, "--env-file", os.devnull, "-f", compose, "config", "--format", "json"],
+                env=env,
+                capture_output=True,
+                encoding="utf-8",
+                timeout=20,
+            )
+            assert result.returncode == 0, result.stderr
+            gateway = json.loads(result.stdout)["services"]["gateway"]
+            if adapter == "filament":
+                assert gateway["environment"]["FILAMENT_DEVICE"] == "fixture-device"
+                assert [volume["target"] for volume in gateway["volumes"]] == ["/state"]
+                assert gateway["volumes"][0]["source"] == str(tmp_path / "state")
+            else:
+                assert gateway["ports"][0]["published"] == "8768"
+        configurations.append(gateway)
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(docker_launcher.subprocess, "run", run)
@@ -87,7 +96,7 @@ def test_shared_launcher_renders_existing_recipes_and_preserves_state(
     (tmp_path / "state").mkdir()
     identity = tmp_path / "state/identity.json"
     identity.write_text('"existing-identity"')
-    environment = {"PATH": "/usr/local/bin:/usr/bin:/bin", "UNRELATED_API_KEY": "private"}
+    environment = {"PATH": os.defpath, "UNRELATED_API_KEY": "private"}
     if adapter == "filament":
         environment["FILAMENT_DEVICE"] = "fixture-device"
 
@@ -98,18 +107,15 @@ def test_shared_launcher_renders_existing_recipes_and_preserves_state(
     assert identity.read_text() == '"existing-identity"'
     assert json.loads((tmp_path / "docker-launch.json").read_text()) == first
     assert len(configurations) == 2
+    assert configurations[0] == configurations[1]
     gateway = configurations[0]
     assert gateway["environment"]["LLM4AD_GATEWAY_ADAPTER"] == adapter
     assert "UNRELATED_API_KEY" not in gateway["environment"]
     assert (tmp_path / "docker" / adapter / "Dockerfile").is_file()
     if adapter == "filament":
-        assert gateway["environment"]["FILAMENT_DEVICE"] == "fixture-device"
         assert gateway["build"]["dockerfile"] == "deployment/Dockerfile"
-        assert [volume["target"] for volume in gateway["volumes"]] == ["/state"]
-        assert gateway["volumes"][0]["source"] == str(tmp_path / "state")
         assert "FILAMENT_WORK_DIR" not in gateway["environment"]
     else:
-        assert gateway["ports"][0]["published"] == "8768"
         assert gateway["environment"]["LLM4AD_GATEWAY_UI_HOST"] == "0.0.0.0"
 
 

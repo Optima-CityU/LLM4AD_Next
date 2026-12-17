@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 import subprocess
 
 import pytest
@@ -16,7 +15,7 @@ pytestmark = pytest.mark.unit
 USER = "00000000-0000-0000-0000-000000000001"
 
 
-def test_filament_init_exports_instructions_task_and_original_deployment(tmp_path):
+def test_filament_init_exports_instructions_task_and_original_deployment(tmp_path, gateway_compose):
     """Make the complete selected case inspectable without source-path lookup."""
     root = tmp_path / "filament example"
     result = CliRunner().invoke(
@@ -37,7 +36,7 @@ def test_filament_init_exports_instructions_task_and_original_deployment(tmp_pat
 
     assert result.exit_code == 0, result.output
     assert str(root / "README.md") in result.output
-    assert "FsrEasuL" in (root / "README.md").read_text()
+    assert "FsrEasuL" in (root / "README.md").read_text(encoding="utf-8")
     assert (root / "task/config.yaml").read_bytes() == (TASK_TEMPLATE / "config.yaml").read_bytes()
     assert (root / "task/algorithm/ffx_fsr1_mobile.glsl").read_bytes() == (
         TASK_TEMPLATE / "algorithm/ffx_fsr1_mobile.glsl"
@@ -47,15 +46,17 @@ def test_filament_init_exports_instructions_task_and_original_deployment(tmp_pat
     assert (root / "state").is_dir()
     assert not (root / "compose.yaml").exists()
     assert (root / "deployment/compose.yaml").is_file()
-    environment = (root / "deployment/.env").read_text()
+    environment = (root / "deployment/.env").read_text(encoding="utf-8")
+    assert 'LLM4AD_SERVER_URL="https://platform.example.org"' in environment
     assert 'LLM4AD_GATEWAY_NAME="Phone lab"' in environment
     assert f'LLM4AD_ALLOWED_USER_IDS="{USER}"' in environment
+    state_dir = json.dumps(str(root / "state"), ensure_ascii=False)
+    assert f"LLM4AD_GATEWAY_DATA_DIR={state_dir}" in environment
 
-    if shutil.which("docker") is not None:
+    if gateway_compose is not None:
         configuration = subprocess.run(
             [
-                "docker",
-                "compose",
+                *gateway_compose,
                 "--env-file",
                 str(root / "deployment/.env"),
                 "-f",
@@ -66,7 +67,7 @@ def test_filament_init_exports_instructions_task_and_original_deployment(tmp_pat
             ],
             env={"PATH": os.defpath, "FILAMENT_DEVICE": "USB_FIXTURE"},
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             timeout=20,
         )
         assert configuration.returncode == 0, configuration.stderr
@@ -86,7 +87,8 @@ def test_other_builtin_examples_use_the_same_init_interface(tmp_path, adapter):
     assert (root / "README.md").is_file()
     assert (root / "evaluator.py").is_file()
     assert (root / "deployment/compose.yaml").is_file()
-    assert f'LLM4AD_GATEWAY_ADAPTER="{adapter}"' in (root / "deployment/.env").read_text()
+    environment = (root / "deployment/.env").read_text(encoding="utf-8")
+    assert f'LLM4AD_GATEWAY_ADAPTER="{adapter}"' in environment
 
 
 def test_default_custom_init_includes_a_readme(tmp_path):
@@ -122,8 +124,9 @@ def test_shared_resource_loader_keeps_binary_data_and_executable_permissions(tmp
     source = tmp_path / "resources"
     (source / "assets").mkdir(parents=True)
     (source / "assets/data.bin").write_bytes(b"\x00\xff\x80")
-    (source / "tool.sh").write_text("#!/bin/sh\nexit 0\n")
-    (source / "tool.sh").chmod(0o755)
+    # Windows infers execute bits from the extension, POSIX from chmod.
+    (source / "tool.cmd").write_text("@exit /b 0\n")
+    (source / "tool.cmd").chmod(0o755)
     (source / ".env").write_text("PRIVATE_KEY=private")
     (source / "state").mkdir()
     (source / "state/token").write_text("private")
@@ -136,6 +139,7 @@ def test_shared_resource_loader_keeps_binary_data_and_executable_permissions(tmp
 
     assert contents["assets/data.bin"] == b"\x00\xff\x80"
     assert "README.md" in contents
-    assert modes["tool.sh"] == 0o755
+    assert modes["tool.cmd"] == 0o755
+    assert modes["assets/data.bin"] == 0o644
     assert ".env" not in contents and "state/token" not in contents
     assert "runs/result.json" not in contents
