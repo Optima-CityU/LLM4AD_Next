@@ -5,6 +5,8 @@ ownership, source pointers, review dimensions, agent state, and links to
 explicitly created evolution tasks.
 """
 
+import hashlib
+import json
 import uuid
 from enum import StrEnum
 from typing import Any
@@ -116,8 +118,14 @@ class PaperWorkspace(SQLModel, TimeMixin, table=True):
         rendered = (self.rebuttal_context or {}).get("rendered")
         if not isinstance(rendered, dict):
             return None
+        rendered = {"output_format": "markdown", **rendered}
         stage = (self.proposal_stage_states or {}).get("autorebuttal")
-        if not isinstance(stage, dict) or stage.get("status") != "ready":
+        if (
+            rendered.get("needs_assembly")
+            or (self.rebuttal_context or {}).get("reply_concerns_changed")
+            or not isinstance(stage, dict)
+            or stage.get("status") != "ready"
+        ):
             return {**rendered, "ready_for_submission": False}
         return rendered
 
@@ -185,6 +193,18 @@ class PaperReview(SQLModel, TimeMixin, table=True):
         default_factory=list,
         sa_column=Column(JSON, nullable=False),
     )
+
+    @property
+    def revision(self) -> str:
+        """Fingerprint both the owned report content and its editable display metadata."""
+        identity = (
+            str(self.id),
+            str(self.source_version_id),
+            self.content_hash,
+            self.reviewer_label,
+            self.title,
+        )
+        return hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
 
 
 class PaperBoundarySnapshot(SQLModel, TimeMixin, table=True):

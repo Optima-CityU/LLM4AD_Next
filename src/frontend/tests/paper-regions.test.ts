@@ -8,6 +8,7 @@ import {
   paperRegionEvidenceStatus,
   paperRegionSection,
   paperRegionSelection,
+  queuedPaperRegionAgentRequests,
 } from "../src/lib/paperRegions.ts"
 
 const region = {
@@ -30,6 +31,36 @@ const request = {
   prompt: "Locate dynamic/server:key",
   created_at: "2026-11-17",
 } satisfies PaperRegionRequest
+
+test("queued legacy and batch commands retain their distinct acceptance routes after refresh", () => {
+  const record = (id: string, state: string) => ({
+    id,
+    state,
+    prompt: `Native instruction ${id}`,
+  })
+  assert.deepEqual(
+    queuedPaperRegionAgentRequests({
+      requests: [record("legacy", "queued"), record("old", "candidate")],
+      batches: [
+        record("batch", "queued"),
+        record("accepted", "dispatched"),
+        record("finished", "applied"),
+      ],
+    }),
+    [
+      { id: "legacy", prompt: "Native instruction legacy" },
+      {
+        id: "batch",
+        prompt: "Native instruction batch",
+        kind: "annotation_batch",
+      },
+    ],
+  )
+  assert.deepEqual(
+    queuedPaperRegionAgentRequests({ requests: [record("legacy", "queued")] }),
+    [{ id: "legacy", prompt: "Native instruction legacy" }],
+  )
+})
 
 test("matching requires a unique actual region and never guesses by identifier", () => {
   assert.equal(

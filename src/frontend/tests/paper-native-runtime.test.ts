@@ -1,8 +1,15 @@
 import { expect, test } from "bun:test"
 import {
-  cssColorToHslChannels,
-  observeEmbeddedTheme,
-} from "../src/lib/embeddedAppearance"
+  canRestoreAgentDraft,
+  type OwnedAgentTurn,
+  readOwnedAgentTurns,
+  writeOwnedAgentTurns,
+} from "../src/components/AgentBridge/agentDraft"
+import {
+  agentContentText,
+  groupAgentMessages,
+  workspaceArtifactPath,
+} from "../src/components/AgentBridge/agentPresentation"
 import { CLAUDE_RUNTIME_PROVIDER_TYPES } from "../src/lib/researchModels"
 import { parseResearchWorkspaceMode } from "../src/lib/researchWorkspace"
 
@@ -28,10 +35,201 @@ const nativeRuntimeSource = await Bun.file(
   new URL("../src/components/Paper/PaperNativeRuntime.tsx", import.meta.url),
 ).text()
 
+const transcriptSource = await Bun.file(
+  new URL("../src/components/AgentBridge/AgentTranscript.tsx", import.meta.url),
+).text()
+const elementsSource = await Bun.file(
+  new URL("../src/components/AgentBridge/AgentElements.tsx", import.meta.url),
+).text()
+const modelControlsSource = await Bun.file(
+  new URL(
+    "../src/components/AgentBridge/AgentModelControls.tsx",
+    import.meta.url,
+  ),
+).text()
+
+test("pending turn ownership round trips in scoped session storage and clears on settlement", () => {
+  const descriptor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "sessionStorage",
+  )
+  const values = new Map<string, string>()
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    },
+  })
+  try {
+    const id = "11111111-2222-4333-8444-555555555555"
+    const owned: OwnedAgentTurn = {
+      text: "  Original untrimmed request\n",
+      draftStamp: "sent",
+      clearedStamp: "cleared",
+      withdrawn: false,
+      restored: false,
+      fromComposer: true,
+    }
+    writeOwnedAgentTurns("workspace-a:session-a", new Map([[id, owned]]))
+    expect(readOwnedAgentTurns("workspace-a:session-a").get(id)).toEqual(owned)
+    expect(readOwnedAgentTurns("workspace-b:session-a").size).toBe(0)
+    expect(readOwnedAgentTurns("workspace-a:session-b").size).toBe(0)
+    writeOwnedAgentTurns("workspace-a:session-a", new Map())
+    expect(values.has("workspace-a:session-a")).toBe(false)
+    values.set(
+      "bad-records",
+      JSON.stringify([
+        [id, { ...owned, clearedStamp: 1 }],
+        ["invalid-id", owned],
+      ]),
+    )
+    expect(readOwnedAgentTurns("bad-records").size).toBe(0)
+    values.set("bad-json", "{")
+    expect(readOwnedAgentTurns("bad-json").size).toBe(0)
+  } finally {
+    if (descriptor)
+      Object.defineProperty(globalThis, "sessionStorage", descriptor)
+    else Reflect.deleteProperty(globalThis, "sessionStorage")
+  }
+})
+
+test("blocked session storage cannot prevent safe in-memory draft handling", () => {
+  const descriptor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "sessionStorage",
+  )
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    get: () => {
+      throw new Error("Storage blocked")
+    },
+  })
+  try {
+    expect(readOwnedAgentTurns("scope").size).toBe(0)
+    expect(() => writeOwnedAgentTurns("scope", new Map())).not.toThrow()
+    const owned: OwnedAgentTurn = {
+      text: "Own request",
+      draftStamp: "sent",
+      withdrawn: false,
+      restored: false,
+      fromComposer: true,
+    }
+    expect(() =>
+      writeOwnedAgentTurns(
+        "scope",
+        new Map([["11111111-2222-4333-8444-555555555555", owned]]),
+      ),
+    ).not.toThrow()
+  } finally {
+    if (descriptor)
+      Object.defineProperty(globalThis, "sessionStorage", descriptor)
+    else Reflect.deleteProperty(globalThis, "sessionStorage")
+  }
+})
+
+test("workspace source links reject traversal, encoded traversal, and external paths", () => {
+  expect(workspaceArtifactPath("./methods.md#result")).toBe("methods.md")
+  expect(workspaceArtifactPath("/workspace/source/chapters/methods.typ")).toBe(
+    "chapters/methods.typ",
+  )
+  for (const value of [
+    "../private",
+    "%2e%2e/private",
+    "%252e%252e/private",
+    "javascript:alert(1)",
+    "//outside/file",
+    "/etc/passwd",
+    "folder\\private",
+  ])
+    expect(workspaceArtifactPath(value)).toBeNull()
+})
+
+test("activity folding preserves complete content and separate turn and subagent boundaries", () => {
+  const content = "Full native tool output\n".repeat(1000)
+  const groups = groupAgentMessages([
+    {
+      id: "a",
+      role: "assistant",
+      kind: "thinking",
+      content: "Reasoning a",
+      turn_id: "one",
+    },
+    {
+      id: "b",
+      role: "assistant",
+      kind: "thinking",
+      content: "Reasoning b",
+      turn_id: "one",
+    },
+    {
+      id: "c",
+      role: "assistant",
+      kind: "thinking",
+      content: "Reasoning c",
+      turn_id: "two",
+    },
+    {
+      id: "d",
+      role: "assistant",
+      kind: "tool",
+      tool_name: "Read",
+      content,
+      turn_id: "two",
+    },
+    {
+      id: "e",
+      role: "assistant",
+      kind: "tool",
+      tool_name: "Read",
+      content,
+      turn_id: "two",
+      parent_tool_use_id: "child",
+    },
+  ])
+  expect(groups.map((group) => group.messages.length)).toEqual([2, 1, 1, 1])
+  expect(agentContentText(groups[2].messages[0].content)).toBe(content)
+  expect(agentContentText([{ text: "Text" }, { thinking: "Reasoning" }])).toBe(
+    "Text\nReasoning",
+  )
+})
+
+test("late withdrawal cannot restore into an intentionally cleared or edited draft", () => {
+  expect(
+    canRestoreAgentDraft(
+      "accepted",
+      { text: "", stamp: "accepted" },
+      { text: "", stamp: "accepted" },
+    ),
+  ).toBe(true)
+  expect(
+    canRestoreAgentDraft(
+      "accepted",
+      { text: "", stamp: "typed-then-cleared" },
+      { text: "", stamp: "typed-then-cleared" },
+    ),
+  ).toBe(false)
+  expect(
+    canRestoreAgentDraft(
+      "accepted",
+      { text: "", stamp: "accepted" },
+      { text: "Other tab draft", stamp: "other-tab" },
+    ),
+  ).toBe(false)
+  expect(
+    canRestoreAgentDraft(
+      "accepted",
+      { text: "", stamp: "accepted", replaceMessageId: "editing" },
+      { text: "", stamp: "accepted" },
+    ),
+  ).toBe(false)
+})
+
 test("AutoDesign can begin with arXiv intake before a source upload", () => {
   expect(paperRouteSource).toContain("algorithmIntakeOpen")
   expect(paperRouteSource).toContain('stage="discovery_baseline"')
-  expect(nativeRuntimeSource).toContain("llm4ad:submit-prompt")
+  expect(nativeRuntimeSource).toContain('t("paper.source.arxivPrompt"')
   expect(runtimeApiSource).toContain('"/runtime/arxiv-import"')
   expect(en.paper.source.arxivPrompt).toContain("arXiv")
   expect(zh.paper.source.arxivPrompt).toContain("arXiv")
@@ -39,14 +237,46 @@ test("AutoDesign can begin with arXiv intake before a source upload", () => {
 const paperHooksSource = await Bun.file(
   new URL("../src/hooks/usePapers.ts", import.meta.url),
 ).text()
-const rebuttalPanelSource = await Bun.file(
-  new URL("../src/components/Paper/RebuttalEntriesPanel.tsx", import.meta.url),
+const readRebuttal = (name: string) =>
+  Bun.file(
+    new URL(`../src/components/Paper/Rebuttal${name}`, import.meta.url),
+  ).text()
+const [rebuttalPanelSource, branches, editors, summary, rebuttalStyles] =
+  await Promise.all(
+    [
+      "Workbench.tsx",
+      "Branches.tsx",
+      "Editing.tsx",
+      "Summary.tsx",
+      "Workbench.css",
+    ].map(readRebuttal),
+  )
+const [studio, graph, markdown] = await Promise.all(
+  ["Studio.tsx", "FlowCanvas.tsx", "Markdown.tsx"].map(readRebuttal),
+)
+const flowSource = await Bun.file(
+  new URL("../src/lib/rebuttalFlow.ts", import.meta.url),
 ).text()
-const proposalResultsDockSource = await Bun.file(
-  new URL("../src/components/Paper/ProposalResultsDock.tsx", import.meta.url),
+const projection = await Bun.file(
+  new URL("../src/lib/rebuttalTree.ts", import.meta.url),
 ).text()
-const rebuttalBaselinePanelSource = await Bun.file(
-  new URL("../src/components/Paper/RebuttalBaselinePanel.tsx", import.meta.url),
+const proposalFilesSource = await Bun.file(
+  new URL(
+    "../src/components/Paper/ProposalFilesWorkspace.tsx",
+    import.meta.url,
+  ),
+).text()
+const proposalFrameSource = await Bun.file(
+  new URL(
+    "../src/components/Paper/ProposalWorkspaceFrame.tsx",
+    import.meta.url,
+  ),
+).text()
+const autoResearchRouteSource = await Bun.file(
+  new URL(
+    "../src/routes/_layout_autoresearch/autoresearch.tsx",
+    import.meta.url,
+  ),
 ).text()
 const textareaSource = await Bun.file(
   new URL("../src/components/ui/textarea.tsx", import.meta.url),
@@ -75,36 +305,6 @@ const taskDockerfileSource = await Bun.file(
 const nginxApiProxySource = await Bun.file(
   new URL("../nginx-api-proxy.conf", import.meta.url),
 ).text()
-const cloudCliEmptyStateSource = await Bun.file(
-  new URL(
-    "../../../third_party/CloudCLI/src/modules/chat/transcript/ProviderSelectionEmptyState.tsx",
-    import.meta.url,
-  ),
-).text()
-const cloudCliHostContextSource = await Bun.file(
-  new URL(
-    "../../../third_party/CloudCLI/src/shared/embeddedHostContext.ts",
-    import.meta.url,
-  ),
-).text()
-const cloudCliChatInterfaceSource = await Bun.file(
-  new URL(
-    "../../../third_party/CloudCLI/src/modules/chat/ChatInterface.tsx",
-    import.meta.url,
-  ),
-).text()
-const cloudCliComposerSource = await Bun.file(
-  new URL(
-    "../../../third_party/CloudCLI/src/modules/chat/hooks/useChatComposerState.ts",
-    import.meta.url,
-  ),
-).text()
-const cloudCliToolRendererSource = await Bun.file(
-  new URL(
-    "../../../third_party/CloudCLI/src/modules/chat/tools/ToolRenderer.tsx",
-    import.meta.url,
-  ),
-).text()
 const stagePublicationSkill = await Bun.file(
   new URL(
     "../../../skills/research-stage-publication/SKILL.md",
@@ -117,77 +317,6 @@ const zh = await Bun.file(
 const en = await Bun.file(
   new URL("../src/i18n/locales/en.json", import.meta.url),
 ).json()
-const cloudCliZh = await Bun.file(
-  new URL(
-    "../../../third_party/CloudCLI/src/modules/i18n/locales/zh-CN/chat.json",
-    import.meta.url,
-  ),
-).json()
-
-test("host CSS colors are converted to CloudCLI HSL channels", () => {
-  expect(cssColorToHslChannels("#000000")).toBe("0 0% 0%")
-  expect(cssColorToHslChannels("#ffffff")).toBe("0 0% 100%")
-  expect(cssColorToHslChannels("#f8fafc")).toBe("210 40% 98.039%")
-  expect(cssColorToHslChannels("rgb(37, 99, 235)")).toBe(
-    "221.212 83.193% 53.333%",
-  )
-  expect(cssColorToHslChannels("not-a-color")).toBeNull()
-})
-
-test("embedded theme changes are restored to the host theme", () => {
-  expect(nativeRuntimeSource).toContain(
-    "embeddedRoot.style.colorScheme = theme",
-  )
-  expect(nativeRuntimeSource).toContain("return observeEmbeddedTheme(")
-  const originalObserver = globalThis.MutationObserver
-  let notifyMutation: (() => void) | undefined
-  let observedAttribute: string[] | undefined
-  let disconnected = false
-  globalThis.MutationObserver = class {
-    constructor(callback: MutationCallback) {
-      notifyMutation = () => callback([], this as unknown as MutationObserver)
-    }
-
-    observe(_target: Node, options: MutationObserverInit) {
-      observedAttribute = options.attributeFilter
-    }
-
-    disconnect() {
-      disconnected = true
-    }
-  } as unknown as typeof MutationObserver
-
-  try {
-    let hostDark = true
-    let embeddedDark = false
-    let syncCount = 0
-    const hostRoot = {
-      classList: { contains: () => hostDark },
-    } as unknown as HTMLElement
-    const embeddedRoot = {
-      classList: { contains: () => embeddedDark },
-    } as unknown as HTMLElement
-    const stopObserving = observeEmbeddedTheme(hostRoot, embeddedRoot, () => {
-      syncCount += 1
-    })
-
-    expect(observedAttribute).toEqual(["class"])
-    expect(syncCount).toBe(1)
-    embeddedDark = true
-    notifyMutation?.()
-    expect(syncCount).toBe(1)
-    embeddedDark = false
-    notifyMutation?.()
-    expect(syncCount).toBe(2)
-    hostDark = false
-    notifyMutation?.()
-    expect(syncCount).toBe(2)
-    stopObserving()
-    expect(disconnected).toBe(true)
-  } finally {
-    globalThis.MutationObserver = originalObserver
-  }
-})
 
 test("research projects remain independent from normal project management", () => {
   expect(sidebarSource).toContain("function ResearchWorkspaceNav")
@@ -216,143 +345,110 @@ test("autorebuttal and AutoDesign are always available", () => {
   expect(paperRouteSource).not.toContain("AUTO_DISCOVERY_ENABLED")
 })
 
-test("autorebuttal presents reviewer responses and author guidance without duplicate final text", () => {
-  expect(rebuttalPanelSource).toContain("source_refs")
-  expect(rebuttalPanelSource).toContain("concern_ids")
-  expect(rebuttalPanelSource).toContain("rebuttalOutput.global_response")
-  expect(rebuttalPanelSource).toContain("rebuttalOutput?.open_placeholders")
-  expect(rebuttalPanelSource).toContain("rebuttalOutput?.findings")
-  expect(rebuttalPanelSource).not.toContain("rebuttalOutput.text")
-  expect(rebuttalPanelSource).not.toContain("rebuttalOutput.total_limit")
-  expect(rebuttalPanelSource).not.toContain("rebuttalOutput.reviewer_counts")
-  expect(rebuttalPanelSource).not.toContain("URL.createObjectURL")
-  expect(rebuttalPanelSource).not.toContain('value="actions"')
-  expect(paperRouteSource).toContain(
-    "rebuttalOutput={workspace.rebuttal_output}",
-  )
-  expect(rebuttalPanelSource).toContain(
-    'data-testid="rebuttal-guidance-layout"',
-  )
-  expect(rebuttalPanelSource).toContain(
-    'data-testid="rebuttal-author-action-list"',
-  )
-  expect(rebuttalPanelSource).toContain(
-    'data-testid="rebuttal-agent-suggestion-list"',
-  )
+test("autorebuttal presents shared answers once and isolates the full text in assembly", () => {
+  expect(paperRouteSource).toContain("<RebuttalWorkbench")
+  expect(paperRouteSource).not.toContain("<RebuttalEntriesPanel")
+  expect(rebuttalPanelSource).toContain("<RebuttalStudio")
+  expect(studio).toContain('view === "summary"')
+  expect(flowSource.match(/itemForReply\(tree.shared,/g)).toHaveLength(1)
+  expect(studio).toContain("<ReplyText reply={item.reply}")
+  expect(branches).toContain('reading.jump("shared")')
+  expect(branches).toContain("source_refs")
+  expect(branches).not.toContain("tree.submission")
+  expect(summary).toContain("content={tree.submission}")
+  expect(projection).toContain("entry.concern_ids")
+  expect(projection).toContain("output?.global_response")
+  expect(projection).toContain("output?.open_placeholders")
+  expect(projection).toContain("output?.findings")
+  expect(projection).not.toContain("total_limit")
+  expect(projection).not.toContain("reviewer_counts")
+  expect(summary).not.toContain("URL.createObjectURL")
+})
+
+test("rebuttal guidance keeps author questions and findings in separate readable sections", () => {
+  expect(summary).toContain("items={tree.authorIssues}")
+  expect(summary).toContain("items={tree.findings}")
+  expect(summary).toContain('className="rb-guidance"')
+  expect(rebuttalStyles).toContain(".rb-guidance")
+  expect(summary).not.toContain("grid-cols-2")
   expect(rebuttalPanelSource).not.toContain("max-w-3xl")
+  expect(studio).toContain("<ProposalPaneFontControls")
 })
 
-test("rebuttal guidance uses readable full-width rows at every panel width", () => {
-  const guidance = rebuttalPanelSource.slice(
-    rebuttalPanelSource.indexOf('data-testid="rebuttal-guidance-layout"'),
-  )
-  expect(guidance).not.toContain("@min-[40rem]:grid-cols-2")
-  expect(guidance).toContain('data-testid="rebuttal-author-action-list"')
-  expect(guidance).toContain('data-testid="rebuttal-agent-suggestion-list"')
-  expect(rebuttalPanelSource).toContain("text-base leading-7")
+test("an incremental report analysis remains readable without any prerequisite tab", () => {
+  expect(studio).toContain("<RebuttalFlowCanvas")
+  expect(studio).toContain("branches={work.branches}")
+  expect(flowSource).toContain('r.stale ? "stale"')
+  expect(studio).not.toContain("data-rebuttal-step")
+  expect(projection).toContain("workspace.rebuttal_context")
+  expect(projection).toContain("analysis.concerns")
+  expect(projection).toContain("analysis.reviewer_cards")
+  expect(branches).toContain("question.move")
+  expect(branches).toContain("question.evidence")
+  expect(branches).toContain("report.pending")
+  expect(branches).toContain("report.replies")
+  expect(branches).toContain("<RebuttalArchive")
+  expect(paperRouteSource).not.toContain("REBUTTAL_STAGE_PREREQUISITES")
+  expect(rebuttalPanelSource).not.toContain("viewForStage")
 })
 
-test("autorebuttal presents the published concern baseline as a separate readable section", () => {
-  expect(paperRouteSource).toContain(
-    "baselineContext={workspace.rebuttal_context}",
-  )
-  expect(paperRouteSource).toContain("baselineStale={")
-  expect(rebuttalPanelSource).toContain("parseRebuttalBaseline")
-  expect(rebuttalPanelSource).toContain("<RebuttalBaselinePanel")
-  expect(rebuttalPanelSource).toContain('data-testid="review-feedback-groups"')
-  expect(rebuttalPanelSource).toContain('value="reviews"')
-  expect(rebuttalPanelSource).toContain('value="baseline"')
-  expect(rebuttalPanelSource).toContain('value="chair"')
-  expect(rebuttalPanelSource).toContain("viewForStage(activeStage)")
-  expect(rebuttalPanelSource).not.toContain("concernsForReview")
-  expect(rebuttalPanelSource).toContain("reviewerConcerns")
-  expect(rebuttalPanelSource).toContain("baselineSource")
-  expect(rebuttalBaselinePanelSource).toContain(
-    'data-testid="rebuttal-baseline"',
-  )
-  expect(rebuttalBaselinePanelSource).toContain("baseline.concerns")
-  expect(rebuttalBaselinePanelSource).toContain("paper.rebuttal.responsePlan")
-  expect(rebuttalBaselinePanelSource).toContain("aria-pressed={selected}")
-  expect(rebuttalBaselinePanelSource).toContain("selectedGroup.concerns.map")
-  expect(rebuttalBaselinePanelSource).toContain("grid-cols-3")
-  expect(rebuttalBaselinePanelSource).not.toContain("open\n")
-  expect(rebuttalBaselinePanelSource).not.toContain("text-[10px]")
-  expect(rebuttalBaselinePanelSource).not.toContain("text-[11px]")
-})
-
-test("AC message is a separate third stage with a copy-ready result", () => {
+test("the optional AC message is separately reviewable and copy-ready", () => {
   expect(workflowSource).toContain(
     '"ac_summary": ("autorebuttal-workflow", _REVISION_PUBLICATION_SKILL)',
   )
-  expect(paperRouteSource).toContain("chairMessage={workspace.chair_message}")
-  expect(rebuttalPanelSource).toContain('data-testid="rebuttal-chair-message"')
-  expect(rebuttalPanelSource).toContain("copy(chairMessage)")
-  expect(rebuttalPanelSource).toContain("viewForStage(activeStage)")
+  expect(projection).toContain("workspace.chair_message")
+  expect(summary).toContain('id="chair"')
+  expect(summary).toContain("content={tree.chairText}")
+  expect(summary).toContain("ac_summary?.status")
+  expect(summary).toContain("<RebuttalCopy content={content}")
   expect(zh.paper.workflow.stage.ac_summary).toBeTruthy()
   expect(en.paper.workflow.stage.ac_summary).toBeTruthy()
 })
 
-test("rebuttal copy actions stay inside their response card", () => {
-  expect(rebuttalPanelSource).not.toContain("<CardAction>")
-  expect(rebuttalPanelSource).toContain("absolute top-2 right-2")
-  expect(rebuttalPanelSource).toContain("useCopyToClipboard")
+test("rebuttal copy and reference actions stay within their response card", () => {
+  expect(branches).toContain("<RebuttalCopy content={reply.response}")
+  expect(branches).toContain('data-rebuttal-action="discuss"')
+  expect(branches).toContain('data-rebuttal-action="annotate"')
+  expect(editors).toContain("useCopyToClipboard")
 })
 
-test("reviewer feedback and rebuttals expand together without overflowing", () => {
-  expect(rebuttalPanelSource).toContain("aria-expanded={expanded}")
-  expect(rebuttalPanelSource).toContain("aria-controls={`review-content-")
-  expect(rebuttalPanelSource).toContain(
-    "groupedEntries[reviewerGroup.reviewerId]",
-  )
-  expect(rebuttalPanelSource).toContain("hasAutoExpandedReview")
-  expect(rebuttalPanelSource).toContain(
-    "paper.rebuttal.reviewResponseRelationship",
-  )
-  expect(rebuttalPanelSource).toContain("paper.rebuttal.expandReviewAction")
-  expect(rebuttalPanelSource).toContain("paper.rebuttal.noResponseNeeded")
-  expect(rebuttalPanelSource).toContain("reviewerConcernCounts")
-  expect(rebuttalPanelSource).not.toContain("Object.entries(groupedEntries)")
-  expect(rebuttalPanelSource).not.toContain("lg:grid-cols-[minmax")
-  expect(rebuttalPanelSource).toContain("<ReactMarkdown")
-  expect(rebuttalPanelSource).toContain("remarkPlugins={[remarkGfm]}")
-  expect(rebuttalPanelSource).toContain("overflow-x-hidden")
-  expect(rebuttalPanelSource).toContain("[&_table]:overflow-x-auto")
-  expect(rebuttalPanelSource).toContain("paper.rebuttal.reviewerRebuttal")
-  expect(rebuttalPanelSource).not.toContain("Boolean(detailReviewId)")
+test("the persistent graph has accessible branch folds, current selection and wrapping", () => {
+  expect(graph).toContain("aria-expanded={!card.folded}")
+  expect(graph).toContain("aria-label={foldLabel}")
+  expect(graph).toContain("aria-current={data.active || undefined}")
+  expect(branches).toContain("data-rebuttal-report={report.id}")
+  expect(branches).toContain("data-rebuttal-reply={reply.id || reply.key}")
+  expect(branches).toContain("<RebuttalMarkdown")
+  expect(markdown).toContain("<Markdown")
+  expect(markdown).toContain("remarkPlugins={[remarkGfm, remarkMath]}")
+  expect(rebuttalStyles).toContain("overflow-wrap: anywhere")
+  expect(rebuttalStyles).toMatch(/\.rb-prose table\s*\{[^}]*overflow: auto/)
+  expect(graph).toContain("llm4ad:rebuttal:folds:")
+  expect(graph).toContain("view.positions")
 })
 
-test("the top workflow navigator hosts one native CloudCLI session", () => {
+test("the top workflow navigator hosts the native platform conversation", () => {
   expect(paperRouteSource).toContain("<PaperWorkflowStepper")
   expect(paperRouteSource).toContain("<PaperNativeRuntime")
-  expect(paperRouteSource).not.toContain("PaperAgentQuestionPanel")
-  expect(paperRouteSource).not.toContain("usePaperRunStream")
-  expect(nativeRuntimeSource).toContain("<iframe")
-  expect(nativeRuntimeSource).toContain("session.data.runtime_url")
-  expect(nativeRuntimeSource).toContain(
-    'sandbox="allow-forms allow-same-origin allow-scripts"',
-  )
-  expect(nativeRuntimeSource).not.toContain("allow-downloads")
-  expect(nativeRuntimeSource).toContain('type: "llm4ad:appearance"')
-  expect(nativeRuntimeSource).toContain("stageTitle")
-  expect(nativeRuntimeSource).toContain("stageDescription")
-  expect(nativeRuntimeSource).toContain("onConfigureModel")
-  expect(nativeRuntimeSource).toContain("artifactPaths")
+  expect(nativeRuntimeSource).toContain("useAgentBridge")
+  expect(nativeRuntimeSource).toContain("<AgentTranscript")
+  expect(nativeRuntimeSource).toContain("<AgentModelControls")
+  expect(nativeRuntimeSource).not.toContain("<iframe")
+  expect(nativeRuntimeSource).not.toContain("postMessage")
+  expect(nativeRuntimeSource).not.toContain("WebSocket")
+  expect(nativeRuntimeSource).not.toContain("useEmbeddedAuthSession")
+  expect(nativeRuntimeSource).not.toContain("embeddedAppearance")
 })
 
-test("proposal navigation stays visible without workflow stage controls", () => {
-  expect(paperRouteSource).toContain("<ProposalResultsDock")
-  expect(paperRouteSource).toContain("<ProposalDocumentPreview")
-  expect(paperRouteSource).toContain("chapters={visibleProposalChapters}")
-  expect(paperRouteSource).toContain("<ProposalStartGuide")
-  expect(paperRouteSource).toContain("hasDraft={hasProposalDraft}")
-  expect(paperRouteSource).toContain("<ProposalToolbar")
-  expect(proposalResultsDockSource).toContain("<ResearchWorkbenchTabsHeader")
-  expect(proposalResultsDockSource).toContain(
-    'label={t("paper.proposalDocument.navigation")}',
-  )
-  expect(proposalResultsDockSource).not.toContain("<DropdownMenuItem")
-  expect(proposalResultsDockSource).not.toContain("stages.map(")
-  expect(proposalResultsDockSource).not.toContain("StageResultContent")
+test("proposal keeps the native conversation and uses the shared research rail", () => {
+  expect(paperRouteSource).toContain("<ProposalWorkspaceFrame")
+  expect(paperRouteSource).toContain("<ProposalFilesWorkspace")
+  expect(paperRouteSource).toContain("<ProposalFileDialog")
+  expect(paperRouteSource).not.toContain("<ProposalResultsDock")
+  expect(proposalFrameSource).toContain("<ResearchRightRail")
+  expect(autoResearchRouteSource).toContain("<ResearchRightRail")
+  expect(proposalFilesSource).toContain("<ResearchRailDisclosure")
+  expect(proposalFilesSource).toContain("<ProposalWritingTimeline")
 })
 
 test("proposal onboarding uses conversation and carries saved project briefs into the runtime", () => {
@@ -362,15 +458,19 @@ test("proposal onboarding uses conversation and carries saved project briefs int
   expect(runtimeApiSource).toContain("Author-supplied proposal brief")
   expect(runtimeApiSource).toContain("project_context/")
   expect(paperRouteSource).toContain("purpose: uploadPurpose")
-  expect(paperRouteSource).toContain(
-    'conversationFirst={workspace.mode === "proposal"}',
+  expect(paperRouteSource).toMatch(
+    /const autoWorkflow =\s*workspace\?\.mode === "proposal" \|\| workspace\?\.mode === "manuscript"/,
   )
+  expect(paperRouteSource).toContain("conversationFirst={autoWorkflow}")
   expect(nativeRuntimeSource).toContain("paper.source.projectContext.title")
-  expect(paperRouteSource).toContain(
-    "onUploadReferences={openProjectContextUpload}",
+  expect(paperRouteSource).toContain("onUploadReferences={() => {")
+  expect(paperRouteSource).toContain("openProjectContextUpload()")
+  expect(paperRouteSource).toMatch(
+    /composerAction=\{\s*proposalMode[\s\S]*?agent-reference-upload[\s\S]*?paper\.proposalWorkspace\.uploadReferences[\s\S]*?openProjectContextUpload\(\)/,
   )
-  expect(paperRouteSource).toContain("references={")
-  expect(proposalResultsDockSource).toContain("references")
+  expect(proposalFilesSource).not.toContain(
+    "paper.proposalWorkspace.uploadReferences",
+  )
 })
 
 test("stage blockers stay compact and use stage-specific guidance", () => {
@@ -388,29 +488,32 @@ test("stage blockers stay compact and use stage-specific guidance", () => {
 })
 
 test("editing a prior turn invalidates its stage or the automatic workflow", () => {
-  expect(cloudCliComposerSource).toContain(
-    "type: 'llm4ad:conversation-rewound'",
-  )
-  expect(nativeRuntimeSource).toContain('"llm4ad:conversation-rewound"')
-  expect(nativeRuntimeSource).toContain("useInvalidatePaperWorkflowStage")
   expect(nativeRuntimeSource).toContain(
-    "expected_iteration: autoWorkflow ? undefined : stageState?.iteration",
+    "replaceMessageId: options.replaceMessageId",
+  )
+  expect(nativeRuntimeSource).toContain(
+    "if (onConversationRewind) onConversationRewind()",
+  )
+  expect(nativeRuntimeSource).toContain("useInvalidatePaperWorkflowStage")
+  expect(nativeRuntimeSource).toMatch(
+    /expected_iteration:\s*autoWorkflow\s*\? undefined\s*: stageState\?\.iteration/,
   )
 })
 
-test("embedded research assistants hide unsupported conversation forking", () => {
-  expect(cloudCliChatInterfaceSource).toContain(
-    "!IS_LLM4AD_EMBEDDED && supportsSessionForking",
-  )
+test("native research editing delegates context changes to the revision-guarded bridge", () => {
+  expect(nativeRuntimeSource).not.toContain("forkSession")
+  expect(transcriptSource).not.toContain("forkSession")
+  expect(elementsSource).toContain("onEdit(message)")
+  expect(nativeRuntimeSource).toContain("expectedHistoryRevision")
 })
 
-test("embedded research tool records cannot navigate the iframe", () => {
-  expect(cloudCliToolRendererSource).toContain(
-    "allowNavigation={!IS_LLM4AD_EMBEDDED}",
-  )
-  expect(cloudCliToolRendererSource).toContain(
-    "interactive={!IS_LLM4AD_EMBEDDED}",
-  )
+test("native tool activity stays read only and source links stay in the workspace", () => {
+  expect(transcriptSource).toContain("<AgentElementView")
+  expect(transcriptSource).not.toContain("navigate(")
+  expect(transcriptSource).not.toContain("window.location")
+  expect(elementsSource).toContain("workspaceArtifactPath(href)")
+  expect(elementsSource).not.toContain("navigate(")
+  expect(elementsSource).not.toContain("window.location")
 })
 
 test("autodiscovery separates research decisions from the final runnable task", () => {
@@ -453,9 +556,7 @@ test("autodiscovery separates research decisions from the final runnable task", 
 })
 
 test("all paper workflows show model settings below the setup guidance", () => {
-  expect(nativeRuntimeSource).toContain(
-    "if (!modelReady || (!prerequisiteReady && !autoWorkflow))",
-  )
+  expect(nativeRuntimeSource).toContain("<AgentModelControls")
   expect(nativeRuntimeSource).toContain("!modelReady &&")
   expect(nativeRuntimeSource).toContain("onClick={onConfigureModel}")
   expect(nativeRuntimeSource).toContain('t("paper.model.configure")')
@@ -463,14 +564,16 @@ test("all paper workflows show model settings below the setup guidance", () => {
   expect(paperRouteSource).toContain("onConfigureModel={openModelSettings}")
 })
 
-test("proposal and rebuttal expose conversation preferences separately from deliverables", () => {
+test("proposal and rebuttal share one conversation settings editor independently from deliverables", () => {
   expect(nativeRuntimeSource).toContain("onConfigurePreferences")
-  expect(nativeRuntimeSource).toContain('t("paper.preferences.configure")')
-  expect(paperRouteSource).toContain("conversation_preferences:")
+  expect(modelControlsSource).toContain("<AgentSettingsEditor")
+  expect(modelControlsSource).toContain('t("agentBridge.settings.title")')
+  expect(modelControlsSource).not.toContain('t("paper.preferences.configure")')
+  expect(paperRouteSource).toContain("conversationPreferences={")
   expect(paperRouteSource).toContain(
     "JSON.stringify(workspace.conversation_preferences ?? {})",
   )
-  expect(paperRouteSource).toContain('workspace.mode !== "algorithm" && (')
+  expect(paperRouteSource).toContain("<AgentSettingsDialog")
   expect(generatedTypesSource).toContain(
     "export type PaperConversationPreferences",
   )
@@ -496,9 +599,7 @@ test("every proposal stage offers concrete conversation starters", () => {
     expect(examples.every((example: string) => example.length > 20)).toBeTrue()
   }
   expect(nativeRuntimeSource).toContain("stageExamples")
-  expect(cloudCliHostContextSource).toContain("normalizedTextList")
-  expect(cloudCliEmptyStateSource).toContain("applyStageExample")
-  expect(cloudCliEmptyStateSource).toContain("setInput(example)")
+  expect(nativeRuntimeSource).toContain("updateDraft(example)")
 })
 
 test("Anthropic and OpenAI providers can be bound through the protocol adapter", () => {
@@ -510,14 +611,14 @@ test("Anthropic and OpenAI providers can be bound through the protocol adapter",
   expect(en.paper.model.noProvidersHint).toContain("OpenAI")
 })
 
-test("the generated client exposes CloudCLI bootstrap and no legacy run API", () => {
+test("the generated client exposes native agent HTTP commands", () => {
   expect(generatedSdkSource).toContain("createRuntimeSession")
-  expect(generatedSdkSource).toContain("invalidateWorkflowStage")
+  expect(generatedSdkSource).toContain("/agent/session")
+  expect(generatedSdkSource).toContain("/agent/turns")
+  expect(generatedSdkSource).toContain("/agent/cancel")
+  expect(generatedSdkSource).toContain("/agent/interactions/")
   expect(paperHooksSource).toContain("usePaperRuntimeSession")
   expect(paperHooksSource).not.toContain("usePaperAgentRun")
-  expect(generatedSdkSource).not.toContain("answerRunInteraction")
-  expect(generatedSdkSource).not.toContain("resumeRun")
-  expect(generatedSdkSource).not.toContain("cancelRun")
 })
 
 test("stage profiles use official Skills, MCP tools, and native questions", () => {
@@ -596,54 +697,44 @@ test("blocking final review returns to the owning stage without failing publicat
   expect(nativeRuntimeSource).toContain('status === "needs_revision"')
   expect(nativeRuntimeSource).toContain("stageState.findings")
   expect(paperRouteSource).toContain('"needsRevision"')
-  expect(nativeRuntimeSource).toContain(
-    "expected_iteration: autoWorkflow ? undefined : stageState?.iteration",
+  expect(nativeRuntimeSource).toMatch(
+    /expected_iteration:\s*autoWorkflow\s*\? undefined\s*: stageState\?\.iteration/,
   )
   expect(paperRouteSource).toContain("stagePublished")
   expect(openAirProposalAttribution).toContain("review-and-return loop")
 })
 
-test("the paper runtime websocket is upgraded before the general API proxy", () => {
-  const websocketLocation = nginxApiProxySource.indexOf("cloudcli/ws$")
-  const generalApiLocation = nginxApiProxySource.indexOf("location /api {")
-
-  expect(websocketLocation).toBeGreaterThan(-1)
-  expect(websocketLocation).toBeLessThan(generalApiLocation)
-  expect(nginxApiProxySource).not.toContain("openreview-browser/cast")
-  expect(nginxApiProxySource).toContain(
-    "proxy_set_header Upgrade $http_upgrade;",
-  )
-  expect(nginxApiProxySource).toContain(
-    "proxy_set_header Connection $connection_upgrade;",
-  )
+test("native agent SSE uses the streaming API proxy", () => {
+  expect(nginxApiProxySource).toContain("proxy_buffering off;")
+  expect(nginxApiProxySource).toContain("proxy_cache off;")
+  expect(nginxApiProxySource).toContain("proxy_read_timeout 86400s;")
+  expect(nginxApiProxySource).not.toContain("cloudcli/ws")
 })
 
-test("rebuttal intake guides pasted text or saved manual review without a browser", () => {
+test("review intake directs pasted text to author-only controls", () => {
   expect(nativeRuntimeSource).not.toContain("useOpenReviewBrowser")
   expect(paperHooksSource).not.toContain("useOpenReviewBrowser")
-  expect(rebuttalPanelSource).toContain("openCreateEditor")
+  expect(editors).toContain('data-testid="rebuttal-add-review"')
   expect(zh.paper.workflow.stage.rebuttal_baselineHint).toContain("粘贴")
   expect(zh.paper.rebuttal.noReviewsDescription).toContain("右侧")
-  expect(en.paper.workflow.stage.rebuttal_baselineHint).toContain("Paste")
-  expect(en.paper.rebuttal.noReviewsDescription).toContain("panel")
-  expect(rebuttalBaselineSkill).toContain("chat-pasted report")
+  expect(en.paper.workflow.stage.rebuttal_baselineHint).toContain("Add Review")
+  expect(en.paper.rebuttal.noReviewsDescription).toContain("paste")
+  expect(en.paper.rebuttal.noReviewsDescription).not.toContain("import")
+  expect(rebuttalBaselineSkill).toContain("Add Review (添加 Review)")
+  expect(rebuttalBaselineSkill).toContain("Never register it from chat")
   expect(rebuttalBaselineSkill).not.toContain("openreview.get_forum")
-  expect(rebuttalInputContract).toContain("record_reviewer_feedback")
-  expect(runtimeApiSource).toContain(
+  expect(rebuttalInputContract).toContain(
+    "Only the author may save or change review originals",
+  )
+  expect(runtimeApiSource).not.toContain("/runtime/reviews")
+  expect(runtimeApiSource).not.toContain(
     "mcp__llm4ad_stage__record_reviewer_feedback",
   )
-  expect(cloudCliEmptyStateSource).toContain("<textarea")
-  expect(cloudCliEmptyStateSource).toContain("reviewPastePrompt")
-  expect(cloudCliEmptyStateSource).not.toContain('type="url"')
-  expect(cloudCliZh.session.continue.reviewPasteDescription).toContain(
-    "多位审稿人",
-  )
-  expect(cloudCliZh.session.continue).not.toHaveProperty("openReviewPrompt")
-  expect(rebuttalPanelSource).toMatch(/baselineSource\s*\??\.reviewMarkdown/)
+  expect(branches).toContain("report.original")
 })
 
 test("the task image contains only the native runtime bridge", () => {
-  expect(taskDockerfileSource).toContain("/app/cloudcli/dist-server")
+  expect(taskDockerfileSource).toContain("agent_bridge_server.py")
   expect(taskDockerfileSource).toContain("/app/paper-agent/stage_bridge.py")
   expect(taskDockerfileSource).toContain(
     "/app/paper-agent/workspace-entrypoint.sh",

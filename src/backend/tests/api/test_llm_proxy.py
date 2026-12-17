@@ -39,7 +39,8 @@ def test_join_upstream_url_avoids_duplicate_api_version(
 
 
 @pytest.mark.parametrize("runtime", [False, True])
-def test_proxy_retries_only_research_calls_before_output(monkeypatch, runtime):
+@pytest.mark.parametrize("failure_name", ["ReadTimeout", "WriteTimeout", "PoolTimeout"])
+def test_proxy_retries_only_research_calls_before_output(monkeypatch, runtime, failure_name):
     """Keep evolution traffic unchanged and prime research streams exactly once."""
     import asyncio
     from unittest.mock import AsyncMock, Mock
@@ -47,6 +48,7 @@ def test_proxy_retries_only_research_calls_before_output(monkeypatch, runtime):
     import httpx
     from starlette.requests import Request
 
+    from app.core.config import settings
     from app.services import research_llm_transport
 
     requests = []
@@ -55,26 +57,46 @@ def test_proxy_retries_only_research_calls_before_output(monkeypatch, runtime):
     async def handler(request):
         requests.append(request)
         if len(requests) == 1:
-            raise httpx.ReadTimeout("")
+            raise getattr(httpx, failure_name)("")
         return httpx.Response(200, content=b"data: ok\n\n")
 
     def client(**kwargs):
         return factory(transport=httpx.MockTransport(handler), **kwargs)
 
-    credentials = {"type": "openai", "base_url": "https://model.invalid/v1", "api_key": "synthetic", "timeout": 600}
+    credentials = {
+        "type": "openai",
+        "base_url": "https://model.invalid/v1",
+        "api_key": "synthetic",
+        "timeout": 600,
+    }
     if runtime:
         credentials.update(workspace_id="workspace", session_id="session")
     monkeypatch.setattr(llm_proxy.credential_broker, "resolve_token", lambda _token: credentials)
     monkeypatch.setattr(llm_proxy.httpx, "AsyncClient", client)
+    monkeypatch.setattr(
+        llm_proxy,
+        "settings",
+        settings.model_copy(update={"PAPER_MODEL_WRITE_TIMEOUT_SECONDS": 1.5}),
+        raising=False,
+    )
     monkeypatch.setattr(llm_proxy, "runtime_request_cancelled", AsyncMock(return_value=False))
     monkeypatch.setattr(research_llm_transport, "record_runtime_failure", Mock())
     monkeypatch.setattr(research_llm_transport, "record_runtime_recovery", Mock())
-    monkeypatch.setattr(llm_proxy.settings, "PAPER_MODEL_RETRY_DELAY_SECONDS", 0)
+    monkeypatch.setattr(research_llm_transport.settings, "PAPER_MODEL_RETRY_DELAY_SECONDS", 0)
 
     async def receive():
         return {"type": "http.request", "body": b'{"stream":true}', "more_body": False}
 
-    request = Request({"type": "http", "method": "POST", "path": "/", "query_string": b"", "headers": [(b"authorization", b"Bearer opaque")]}, receive)
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/",
+            "query_string": b"",
+            "headers": [(b"authorization", b"Bearer opaque")],
+        },
+        receive,
+    )
 
     async def exercise():
         response = await llm_proxy.proxy_llm("chat/completions", request)
@@ -87,6 +109,19 @@ def test_proxy_retries_only_research_calls_before_output(monkeypatch, runtime):
 
     asyncio.run(exercise())
     assert len(requests) == (2 if runtime else 1)
+    assert {request.extensions["timeout"]["read"] for request in requests} == {
+        None if runtime else 600
+    }
+    assert {request.extensions["timeout"]["connect"] for request in requests} == {
+        10 if runtime else 30
+    }
+    assert {request.extensions["timeout"]["write"] for request in requests} == {
+        1.5 if runtime else 600
+    }
+    assert {request.extensions["timeout"]["pool"] for request in requests} == {
+        10 if runtime else 600
+    }
+    assert all(request.content == b'{"stream":true}' for request in requests)
 
 
 def test_cancelled_native_request_closes_without_gateway_failure(monkeypatch):

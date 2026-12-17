@@ -16,6 +16,8 @@ from app.core.db import get_db_session
 from app.core.storage import storage
 from app.schemas import paper as paper_schemas
 from app.services import paper_service, paper_workflow
+from app.services.paper_archives import is_paper_archive
+from app.services.paper_proposal import PROPOSAL_LOG_PATH, validate_proposal_log_update
 
 
 class DiscoveryProposalArtifact(paper_schemas.PaperAlgorithmProposalCreate):
@@ -468,7 +470,9 @@ def _workspace_source_entries(source_root: Path) -> list[tuple[str, bytes]]:
         relative = path.relative_to(source_root).as_posix()
         paper_service._validate_zip_path(relative)
         entries.append((relative, path.read_bytes()))
-    paper_service.validate_paper_source_batch(entries)
+    if any(is_paper_archive(path) for path, _data in entries):
+        return paper_service._expand_upload_entries(entries, require_primary_source=True)
+    paper_service._validate_source_entries(entries)
     return entries
 
 
@@ -506,8 +510,9 @@ def _publish_proposal_source(
     Returns:
         Whether the source is published, rather than awaiting approval.
     """
-    foundation = _merge_proposal_context(workspace.proposal_foundation, context_patch)
     previous = paper_service._source_entries(source)
+    validate_proposal_log_update(dict(previous).get(PROPOSAL_LOG_PATH), dict(entries).get(PROPOSAL_LOG_PATH))
+    foundation = _merge_proposal_context(workspace.proposal_foundation, context_patch)
     needs_approval = (
         approval_required
         if approval_required is not None

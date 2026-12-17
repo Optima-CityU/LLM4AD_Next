@@ -136,6 +136,29 @@ async def get_task_context(task_id: str | None = None) -> dict[str, Any]:
 
 
 @mcp.tool()
+async def publish_design_artifact(
+    kind: Literal["design_brief", "design_graph", "analysis_finding", "optimization_plan"],
+    content: dict[str, Any] | list[dict[str, Any]],
+    base_revision: str,
+    task_id: str | None = None,
+) -> dict[str, Any]:
+    """Publish the brief, dependency graph, one evidence-backed finding or selected-version optimization options.
+
+    Args:
+        kind: AutoDesign studio artifact type.
+        content: A brief or finding object, or the complete module or suggestion list. See the AutoDesign skill.
+        base_revision: Latest studio_revision from get_task_context or the preceding publication.
+        task_id: Exact bound task UUID, omitted only for independent drafts.
+
+    Returns:
+        Saved kind and next studio_revision. Refresh context on conflict.
+    """
+    return await _runtime_call(
+        "record_artifact", task_id, {"kind": kind, "content": content, "base_revision": base_revision}
+    )
+
+
+@mcp.tool()
 async def get_memory_context(task_id: str | None = None) -> dict[str, Any]:
     """Inspect memory availability, configured scopes and evolution settings.
 

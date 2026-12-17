@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import io
+import json
 import uuid
+import zipfile
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlmodel import Session, create_engine
 
 from app import models
-from app.schemas.paper import PaperSourceFileUpdateRequest, PaperWorkspaceCreate
+from app.schemas.paper import PaperSourceFileUpdateRequest, PaperSourcePathDeleteRequest, PaperWorkspaceCreate
 from app.schemas.paper_publication import ResearchRevisionPublication
 from app.services import paper_publication, paper_revision_history, paper_service
 
@@ -107,6 +110,149 @@ def test_publish_detects_all_files_without_stage_or_source_paths(publication):
     assert len([path for path in current.manifest if path.startswith("sections/")]) >= 15
     assert b"\\operatorname{GP}" in dict(paper_service._source_entries(current))["proposal.md"]
     assert source.object_key in storage.objects
+
+
+def writing_log(*entries):
+    """Encode supplied records without normalizing field values."""
+    return json.dumps({"schemaVersion": 1, "entries": entries}, ensure_ascii=False).encode()
+
+
+def checkpoint(identity):
+    """Make a minimal canonical writing log event."""
+    return {"id": identity, "kind": "checkpoint", "title": "Draft saved"}
+
+
+def test_proposal_appends_to_saved_log_and_rejects_stale_revision(publication):
+    """Publish with the source revision and retain order and recorded values exactly."""
+    db, user, storage = publication
+    workspace, run = setup_workspace(publication, "proposal")
+    original = db.get(models.PaperSourceVersion, workspace.active_source_version_id)
+    root = paper_service.paper_workspace_source_dir(user.id, workspace.id)
+    stale = request_for(db, workspace)
+    first = {**checkpoint("save-1"), "recordedAt": "  After Tuesday's meeting  ", "evidence": ["Author notes", ""]}
+    (root / "proposal-log.json").write_bytes(writing_log(first))
+    assert paper_publication.publish_revision(db, workspace, run, request_for(db, workspace))["source_committed"]
+    before = dict(storage.objects)
+    with pytest.raises(HTTPException) as conflict:
+        paper_publication.publish_revision(db, workspace, run, stale)
+    assert conflict.value.status_code == 409
+    assert storage.objects == before
+    second = {"id": "author-1", "kind": "author_decision", "title": "Author selected the design"}
+    (root / "proposal-log.json").write_bytes(writing_log(first, second))
+    result = paper_publication.publish_revision(db, workspace, run, request_for(db, workspace))
+    assert result["source_committed"] and not result["requires_author_approval"]
+    ledger = paper_service.get_source_file(db, user, workspace.active_source_version_id, "proposal-log.json")
+    assert json.loads(ledger.content) == {"schemaVersion": 1, "entries": [first, second]}
+    assert json.loads(dict(paper_service._source_entries(original))["proposal-log.json"])["entries"] == []
+
+
+@pytest.mark.parametrize(
+    ("replacement", "error"),
+    [
+        (b"{", "valid UTF-8 JSON"),
+        (b'{"schemaVersion":2,"entries":[]}', "schemaVersion: 1"),
+        (b'{"schemaVersion":true,"entries":[]}', "schemaVersion: 1"),
+        (writing_log({**checkpoint("save-1"), "id": "  "}), "id must be a nonblank string"),
+        (writing_log({**checkpoint("save-1"), "title": "\t"}), "title must be a nonblank string"),
+        (writing_log({**checkpoint("save-1"), "kind": "planned"}), "supported writing log event kind"),
+        (writing_log({**checkpoint("save-1"), "recordedAt": None}), "recordedAt must be a nonblank string"),
+        (writing_log({**checkpoint("save-1"), "openQuestions": [5]}), "openQuestions must be an array of strings"),
+        (writing_log({**checkpoint("save-1"), "timestamp": "Today"}), "unknown fields: timestamp"),
+        (writing_log(checkpoint("save-1"), checkpoint("save-1")), "duplicate event id"),
+        (writing_log({**checkpoint("save-1"), "title": "Changed earlier event"}), "append-only"),
+        (writing_log(checkpoint("save-2"), checkpoint("save-1")), "append-only"),
+        (writing_log(), "append-only"),
+        (None, "cannot be removed"),
+    ],
+)
+def test_rejects_invalid_or_rewritten_proposal_logs(publication, replacement, error):
+    """Reject malformed and non-append writes without leaking a revision or candidate."""
+    db, user, storage = publication
+    workspace, run = setup_workspace(publication, "proposal")
+    root = paper_service.paper_workspace_source_dir(user.id, workspace.id)
+    ledger = root / "proposal-log.json"
+    ledger.write_bytes(writing_log(checkpoint("save-1")))
+    paper_publication.publish_revision(db, workspace, run, request_for(db, workspace))
+    active = workspace.active_source_version_id
+    request = request_for(db, workspace)
+    before = dict(storage.objects)
+    if replacement is None:
+        ledger.unlink()
+    else:
+        ledger.write_bytes(replacement)
+    with pytest.raises(ValueError, match=error):
+        paper_publication.publish_revision(db, workspace, run, request)
+    assert workspace.active_source_version_id == active
+    assert paper_revision_history.current_state_hash(db, workspace) == request.base_revision
+    assert storage.objects == before
+
+
+@pytest.mark.asyncio
+async def test_generic_source_mutations_protect_only_the_proposal_root_log(publication):
+    """Reject direct and archived replacements while leaving legacy and nested files ordinary."""
+    db, user, _storage = publication
+    workspace, _run = setup_workspace(publication, "proposal")
+    version_id = workspace.active_source_version_id
+    for path in ("proposal-log.json", "./proposal-log.json"):
+        with pytest.raises(HTTPException) as edited:
+            paper_service.update_source_file(
+                db, user, version_id, PaperSourceFileUpdateRequest(path=path, content="{}")
+            )
+        assert edited.value.status_code == 409
+        with pytest.raises(HTTPException) as deleted:
+            paper_service.delete_source_path(db, user, version_id, PaperSourcePathDeleteRequest(path=path))
+        assert deleted.value.status_code == 409
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("./proposal-log.json", writing_log(checkpoint("forbidden")))
+        archive.writestr("notes.md", "A file that must not be saved either")
+    for filename, content in [("proposal-log.json", b"{}"), ("bundle.zip", buffer.getvalue())]:
+        with pytest.raises(HTTPException) as uploaded:
+            await paper_service.upload_source_version(
+                db, user, workspace.id, [UploadFile(io.BytesIO(content), filename=filename)]
+            )
+        assert uploaded.value.status_code == 409
+    assert workspace.active_source_version_id == version_id
+
+    for path in ("proposal-log.md", "nested/proposal-log.json"):
+        source = await paper_service.upload_source_version(
+            db, user, workspace.id, [UploadFile(io.BytesIO(b"original"), filename=path)]
+        )
+        edited_source = paper_service.update_source_file(
+            db, user, source.id, PaperSourceFileUpdateRequest(path=path, content="Updated")
+        )
+        assert paper_service.get_source_file(db, user, edited_source.id, path).content == "Updated"
+        deleted_source = paper_service.delete_source_path(
+            db, user, edited_source.id, PaperSourcePathDeleteRequest(path=path)
+        )
+        assert path not in deleted_source.manifest
+        assert "proposal-log.json" in deleted_source.manifest
+
+
+def test_agent_archive_is_validated_as_part_of_proposed_source(publication):
+    """An archived root log must not bypass validation when a legacy source lacks it."""
+    db, user, _storage = publication
+    workspace, run = setup_workspace(publication, "proposal")
+    seeded = db.get(models.PaperSourceVersion, workspace.active_source_version_id)
+    legacy = paper_service._create_source_version(
+        db,
+        workspace,
+        [(workspace.proposal_entry_path, b"# Legacy proposal"), ("proposal-log.md", b"# Old log\r\n")],
+        parent=seeded,
+        change_summary="Construct old source",
+    )
+    root = paper_service.paper_workspace_source_dir(user.id, workspace.id)
+    with zipfile.ZipFile(root / "bundle.zip", "w") as archive:
+        archive.writestr("proposal-log.json", b"{}")
+    with pytest.raises(ValueError, match="schemaVersion: 1"):
+        paper_publication.publish_revision(db, workspace, run, request_for(db, workspace))
+    assert workspace.active_source_version_id == legacy.id
+    (root / "bundle.zip").unlink()
+    (root / "proposal-log.json").write_bytes(writing_log(checkpoint("new-after-legacy")))
+    assert paper_publication.publish_revision(db, workspace, run, request_for(db, workspace))["source_committed"]
+    saved = db.get(models.PaperSourceVersion, workspace.active_source_version_id)
+    assert dict(paper_service._source_entries(saved))["proposal-log.md"] == b"# Old log\r\n"
+    assert "proposal-log.json" not in legacy.manifest
 
 
 def test_rebuttal_uses_one_artifact_and_preserves_exact_submission(publication):
@@ -240,21 +386,37 @@ def test_agent_can_continue_but_cannot_replace_a_manually_edited_document(public
         PaperSourceFileUpdateRequest(path="proposal.md", content="# Exact author wording"),
     )
     request = request_for(db, workspace)
+    active = workspace.active_source_version_id
     (root / "proposal.md").write_text("# Agent would overwrite the author", encoding="utf-8")
+    ledger = writing_log(checkpoint("pending-save"))
+    (root / "proposal-log.json").write_bytes(ledger)
     pending = paper_publication.publish_revision(db, workspace, run, request)
     assert pending["requires_author_approval"] and not pending["source_committed"]
+    assert workspace.active_source_version_id == active
     assert (root / "proposal.md").read_text() == "# Exact author wording"
+    assert json.loads(paper_service.get_source_file(db, user, active, "proposal-log.json").content)["entries"] == []
+    assert json.loads((root / "proposal-log.json").read_bytes())["entries"] == []
+    accepted = paper_service.accept_revision_candidate(db, user, uuid.UUID(pending["pending_candidate_id"]))
+    assert accepted.source_version.id != active
+    assert (root / "proposal-log.json").read_bytes() == ledger
+    assert (
+        paper_service.get_source_file(db, user, accepted.source_version.id, "proposal-log.json").content.encode()
+        == ledger
+    )
 
 
-def test_chat_review_intake_keeps_original_and_reuses_authoritative_identity(publication, monkeypatch):
-    """Pasted review evidence becomes an editable original, not an invented UUID."""
-    from app.api.llm4ad import paper_runtime
+def test_only_authenticated_author_can_save_review_originals(publication, monkeypatch):
+    """Even a valid runtime token cannot register reports or replace manual intake."""
+    from app.api import deps
+    from app.api.llm4ad import paper_runtime, papers
 
-    db, user, _storage = publication
+    db, user, storage = publication
     workspace, run = setup_workspace(publication, "manuscript")
     monkeypatch.setattr(paper_runtime, "engine", db.get_bind())
     app = FastAPI()
     app.include_router(paper_runtime.router)
+    app.include_router(papers.router)
+    app.dependency_overrides[deps.get_db] = lambda: db
     original = "# Review\n\n" + "The reviewer asks for a concrete comparison.\n" * 100
     payload = {
         "workspace_id": str(workspace.id),
@@ -263,15 +425,19 @@ def test_chat_review_intake_keeps_original_and_reuses_authoritative_identity(pub
         "content": original,
     }
     headers = {"x-llm4ad-runtime-token": paper_runtime.paper_workspace_runtime_token(workspace.id)}
+    manual = f"/papers/source-versions/{workspace.active_source_version_id}/reviews"
+    report = {"reviewer_label": "Reviewer A", "content": original}
+    before = dict(storage.objects)
     with TestClient(app) as client:
-        denied = client.post("/papers/runtime/reviews", json=payload)
-        assert denied.status_code == 401
-        first = client.post("/papers/runtime/reviews", json=payload, headers=headers)
-        assert first.status_code == 200
-        second = client.post("/papers/runtime/reviews", json=payload, headers=headers)
-        assert second.json() == first.json()
-    review_id = uuid.UUID(first.json()["review_id"])
+        retired = client.post("/papers/runtime/reviews", json=payload, headers=headers)
+        assert retired.status_code == 404
+        assert client.post(manual, json=report, headers=headers).status_code == 401
+        assert storage.objects == before
+        app.dependency_overrides[deps.get_current_user] = lambda: user
+        created = client.post(manual, json=report)
+        assert created.status_code == 201
+    review_id = uuid.UUID(created.json()["id"])
     review = db.get(models.PaperReview, review_id)
     assert review.workspace_id == workspace.id
-    assert review.source_system == "chat"
+    assert review.source_system == "manual"
     assert paper_service.get_reviewer_feedback(db, user, review_id).content == original.strip()

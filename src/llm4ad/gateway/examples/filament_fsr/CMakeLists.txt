@@ -12,15 +12,20 @@ endif()
 
 set(fsr_source "${FILAMENT_SOURCE}/filament/src/materials/fsr")
 set(STOCK_MATERIAL "${CMAKE_CURRENT_BINARY_DIR}/stock-easu.filamat")
+set(STOCK_SPLIT_MATERIAL "${CMAKE_CURRENT_BINARY_DIR}/stock-easu-split.filamat")
 set(material_assembly "${CMAKE_CURRENT_BINARY_DIR}/stock-easu.S")
 configure_file(material.S.in "${material_assembly}" @ONLY)
-add_custom_command(OUTPUT "${STOCK_MATERIAL}"
+add_custom_command(OUTPUT "${STOCK_MATERIAL}" "${STOCK_SPLIT_MATERIAL}"
     COMMAND "${FILAMENT_HOST_TOOLS}/matc" -a opengl -a vulkan -p mobile
         -o "${STOCK_MATERIAL}" "${fsr_source}/fsr_easu_mobile.mat"
-    DEPENDS "${fsr_source}/fsr_easu_mobile.mat" "${fsr_source}/ffx_fsr1_mobile.fs"
+    COMMAND "${FILAMENT_HOST_TOOLS}/matc" -a opengl -a vulkan -p mobile
+        -o "${STOCK_SPLIT_MATERIAL}" "${fsr_source}/fsr_easu_mobileF.mat"
+    DEPENDS "${fsr_source}/fsr_easu_mobile.mat" "${fsr_source}/fsr_easu_mobileF.mat"
+        "${fsr_source}/ffx_fsr1_mobile.fs"
         "${fsr_source}/ffx_a.h" "${fsr_source}/ffx_fsr1.h"
     VERBATIM)
-set_source_files_properties("${material_assembly}" PROPERTIES OBJECT_DEPENDS "${STOCK_MATERIAL}")
+set_source_files_properties("${material_assembly}" PROPERTIES
+    OBJECT_DEPENDS "${STOCK_MATERIAL};${STOCK_SPLIT_MATERIAL}")
 
 add_executable(filament_fsr_baseline benchmark.cpp compare_images.cpp select_material.cpp "${material_assembly}")
 target_compile_features(filament_fsr_baseline PRIVATE cxx_std_20)

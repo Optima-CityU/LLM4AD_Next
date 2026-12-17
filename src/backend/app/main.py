@@ -56,7 +56,7 @@ async def lifespan(_app: FastAPI):
 
     try:
         # Recreate stale workspace containers after an image update so they do
-        # not keep serving CloudCLI assets from an older task-runner image.
+        # not keep serving Agent Bridge code from an older task-runner image.
         from app.services.paper_workspace_runtime import (
             reconcile_paper_workspace_containers,
         )
@@ -103,6 +103,12 @@ async def lifespan(_app: FastAPI):
 
     arl_cleanup_task = asyncio.create_task(run_arl_idle_cleanup_loop())
 
+    from app.services.evolution_archive_transfers import run_archive_cleanup_loop
+    from app.services.evolution_recovery import run_evolution_recovery_loop
+
+    evolution_recovery_task = asyncio.create_task(run_evolution_recovery_loop())
+    archive_cleanup_task = asyncio.create_task(run_archive_cleanup_loop())
+
     try:
         yield
     finally:
@@ -125,6 +131,14 @@ async def lifespan(_app: FastAPI):
         with contextlib.suppress(asyncio.CancelledError):
             await news_refresh_task
         logger.info("首页资讯刷新循环已停止")
+
+        evolution_recovery_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await evolution_recovery_task
+
+        archive_cleanup_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await archive_cleanup_task
 
 
 app = FastAPI(

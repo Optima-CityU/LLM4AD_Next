@@ -327,7 +327,6 @@ LLM4AD_Next/
 │   └── typst-author/    # Typst document authoring
 ├── docker/               # Compose stacks and runtime support
 ├── third_party/          # Integrated upstream submodules
-│   ├── CloudCLI/         # Cloud development workspace
 │   └── MindMemOS/        # Memory service and SDK
 ├── examples/             # Example tasks and benchmarks
 │   ├── applications/    # Runnable tasks and benchmarks (examples below)

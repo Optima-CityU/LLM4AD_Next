@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
+  ArchiveRestore,
   Check,
   ChevronDown,
   ChevronRight,
+  Download,
   GitBranch,
   GitCompare,
   Loader2,
@@ -29,6 +31,7 @@ import useCustomToast from "@/hooks/useCustomToast"
 import { useEvolution } from "@/hooks/useEvolution"
 import { INPUT_LIMITS } from "@/lib/inputLimits"
 import { taskKeys } from "@/lib/task-queries"
+import ArchiveExport from "./ArchiveExport"
 import VersionCompareDialog from "./VersionCompare/VersionCompareDialog"
 
 // Display mode: "flat" shows all versions in a flat list sorted by create_time,
@@ -53,22 +56,31 @@ interface TreeNode {
   item: TaskTreeItem
   children: TreeNode[]
   depth: number
+  orderTime: number
 }
 
 function buildTree(root: TaskTreeItem, children: TaskTreeItem[]): TreeNode {
   const childMap = new Map<string, TaskTreeItem[]>()
+  const ids = new Set(children.map((child) => child.id))
   for (const c of children) {
-    const pid = c.parent_id ?? root.id
+    const pid = c.parent_id && ids.has(c.parent_id) ? c.parent_id : root.id
     if (!childMap.has(pid)) childMap.set(pid, [])
     childMap.get(pid)!.push(c)
   }
 
-  function buildNode(item: TaskTreeItem, depth: number): TreeNode {
+  function buildNode(
+    item: TaskTreeItem,
+    depth: number,
+    parentTime = -Infinity,
+  ): TreeNode {
     const kids = childMap.get(item.id) ?? []
+    // Match the archive's parent-first ordering without changing the displayed timestamps.
+    const orderTime = Math.max(parentTime, Date.parse(item.created_time))
     return {
       item,
       depth,
-      children: kids.map((k) => buildNode(k, depth + 1)),
+      orderTime,
+      children: kids.map((k) => buildNode(k, depth + 1, orderTime)),
     }
   }
 
@@ -241,38 +253,18 @@ export default function TaskVersionTree() {
 
   const allNodes = useMemo(() => {
     if (!tree) return []
-    return flattenTree(tree)
+    return flattenTree(tree).sort((a, b) => a.orderTime - b.orderTime)
   }, [tree])
 
-  const versionMap = useMemo(() => {
-    const sorted = [...allNodes].sort(
-      (a, b) =>
-        new Date(a.item.created_time).getTime() -
-        new Date(b.item.created_time).getTime(),
-    )
-    const map = new Map<string, number>()
-    sorted.forEach((n, i) => map.set(n.item.id, i))
-    return map
-  }, [allNodes])
-
-  const latestId = useMemo(() => {
-    if (allNodes.length === 0) return null
-    return [...allNodes].sort(
-      (a, b) =>
-        new Date(b.item.created_time).getTime() -
-        new Date(a.item.created_time).getTime(),
-    )[0].item.id
-  }, [allNodes])
+  const versionMap = useMemo(
+    () => new Map(allNodes.map((node, index) => [node.item.id, index])),
+    [allNodes],
+  )
+  const latestId = allNodes[allNodes.length - 1]?.item.id
 
   const visibleNodes = useMemo(() => {
     if (!tree) return []
-    if (VERSION_DISPLAY_MODE === "flat") {
-      return [...allNodes].sort(
-        (a, b) =>
-          new Date(a.item.created_time).getTime() -
-          new Date(b.item.created_time).getTime(),
-      )
-    }
+    if (VERSION_DISPLAY_MODE === "flat") return allNodes
     return getVisibleNodes(tree, expandedIds)
   }, [tree, allNodes, expandedIds])
 
@@ -319,7 +311,8 @@ export default function TaskVersionTree() {
     }
     const childId = node.depth === 0 ? null : node.item.id
     const nextActiveStatus = node.item.status
-    setSelectedChildTaskId(childId)
+    // An explicit root choice also needs an ID for the linked route.
+    setSelectedChildTaskId(node.item.id)
     setOpen(false)
 
     if (!rootId) return
@@ -375,14 +368,30 @@ export default function TaskVersionTree() {
 
   return (
     <div className="flex flex-col gap-0.5">
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] text-muted-foreground uppercase tracking-wider">
+      <div className="flex flex-wrap items-center gap-x-2">
+        <span className="mr-auto text-[10px] text-muted-foreground uppercase tracking-wider">
           {t(
             VERSION_DISPLAY_MODE === "flat"
               ? "evolution.versionTree.titleFlat"
               : "evolution.versionTree.title",
           )}
         </span>
+        {effectiveTaskId && (
+          <ArchiveExport
+            projectId={selectedTask.project_id}
+            taskId={effectiveTaskId}
+          >
+            <button
+              type="button"
+              data-testid="archive-export-version"
+              className="flex min-h-6 items-center gap-1 rounded-sm text-[11px] text-muted-foreground transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={t("evolution.exportArchive.taskTitle")}
+            >
+              <Download className="size-3" />
+              {t("evolution.exportArchive.open")}
+            </button>
+          </ArchiveExport>
+        )}
         {allNodes.length >= 2 && (
           <button
             type="button"
@@ -480,6 +489,18 @@ export default function TaskVersionTree() {
                       v{version}
                     </span>
                     <TagEditor item={node.item} rootId={rootId} />
+                    {node.item.archive_origin && (
+                      <span
+                        title={t(
+                          node.item.archive_origin.has_evidence
+                            ? "evolution.archiveOrigin.evidence"
+                            : "evolution.archiveOrigin.inputs",
+                        )}
+                        className="shrink-0 text-muted-foreground"
+                      >
+                        <ArchiveRestore className="size-3" />
+                      </span>
+                    )}
                     {isLatest && allNodes.length > 1 && (
                       <span
                         className="text-[9px] px-1 py-0.5 rounded border border-emerald-400/40

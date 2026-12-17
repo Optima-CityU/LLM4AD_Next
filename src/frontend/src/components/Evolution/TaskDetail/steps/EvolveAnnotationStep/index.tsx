@@ -54,6 +54,14 @@ export default function EvolveAnnotationStep({
     () => !!treeData && hasFileNodes(treeData),
     [treeData],
   )
+  const showApplyWarning = activeTab === "recommend" && !readOnly
+  const HintIcon = showApplyWarning ? AlertTriangle : Info
+  const hintKey =
+    activeTab === "manual"
+      ? "evolution.evolveAnnotation.hintManual"
+      : readOnly
+        ? "evolution.evolveAnnotation.hintRecommendReadOnly"
+        : "evolution.evolveAnnotation.hintRecommend"
 
   const tabs: { id: TabId; label: string; icon: typeof BookOpen }[] = [
     {
@@ -98,21 +106,17 @@ export default function EvolveAnnotationStep({
 
           {/* Hint message */}
           <div className="flex-1 min-w-0 mx-2">
-            {activeTab === "recommend" ? (
-              <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
-                <AlertTriangle className="size-3.5 shrink-0" />
-                <span className="truncate">
-                  {t("evolution.evolveAnnotation.hintRecommend")}
-                </span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400">
-                <Info className="size-3.5 shrink-0" />
-                <span className="truncate">
-                  {t("evolution.evolveAnnotation.hintManual")}
-                </span>
-              </div>
-            )}
+            <div
+              className={cn(
+                "flex items-center gap-1.5 text-xs",
+                showApplyWarning
+                  ? "text-amber-600 dark:text-amber-400"
+                  : "text-blue-600 dark:text-blue-400",
+              )}
+            >
+              <HintIcon className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{t(hintKey)}</span>
+            </div>
           </div>
 
           <div className="shrink-0">
@@ -183,7 +187,6 @@ export default function EvolveAnnotationStep({
         taskId={taskId}
         open={summaryOpen}
         onOpenChange={setSummaryOpen}
-        readOnly={readOnly}
       />
     </div>
   )

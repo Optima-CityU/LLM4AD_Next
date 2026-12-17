@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/sidebar"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { cn } from "@/lib/utils"
 import { getInitials } from "@/utils"
 
 export const Route = createFileRoute("/_layout")({
@@ -44,12 +45,11 @@ export const Route = createFileRoute("/_layout")({
   },
 })
 
-function usePageTitle() {
+function usePageTitle(path: string) {
   const { t } = useTranslation()
-  const router = useRouterState()
-  const path = router.location.pathname
   const PAGE_TITLES: Record<string, string> = {
     "/projects": t("layout.projectManagement"),
+    "/papers": t("sidebar.paperWorkspace"),
     "/autodesign": t("autodesign.title"),
     "/config_template": t("layout.configTemplate"),
     "/llm_rovider": t("layout.llmProvider"),
@@ -139,7 +139,8 @@ function HeaderUserMenu() {
 
 function Layout() {
   const { t } = useTranslation()
-  const pageTitle = usePageTitle()
+  const path = useRouterState({ select: (state) => state.location.pathname })
+  const pageTitle = usePageTitle(path)
   const { user } = useAuth()
 
   return (
@@ -151,7 +152,12 @@ function Layout() {
           <div className="flex min-w-0 items-center gap-3">
             <SidebarTrigger className="-ml-1 text-muted-foreground hover:text-primary" />
             <div className="w-px h-5 bg-border" />
-            <h1 className="truncate text-sm font-semibold tracking-wide text-foreground">
+            <h1
+              className={cn(
+                "truncate text-sm font-semibold tracking-wide text-foreground",
+                path === "/papers" && "max-[420px]:sr-only",
+              )}
+            >
               {pageTitle}
             </h1>
           </div>

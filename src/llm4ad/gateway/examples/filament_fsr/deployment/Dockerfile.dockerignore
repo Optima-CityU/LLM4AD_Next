@@ -1,6 +1,10 @@
-**
-!requirements.txt
-!deployment/
-!deployment/compose.yaml
-!deployment/wheels/
+**/__pycache__/
+**/*.pyc
+deployment/.env*
+deployment/state/
+state/
+.llm4ad-managed.json
+deployment/downloads/
+deployment/wheels/*
 !deployment/wheels/llm4ad_next-*.whl
+**/.git/

@@ -82,6 +82,7 @@ from app.models.llm4ad import (  # noqa: F401
     EmbeddingProvider,
     EmbeddingProviderBase,
     EmbeddingProviderType,
+    EvolutionImportReceipt,
     LLMProvider,
     LLMProviderBase,
     MemoryConfigBase,

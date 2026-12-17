@@ -3,7 +3,7 @@
 This method adapts the attributed full-proposal research guidance to one
 author-paced conversation. Read [the workflow contract](../../references/author-paced-workflow.md)
 for the nine chapters, Phase 0–6, state/log and recovery. The platform preserves
-revisions and output history; `proposal-state.json` and `proposal-log.md` retain
+revisions and output history; `proposal-state.json` and `proposal-log.json` retain
 progress, confirmed facts and author choices without duplicating proposal text.
 Current author text and regional edits are authoritative over stale state or
 older artifacts. Keep legacy Markdown/Typst formats and files without migration.
@@ -65,9 +65,9 @@ Useful research responsibilities include:
 - assembly and cross-section review.
 
 Select these reusable methods within the official Phase 0–6 guidance. Summarize
-results and options and obtain author confirmation before advancing a meaningful
-phase; this does not create an eight-step frontend plan or stage-agent ownership
-rules. Research is iterative: literature and rationale may need another pass,
+results together within the author-requested milestone and ask only about
+unresolved decisions or work beyond that scope. Reuse the author's instruction
+across grouped phases. Research is iterative: literature and rationale may need another pass,
 and method design can reveal a missing comparison or over-broad objective.
 The main agent integrates related changes within the author's actual scope,
 explaining consequential choices and preserving manual edits. Optional workers

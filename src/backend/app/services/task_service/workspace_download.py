@@ -62,7 +62,7 @@ def download_task_workspace(
     project = db.get(models.Project, task.project_id)
     if not project:
         raise HTTPException(status_code=404, detail="项目不存在")
-    workspace_root = Path(settings.DOCKER_PROJECT_HOME) / f"code_user-{project.user_id}" / str(task.id)
+    workspace_root = settings.project_home_path / f"code_user-{project.user_id}" / str(task.id)
     filename = _workspace_download_filename(db, project, task)
     return build_workspace_archive(workspace_root, filename)
 
@@ -154,15 +154,26 @@ def _workspace_download_filename(
 
 
 def _task_version_index(db: Session, task: models.Task) -> int:
+    """Number equal timestamps like the portable archive, including nested children."""
+    from app.services.evolution_archive_export import ordered_task_families
+
     root_id = task.group_id or task.id
-    root = db.get(models.Task, root_id)
-    versions = []
-    if root is not None:
-        versions.append(root)
-    versions.extend(
-        db.exec(select(models.Task).where(models.Task.group_id == root_id)).all()
-    )
-    versions.sort(key=lambda item: item.created_time)
+    versions = db.exec(
+        select(models.Task)
+        .where(
+            models.Task.project_id == task.project_id, (models.Task.id == root_id) | (models.Task.group_id == root_id)
+        )
+        .order_by(models.Task.created_time, models.Task.id)
+    ).all()
+    try:
+        for _, by_id in ordered_task_families(versions):
+            if task.id in by_id:
+                versions = list(by_id.values())
+                break
+    except HTTPException as exc:
+        # Preserve the stable SQL order for raw downloads of malformed legacy trees.
+        if exc.detail != "invalid_structure":
+            raise
     for index, item in enumerate(versions):
         if item.id == task.id:
             return index

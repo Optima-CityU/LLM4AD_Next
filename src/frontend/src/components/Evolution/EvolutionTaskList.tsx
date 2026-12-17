@@ -100,6 +100,7 @@ import {
 import useCustomToast from "@/hooks/useCustomToast"
 import { getDemoState, setDemoPhase, useDemoState } from "@/hooks/useDemoMode"
 import { useEvolution } from "@/hooks/useEvolution"
+import { useIsMobile } from "@/hooks/useMobile"
 import { autoDesignKeys } from "@/lib/autoDesign"
 import { taskKeys } from "@/lib/task-queries"
 import { taskListItemChanged } from "@/lib/task-version"
@@ -113,8 +114,6 @@ import {
   splitExampleTemplates,
 } from "./exampleTemplateGroups"
 import ImportTaskForm from "./ImportTaskForm"
-
-const AUTO_COLLAPSE_WIDTH = 1600
 
 export function getTasksQueryKey(projectId: string) {
   return ["listTasks", projectId]
@@ -246,6 +245,8 @@ export function CreateTaskDialog({
   const [isOpen, setIsOpen] = useState(false)
   const [confirmNoTemplateOpen, setConfirmNoTemplateOpen] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
+  const { setLeftCollapsed } = useEvolution()
+  const isMobile = useIsMobile()
   const [buildMode, setBuildMode] = useState<
     "manual" | "import" | "autodesign" | "ai"
   >(isDemo ? "ai" : "manual")
@@ -476,13 +477,20 @@ export function CreateTaskDialog({
 
   const buildModeSelector = (
     <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className="mb-2 text-sm font-medium leading-none">
+      <legend
+        className={
+          buildMode === "import"
+            ? "sr-only"
+            : "mb-2 text-sm font-medium leading-none"
+        }
+      >
         {t("evolution.buildModeLabel")}
       </legend>
       <div
         className={cn(
           "grid gap-3",
           isDemo ? "sm:grid-cols-2" : "sm:grid-cols-3",
+          buildMode === "import" && "grid-cols-3 gap-1.5",
         )}
       >
         {(
@@ -506,8 +514,8 @@ export function CreateTaskDialog({
                   {
                     mode: "import" as const,
                     icon: FileArchive,
-                    title: "buildModeImport",
-                    description: "buildModeImportDesc",
+                    title: "importArchive.tab",
+                    description: "importArchive.existing",
                   },
                 ]
               : []),
@@ -525,6 +533,8 @@ export function CreateTaskDialog({
               onClick={() => handleBuildModeChange(mode)}
               className={cn(
                 "relative flex min-w-0 flex-col items-start gap-1.5 rounded-lg border-2 p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+                buildMode === "import" &&
+                  "items-center justify-center p-1.5 text-center",
                 selected
                   ? "border-primary bg-primary/5 shadow-sm shadow-primary/10"
                   : "border-border/60 hover:border-primary/40 hover:bg-accent/30",
@@ -534,11 +544,13 @@ export function CreateTaskDialog({
                 className={cn(
                   "flex items-center gap-2 pr-5",
                   mode === "import" && "shrink-0 pr-0",
+                  buildMode === "import" && "pr-0",
                 )}
               >
                 <span
                   className={cn(
                     "flex size-6 shrink-0 items-center justify-center rounded-md",
+                    buildMode === "import" && "max-sm:hidden",
                     selected
                       ? "bg-primary/15 text-primary"
                       : "bg-muted text-muted-foreground",
@@ -549,16 +561,19 @@ export function CreateTaskDialog({
                 <span
                   className={cn(
                     "text-sm font-medium",
+                    buildMode === "import" && "max-sm:text-xs",
                     selected ? "text-primary" : "text-foreground",
                   )}
                 >
                   {t(`evolution.${title}`)}
                 </span>
               </div>
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
-                {t(`evolution.${description}`)}
-              </p>
-              {selected && (
+              {buildMode !== "import" && (
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  {t(`evolution.${description}`)}
+                </p>
+              )}
+              {selected && buildMode !== "import" && (
                 <span className="absolute right-2 top-2 flex size-4 items-center justify-center rounded-full bg-primary">
                   <CheckCircle2 className="size-3 text-primary-foreground" />
                 </span>
@@ -623,21 +638,27 @@ export function CreateTaskDialog({
       <DialogContent
         data-tour="create-task-dialog"
         className={cn(
-          "max-h-[90dvh] sm:max-w-2xl",
+          "max-h-[92dvh] p-4 sm:max-w-2xl sm:p-6",
           buildMode === "import"
-            ? "flex flex-col overflow-hidden"
+            ? "flex flex-col gap-3 overflow-clip"
             : "overflow-y-auto",
         )}
+        showCloseButton={!isImporting}
         preventOutsideClose
       >
         <DialogHeader className="shrink-0">
           <DialogTitle>{t("evolution.createTaskTitle")}</DialogTitle>
           <DialogDescription>
-            {t("evolution.createTaskDescription")}
+            {t(
+              buildMode === "import"
+                ? "evolution.importArchive.existing"
+                : "evolution.createTaskDescription",
+            )}
           </DialogDescription>
         </DialogHeader>
         {buildMode === "import" ? (
           <ImportTaskForm
+            key={projectId}
             projectId={projectId}
             name={form.watch("name")}
             onNameChange={(name) =>
@@ -650,14 +671,8 @@ export function CreateTaskDialog({
               setBuildMode(isDemo ? "ai" : "manual")
               form.reset()
             }}
-            onImported={(task) => {
-              queryClient.invalidateQueries({
-                queryKey: getTasksQueryKey(projectId),
-              })
-              setIsOpen(false)
-              setBuildMode(isDemo ? "ai" : "manual")
-              form.reset()
-              onCreated(task)
+            onImported={() => {
+              if (isMobile) setLeftCollapsed(true)
             }}
           />
         ) : (
@@ -1156,7 +1171,11 @@ function RenameTaskDialog({
   )
 }
 
-export default function EvolutionTaskList() {
+export default function EvolutionTaskList({
+  waitingForLinkedTask = false,
+}: {
+  waitingForLinkedTask?: boolean
+}) {
   const {
     projectId,
     projectValid,
@@ -1167,6 +1186,7 @@ export default function EvolutionTaskList() {
     effectiveStatus,
     designSessionId,
   } = useEvolution()
+  const isMobile = useIsMobile()
   const navigate = useNavigate()
   const designs = useAutoDesignSessions(
     projectId,
@@ -1186,9 +1206,35 @@ export default function EvolutionTaskList() {
     isFetchingNextPage,
     isLoading: isTasksLoading,
   } = useInfiniteTasks(projectId ?? "")
-  const items = useMemo(
+  const pageItems = useMemo(
     () => tasksPages?.pages.flatMap((p) => p.items) ?? [],
     [tasksPages],
+  )
+  // A project ZIP can contain more families than fit on one page. Fetch
+  // only the linked root and leave the paging cursor and page counts intact.
+  const linkedFamilyId = selectedTask?.group_id
+  const rootId = linkedFamilyId || selectedTask?.id
+  const offPageId =
+    !designSessionId &&
+    selectedTask?.project_id === projectId &&
+    hasNextPage &&
+    !pageItems.some((task) => task.id === rootId)
+      ? rootId
+      : undefined
+  const { data: linkedRoot } = useQuery({
+    queryKey: taskKeys.detail(offPageId ?? ""),
+    queryFn: () => Llm4AdTasksService.getTask({ taskId: offPageId! }),
+    enabled: !!offPageId && !!linkedFamilyId,
+    retry: false,
+  })
+  const items = useMemo(
+    () =>
+      offPageId &&
+      linkedRoot?.id === offPageId &&
+      linkedRoot.project_id === projectId
+        ? [linkedRoot, ...pageItems]
+        : pageItems,
+    [offPageId, linkedRoot, projectId, pageItems],
   )
   const total = tasksPages?.pages[0]?.total ?? 0
   const entries: TaskListItem[] = [
@@ -1297,21 +1343,36 @@ export default function EvolutionTaskList() {
   selectedTaskRef.current = selectedTask
 
   useEffect(() => {
-    if (!projectId || isTasksLoading || designSessionId) return
+    // A linked import may select a branch outside the first page. Avoid a
+    // transient first-row selection and requests for the wrong task's logs.
+    if (!projectId || isTasksLoading || designSessionId || waitingForLinkedTask)
+      return
     const current = selectedTaskRef.current
     if (items.length > 0) {
       if (!current || current.project_id !== projectId) {
         setSelectedTask(items[0])
       } else {
-        const updated = items.find((t) => t.id === current.id)
+        // A deep link can resolve to a child. Keep its pinned version while
+        // selecting the matching family row in the list and header.
+        const updated = items.find(
+          (t) => t.id === (linkedFamilyId || current.id),
+        )
         if (updated && taskListItemChanged(current, updated)) {
           setSelectedTask(updated)
         }
       }
-    } else {
+    } else if (!linkedFamilyId) {
       setSelectedTask(null)
     }
-  }, [projectId, items, isTasksLoading, setSelectedTask, designSessionId])
+  }, [
+    projectId,
+    items,
+    isTasksLoading,
+    linkedFamilyId,
+    waitingForLinkedTask,
+    setSelectedTask,
+    designSessionId,
+  ])
 
   if (!projectId) return null
 
@@ -1327,8 +1388,7 @@ export default function EvolutionTaskList() {
             projectId={projectId}
             onCreated={(task) => {
               setSelectedTask(task)
-              if (window.innerWidth < AUTO_COLLAPSE_WIDTH)
-                setLeftCollapsed(true)
+              if (isMobile) setLeftCollapsed(true)
             }}
           />
         )}
@@ -1364,11 +1424,6 @@ export default function EvolutionTaskList() {
             const status =
               statusConfig[displayStatus] ?? statusConfig.uninitialized
             const StatusIcon = entry.kind === "design" ? Bot : status.icon
-            const openEntry = () => {
-              selectEntry(entry)
-              if (window.innerWidth < AUTO_COLLAPSE_WIDTH)
-                setLeftCollapsed(true)
-            }
 
             return (
               <div
@@ -1388,7 +1443,10 @@ export default function EvolutionTaskList() {
                 <button
                   type="button"
                   className="flex min-w-0 items-center gap-2.5 text-left"
-                  onClick={openEntry}
+                  onClick={() => {
+                    selectEntry(entry)
+                    if (isMobile) setLeftCollapsed(true)
+                  }}
                 >
                   <StatusIcon
                     className={cn(

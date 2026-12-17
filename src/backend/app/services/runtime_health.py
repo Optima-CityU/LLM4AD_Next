@@ -1,8 +1,7 @@
 """科研工作区模型网关健康跟踪。
 
 `llm_proxy` 把上游模型网关的失败（限流、断连、超时等）记录到 Redis 并向
-``runtime-events`` SSE 流推送事件；同时防抖地把一条内联通知投递到 CloudCLI
-运行时（``/internal/session-notice``），让失败原因直接出现在对话流里。
+``runtime-events`` SSE 流推送事件，前端在同一原生对话框中显示状态。
 本模块所有函数都吞掉自身异常——监控路径绝不拖垮代理主链路。
 """
 
@@ -15,11 +14,7 @@ import uuid
 import httpx
 from loguru import logger
 
-from app.core.redis import get_async_redis, get_sync_redis
-from app.services.paper_workspace_runtime import (
-    paper_workspace_container_name,
-    paper_workspace_runtime_token,
-)
+from app.core.redis import get_async_redis, get_sync_redis, touch_paper_workspace_active
 
 # Redis 键前缀与默认参数。
 _EVENT_PREFIX = "llm4ad:runtime:events"
@@ -27,21 +22,20 @@ _STATE_PREFIX = "llm4ad:runtime:state"
 _NOTICE_LOCK_PREFIX = "llm4ad:runtime:notice-lock"
 _STATE_TTL_SECONDS = 6 * 3600
 _STREAM_MAXLEN = 200
-# 同一会话两次内联通知的最小间隔（秒），避免 CLI 重试风暴刷屏。
-_NOTICE_MIN_INTERVAL_SECONDS = 60
-# 调用 CloudCLI 内部端点的超时。
-_NOTICE_HTTP_TIMEOUT = 3.0
-
-# 稳定失败原因码 → 中文标签（内联通知用）。
-REASON_LABELS = {
-    "rate_limited": "上游限流（429）",
-    "auth": "上游凭据失效（401/403）",
-    "upstream_error": "上游服务错误（5xx）",
-    "timeout": "上游无响应（超时）",
-    "disconnected": "上游连接中断",
-    "other": "上游请求失败",
-}
-
+# Match the gateway's turn identity atomically across API workers and tabs.
+_CHAT_CONTROL_SCRIPT = """
+local current = redis.call('HGET', KEYS[1], 'started_turn_id')
+if ARGV[1] == 'start' then
+  if current == ARGV[3] then return 0 end
+  redis.call('HSET', KEYS[1], 'started_at', ARGV[2], 'started_turn_id', ARGV[3])
+else
+  if current ~= ARGV[3] then return 0 end
+  if redis.call('HGET', KEYS[1], 'cancelled_turn_id') == ARGV[3] then return 0 end
+  redis.call('HSET', KEYS[1], 'cancelled_at', ARGV[2], 'cancelled_turn_id', ARGV[3])
+end
+redis.call('EXPIRE', KEYS[1], ARGV[4])
+return 1
+"""
 
 def runtime_event_key(workspace_id: str | uuid.UUID) -> str:
     """返回一个科研工作区运行时事件的 Redis Stream 键。"""
@@ -93,7 +87,7 @@ async def runtime_request_cancelled(workspace_id: str, session_id: str, request_
 
 
 def record_runtime_chat_control(workspace_id: str, message: str | bytes) -> None:
-    """Track authenticated chat starts and stops at the WebSocket boundary.
+    """Track authenticated HTTP chat starts and stops across API workers.
 
     Args:
         workspace_id: Workspace whose owner was authenticated by the proxy.
@@ -113,8 +107,22 @@ def record_runtime_chat_control(workspace_id: str, message: str | bytes) -> None
         session_id = session_id.strip()
         client = get_sync_redis()
         timestamp = time.time()
-        client.hset(_control_key(workspace_id, session_id), mapping={"cancelled_at" if cancelled else "started_at": timestamp})
-        client.expire(_control_key(workspace_id, session_id), _STATE_TTL_SECONDS)
+        control_key = _control_key(workspace_id, session_id)
+        turn_id = payload.get("turnId")
+        if isinstance(turn_id, str) and turn_id.strip():
+            accepted = client.eval(
+                _CHAT_CONTROL_SCRIPT, 1, control_key, "abort" if cancelled else "start",
+                timestamp, turn_id.strip(), _STATE_TTL_SECONDS,
+            )
+            if not accepted:
+                return
+        else:
+            mapping: dict[str, float | str] = {"cancelled_at" if cancelled else "started_at": timestamp}
+            if not cancelled:
+                mapping["started_turn_id"] = ""
+            client.hset(control_key, mapping=mapping)
+            client.expire(control_key, _STATE_TTL_SECONDS)
+        touch_paper_workspace_active(workspace_id, timestamp)
         state = client.hgetall(_state_key(workspace_id))
         owner = state.get("session_id", state.get(b"session_id"))
         if isinstance(owner, bytes):
@@ -226,6 +234,7 @@ def record_runtime_failure(
     Returns:
         当前连续失败次数（读取失败时返回 0）。
     """
+    _ = notify  # Retained for callers; native clients receive the shared SSE status.
     try:
         r = get_sync_redis()
         if request_started_at is not None and _request_cancelled(
@@ -270,19 +279,12 @@ def record_runtime_failure(
             "retry_in": retry_in,
         },
     )
-    if notify:
-        label = REASON_LABELS.get(reason, REASON_LABELS["other"])
-        _try_notify_session(
-            workspace_id,
-            session_id,
-            summary=f"模型网关请求失败（第 {count} 次）：{label}。建议更换模型或稍后重试。",
-            status="failed",
-        )
     return count
 
 
 def record_runtime_recovery(workspace_id: str, session_id: str) -> None:
     """上游恢复：清状态、推送恢复事件，若此前失败过则投递一条恢复通知。"""
+    _ = session_id
     try:
         r = get_sync_redis()
         was_failing = bool(r.get(f"{_state_key(workspace_id)}:failures"))
@@ -293,32 +295,3 @@ def record_runtime_recovery(workspace_id: str, session_id: str) -> None:
 
     if was_failing:
         _publish(workspace_id, {"type": "proxy_recovered", "ts": time.time()})
-        _try_notify_session(
-            workspace_id,
-            session_id,
-            summary="模型网关已恢复，可以继续对话。",
-            status="completed",
-        )
-
-
-def _try_notify_session(workspace_id: str, session_id: str, summary: str, status: str) -> bool:
-    """防抖地调用 CloudCLI 的 ``/internal/session-notice`` 投递一条内联通知。
-
-    Returns:
-        是否真正发出调用（被限频时返回 False）。
-    """
-    try:
-        r = get_sync_redis()
-        if not r.set(_notice_lock_key(session_id), "1", nx=True, ex=_NOTICE_MIN_INTERVAL_SECONDS):
-            return False
-        url = f"http://{paper_workspace_container_name(workspace_id)}:3001/internal/session-notice"
-        response = httpx.put(
-            url,
-            json={"sessionId": session_id, "summary": summary, "status": status},
-            headers={"x-llm4ad-runtime-token": paper_workspace_runtime_token(workspace_id)},
-            timeout=_NOTICE_HTTP_TIMEOUT,
-        )
-        return response.status_code == 200
-    except Exception:
-        logger.warning("科研工作区会话通知投递失败 workspace=%s", workspace_id, exc_info=True)
-        return False

@@ -83,6 +83,7 @@ class RedisArxivRateLimiter:
         key_prefix: str = "llm4ad:arxiv",
         min_interval: float = 3.0,
         lock_timeout: float = 900.0,
+        gate_timeout_error: type[Exception] = TimeoutError,
         clock: Callable[[], float] = time.time,
         sync_sleep: Callable[[float], None] = time.sleep,
         async_sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -94,6 +95,7 @@ class RedisArxivRateLimiter:
         self.cooldown_key = f"{key_prefix}:cooldown-until"
         self.min_interval = min_interval
         self.lock_timeout = lock_timeout
+        self.gate_timeout_error = gate_timeout_error
         self.clock = clock
         self.sync_sleep = sync_sleep
         self.async_sleep = async_sleep
@@ -108,22 +110,37 @@ class RedisArxivRateLimiter:
             next_start = max(next_start, cooldown)
         return max(0.0, next_start - now)
 
-    def run_sync(self, operation: Callable[[], T]) -> T:
-        """Run one blocking request through the distributed request gate."""
+    def seconds_until_next_slot(self) -> float:
+        """Read the shared advisory delay without acquiring or updating the gate."""
+        if self.sync_client is None:
+            raise RuntimeError("Synchronous Redis client is not configured")
+        return self._delay(
+            self.sync_client.get(self.last_started_key),
+            self.sync_client.get(self.cooldown_key),
+        )
+
+    def run_sync(self, operation: Callable[[], T], timeout: float | None = None) -> T:
+        """Run one blocking request through the distributed request gate.
+
+        Args:
+            operation: Request that must run under the shared lock.
+            timeout: Optional acquisition budget, independent of the lock lifetime
+                and required spacing between requests.
+
+        Returns:
+            The operation result.
+        """
         if self.sync_client is None:
             raise RuntimeError("Synchronous Redis client is not configured")
         lock = self.sync_client.lock(
             self.lock_key,
             timeout=self.lock_timeout,
-            blocking_timeout=self.lock_timeout,
+            blocking_timeout=self.lock_timeout if timeout is None else timeout,
         )
-        if not lock.acquire(blocking=True):
-            raise TimeoutError("Timed out waiting for the shared arXiv request gate")
+        if not lock.acquire(blocking=timeout is None or timeout > 0):
+            raise self.gate_timeout_error("Timed out waiting for the shared arXiv request gate")
         try:
-            delay = self._delay(
-                self.sync_client.get(self.last_started_key),
-                self.sync_client.get(self.cooldown_key),
-            )
+            delay = self.seconds_until_next_slot()
             if delay:
                 self.sync_sleep(delay)
             self.sync_client.set(self.last_started_key, str(self.clock()), ex=3600)

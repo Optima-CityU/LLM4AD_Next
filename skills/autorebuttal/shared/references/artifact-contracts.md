@@ -12,22 +12,55 @@ The publication envelope carries `summary`, `idempotency_key`, `base_revision`
 and optional `artifact`. Put the author-facing summary in that envelope, not
 inside a strict artifact variant.
 
-## Independent optional outputs
+## Requested outputs
 
-Choose only the output the author's request needs:
+One analysis-and-drafting request covers both incremental outputs in the
+same conversation. Save a complete breakdown for each requested report,
+then its replies as they become ready. Refresh workflow and region context
+between saves. Resume missing items without overwriting unrelated work.
 
+- `type="paper_metadata"` identifies the primary manuscript by its verified
+  title and exact manifest `source_path`. Preserve author corrections.
+- `type="review_analysis"` takes one platform `review_id`, the complete
+  `concerns` array for that report, and an optional `reviewer_card`. Omission
+  preserves its existing card. Use that reviewer's ID on each concern and
+  keep the card's linked concern IDs within this list. Start `citations` on
+  each concern with the exact review quote and relevant source passages.
+- `type="rebuttal_entry"` takes one `entry`. Use the same stable entry ID
+  when updating that answer. The reviewer must match the active paper. A
+  response can address several of that reviewer's issues. Use `concern_ids: []`
+  when no breakdown exists. Keep shared answers in the full `rebuttal`.
+  Attach checked excerpts to `entry.citations` with an exact `claim` from
+  the response. Point saves retain the last assembled text for comparison. Check
+  `rendered.needs_assembly` before referring to it as current.
+- `{"type":"reviewer_response","review_id":"<active report UUID>","opening":"<short opening>"}`
+  assembles one reviewer on request. Check all its questions for coverage
+  and all included replies for current author confirmation in
+  `checked_region_ids`. A blank or missing answer, a stale check or an empty
+  set cannot establish readiness. Other reports may remain unfinished.
+  The server appends the confirmed bodies verbatim in order and records
+  their revisions. Answers inherit evidence links. Do not send bodies,
+  citations, approval flags or `rendered_text` on this artifact.
+- `type="ac_summary"` takes the authors' `message` and optional `citations`
+  with exact claims from that letter. It requires an explicit author
+  request. Read `reviewer_responses` from current region
+  context and verify `current: true` for every active review UUID. Draw on
+  these versions only. Explain missing or stale responses and keep prior
+  drafts available. Never issue a chair decision or submit a letter.
 - `type="baseline"`: a useful saved analysis of the supplied paper/reviews, such as
   paper understanding, stable reviewer identities, concerns and reviewer-level
   reasoning. Use the current schema's supported fields; a baseline is not a
   required prerequisite for another output.
 - `type="rebuttal"`: the current response and the few structured fields needed for its
   display and author actions, using the flat contract described below.
-- `type="ac_summary"`: an author-to-chair message grounded in what was actually answered,
-  using its required `message` and other fields permitted by its exposed schema. It is
-  independent of a fixed publication order.
 
 An artifact is optional when saving canonical files alone. Method reasoning is
 not a requirement to publish separate intermediate analysis objects.
+
+Use the [citation fields and examples](evidence-policy.md) for `review`,
+`paper` and `supplement` sources. Keep citation and stance controls out of the
+copyable text. The server derives match status and positions. Ambiguity or a
+missing passage requires an honest qualification and allows drafting to continue.
 
 ## Flat rebuttal output
 
@@ -44,14 +77,11 @@ represent the final reviewer entries and optional global response, including
 intentional wording, language and unresolved placeholders. The backend persists
 this response; it does not generate or paraphrase the submission.
 
-Use platform-returned reviewer UUIDs, stable concern IDs and original evidence
-links. Before a baseline uses an unindexed chat-pasted report, record its full
-original text with the main-agent `record_reviewer_feedback` tool; never invent
-a review/reviewer UUID inside an artifact. Refresh context and capture the
-revision after input changes. Already indexed reports need no additional gate. Do not
-turn a current regional source reference into a different artifact type without
-checking the exposed schema. A supplied exact quotation can support verification;
-a missing quote or legacy association must not become fabricated support.
+Only the author controls original reviews. Keep them read-only in every
+artifact. For new chat-pasted material, direct the author to **Add Review**.
+Use platform-issued report UUIDs, stable concern IDs and original evidence
+links. Refresh context after input changes. Quote only locatable original
+text and mark other descriptions as assistant summaries.
 
 ## Author guidance and semantic review
 
@@ -69,8 +99,7 @@ Inspect publication results: a candidate or `requires_author_approval` awaits
 author acceptance and is not an applied canonical revision. On source conflict,
 compare base, proposed response and current author edits before preparing a new
 revision. Preserve prior artifacts, raw review originals and output history.
-Do not add approval to every automatic draft. Publisher author protection
-targets actual manual changes since the last agent publication; the returned
-state determines whether a candidate or a saved revision exists.
+Saving a draft never confirms it. Only the author can confirm or revoke
+replies, accept candidate changes or submit text.
 Scoped author requests keep their own `read_region_request` /
 `propose_region_change` approval flow rather than whole-output publication.

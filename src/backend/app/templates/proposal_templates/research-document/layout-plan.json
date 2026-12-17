@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "adapter_version": "2",
+  "template_id": "research-document",
+  "entry_wrapper": "markdown.typ",
+  "entry_function": "render-document",
+  "numbering_owner": "source",
+  "preserve_source_bytes": true,
+  "structure": "author-defined",
+  "tables": {
+    "pagination": "breakable",
+    "long_tokens": "wrap-without-changing-source"
+  },
+  "title": {
+    "visible": true,
+    "source": "parameters.title"
+  },
+  "authors": {
+    "visible": true,
+    "source": "parameters.authors"
+  },
+  "default_language": "zh",
+  "typography": {
+    "zh": {
+      "body_font_size": 12,
+      "table_font_size": 10,
+      "leading_em": 0.9375,
+      "type_scale": {
+        "heading_1_pt": 16,
+        "heading_2_pt": 14,
+        "reference_pt": 11,
+        "reference_leading_em": 0.87,
+        "table_leading_em": 0.76
+      }
+    }
+  }
+}

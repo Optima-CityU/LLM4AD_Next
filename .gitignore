@@ -248,6 +248,8 @@ refefence_superpowers/
 
 # Local runtime data and development-only workspaces
 /docker/project_home/
+/[A-Za-z]:/data/project_home/
+.evaluation-outbox/
 /docker/litellm-data/
 /docker/litellm-db/
 /docker/compose.local-port-override.yml
@@ -262,6 +264,7 @@ refefence_superpowers/
 
 # Generated publication archives and source documents are not repository assets
 *.pdf
+!/src/backend/app/templates/proposal_templates/*/sample.pdf
 *.zip
 
 # Internal deployment helpers contain private connection details.

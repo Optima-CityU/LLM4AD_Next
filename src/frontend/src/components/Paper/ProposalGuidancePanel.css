@@ -1,0 +1,394 @@
+/* The route is orientation; the action brief is the single focal point. */
+.proposal-action-panel {
+  container: proposal-action / inline-size;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+  color: var(--foreground);
+}
+
+.proposal-action-route {
+  padding: 1rem 1rem 0.875rem;
+}
+.proposal-action-route-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+  font-size: var(--workspace-reading-meta, 0.6875rem);
+  color: var(--muted-foreground);
+}
+.proposal-action-route-label > :first-child {
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+.proposal-action-route-label > :last-child {
+  text-align: end;
+  opacity: 0.8;
+}
+.proposal-action-milestones {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.proposal-action-milestones > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: var(--workspace-reading-meta, 0.75rem);
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.proposal-action-milestones > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 1rem;
+  left: calc(50% + 1.25rem);
+  right: calc(-50% + 1.25rem);
+  height: 1px;
+  background: color-mix(in oklab, var(--border) 80%, transparent);
+}
+.proposal-action-milestone-icon {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  border-radius: 0.375rem;
+  background: var(--background);
+}
+.proposal-action-milestone-icon svg {
+  width: 1rem;
+  height: 1rem;
+}
+.proposal-action-milestones > [aria-current="step"] {
+  color: var(--foreground);
+  font-weight: 650;
+}
+.proposal-action-milestones
+  > [aria-current="step"]
+  .proposal-action-milestone-icon {
+  border-color: color-mix(in oklab, var(--primary) 40%, var(--border));
+  background: color-mix(in oklab, var(--primary) 10%, var(--card));
+  color: var(--primary);
+}
+
+.proposal-action-brief {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  margin: 0 0.75rem 0.75rem;
+  padding: 0.875rem 1rem 0;
+  border: 1px solid color-mix(in oklab, var(--primary) 20%, var(--border));
+  border-radius: 0.625rem;
+  background: color-mix(in oklab, var(--card) 93%, var(--background));
+}
+.proposal-action-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.proposal-action-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--workspace-reading-meta, 0.6875rem);
+  font-weight: 650;
+  color: var(--muted-foreground);
+}
+.proposal-action-label svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--primary);
+}
+.proposal-action-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 1rem;
+  padding: 0.18rem 0.5rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--workspace-reading-meta, 0.625rem);
+  font-weight: 550;
+}
+.proposal-action-state::before {
+  content: "";
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+[data-action-state="waiting"] .proposal-action-state,
+[data-action-state="working"] .proposal-action-state {
+  color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 9%, transparent);
+}
+.proposal-action-brief > h2 {
+  margin: 0;
+  font-size: var(--workspace-reading-title, 1.0625rem);
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  text-wrap: pretty;
+}
+.proposal-action-description {
+  margin-top: 0.3rem;
+  color: var(--muted-foreground);
+  font-size: var(--workspace-reading-body, 0.75rem);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.proposal-action-question {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border-left: 2px solid color-mix(in oklab, var(--primary) 60%, var(--border));
+  background: color-mix(in oklab, var(--primary) 3.5%, var(--background));
+  border-radius: 0 0.375rem 0.375rem 0;
+}
+.proposal-action-question-label {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: var(--workspace-reading-meta, 0.625rem);
+  font-weight: 600;
+}
+.proposal-action-question > p {
+  margin-top: 0.25rem;
+  font-size: var(--workspace-reading-body, 0.8125rem);
+  font-weight: 550;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.proposal-action-context-label {
+  margin-top: 0.625rem;
+  margin-bottom: 0.375rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+  color: var(--muted-foreground);
+  font-size: var(--workspace-reading-meta, 0.6875rem);
+  font-weight: 600;
+}
+.proposal-action-context-body {
+  padding-bottom: 0.25rem;
+  font-size: var(--workspace-reading-body, 0.75rem);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.proposal-action-context-body > p {
+  margin-bottom: 0.5rem;
+  white-space: pre-wrap;
+}
+.proposal-action-context-body > ul {
+  list-style: disc;
+  padding-left: 1rem;
+}
+.proposal-action-context-body li + li {
+  margin-top: 0.3rem;
+}
+.proposal-action-options {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+.proposal-action-primary {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0;
+  padding: 0.875rem 0 0.875rem;
+}
+.proposal-action-primary > p {
+  text-align: center;
+  font-size: var(--workspace-reading-meta, 0.625rem);
+  line-height: 1.45;
+  color: var(--muted-foreground);
+}
+.proposal-action-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 1rem;
+  padding-block: 0.2rem;
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+.proposal-action-brief:not(:has(.proposal-action-primary)):not(
+  :has(.proposal-action-secondary)
+) {
+  padding-bottom: 0.875rem;
+}
+
+@container proposal-action (max-width: 350px) {
+  .proposal-action-route {
+    padding-inline: 0.75rem;
+  }
+  .proposal-action-route-label {
+    font-size: var(--workspace-reading-meta, 0.6875rem);
+  }
+  .proposal-action-brief {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    margin-inline: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+  .proposal-action-milestones > li {
+    font-size: var(--workspace-reading-meta, 0.6875rem);
+  }
+  .proposal-action-secondary {
+    justify-content: start;
+  }
+}
+
+/* Completion is an explicit phase decision, distinct from the active step. */
+.proposal-action-milestones > [data-completed="true"] {
+  color: var(--color-emerald-700, #047857);
+  font-weight: 650;
+}
+.proposal-action-milestones
+  > [data-completed="true"]
+  .proposal-action-milestone-icon {
+  color: var(--color-emerald-700, #047857);
+  border-color: color-mix(
+    in oklab,
+    var(--color-emerald-600, #059669) 35%,
+    var(--border)
+  );
+  background: color-mix(
+    in oklab,
+    var(--color-emerald-600, #059669) 9%,
+    var(--card)
+  );
+}
+.proposal-action-milestones > [data-completed="true"]::before {
+  background: color-mix(
+    in oklab,
+    var(--color-emerald-600, #059669) 40%,
+    var(--border)
+  );
+}
+.dark .proposal-action-milestones > [data-completed="true"],
+.dark
+  .proposal-action-milestones
+  > [data-completed="true"]
+  .proposal-action-milestone-icon {
+  color: var(--color-emerald-400, #34d399);
+}
+
+.proposal-stage-work {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  color: var(--foreground);
+  border-top: 1px solid var(--border);
+  padding-block: 0.7rem;
+  font-size: var(--workspace-reading-body, 0.8125rem);
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.proposal-stage-work svg {
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+}
+.proposal-stage-work button {
+  cursor: pointer;
+  border-radius: 0.375rem;
+}
+.proposal-stage-work button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.proposal-stage-count,
+.proposal-stage-more,
+.proposal-stage-update > span,
+.proposal-stage-evidence > span,
+.proposal-stage-topic {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-weight: 550;
+}
+.proposal-stage-topic,
+.proposal-stage-update,
+.proposal-stage-evidence {
+  margin-bottom: 0.3rem;
+}
+.proposal-stage-topic svg,
+.proposal-stage-more {
+  color: var(--primary);
+}
+.proposal-stage-count,
+.proposal-stage-update > span,
+.proposal-stage-evidence > span,
+.proposal-stage-chapters small {
+  color: var(--muted-foreground);
+  font-size: var(--workspace-reading-meta, 0.75rem);
+}
+.proposal-stage-evidence ul {
+  list-style: disc;
+  padding-inline-start: 1rem;
+}
+.proposal-stage-count {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.proposal-stage-chapters {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.proposal-stage-chapters li > * {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.3rem 0.25rem;
+  text-align: start;
+}
+.proposal-stage-chapters li > div {
+  color: var(--muted-foreground);
+}
+.proposal-stage-chapters li > button svg:first-child {
+  color: var(--primary);
+}
+.proposal-stage-chapters li > * > span {
+  flex: 1;
+  min-width: 0;
+}
+.proposal-stage-chapters li > * > :last-child {
+  max-width: 45%;
+}
+.proposal-stage-chapters button:hover,
+.proposal-stage-more:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.proposal-stage-more {
+  font-size: var(--workspace-reading-meta, 0.75rem);
+  padding: 0.35rem 0.25rem;
+  justify-content: center;
+}
+.proposal-stage-more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.proposal-action-options button span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

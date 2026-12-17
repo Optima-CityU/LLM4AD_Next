@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "id": "acl",
+  "name": "ACL / EMNLP",
+  "description": "Two-column papers for ACL, EMNLP, NAACL and EACL.",
+  "category": "academic",
+  "version": "0.6.1-offline-fonts.1",
+  "verified": true,
+  "upstream_url": "https://github.com/coli-saar/tracl",
+  "upstream_revision": "tracl:0.6.1",
+  "package_url": "https://packages.typst.org/preview/tracl-0.6.1.tar.gz",
+  "package_sha256": "93a1847c9e5582cdbab0622536461a40240a1e2a145a073aceb09598abc0be92",
+  "discovery_url": "https://typst.app/universe/package/tracl/",
+  "license": "Apache-2.0 AND MIT-0 AND CC-BY-SA-3.0",
+  "attribution": "Alexander Koller; Pg Biel; CSL authors.",
+  "entry_path": "lib.typ",
+  "exported_function": "acl",
+  "api": {
+    "authors": "Tuple of author dictionaries, name required. ACL also needs affiliation and email; omitted author names use anonymous mode.",
+    "bibliography": "Use the bundled standard ACL CSL."
+  },
+  "style_paths": [
+    "ATTRIBUTION.md",
+    "CSL-LICENSE.txt",
+    "FONT-LICENSE.txt",
+    "LICENSE.txt",
+    "association-for-computational-linguistics.csl",
+    "lib.typ",
+    "patches/offline.patch.txt",
+    "upstream/README.md",
+    "upstream/lib.typ",
+    "upstream/typst.toml",
+    "vendor/oxifmt/LICENSE",
+    "vendor/oxifmt/README.md",
+    "vendor/oxifmt/oxifmt.typ",
+    "vendor/oxifmt/typst.toml",
+    "metadata.json",
+    "validation.json",
+    "INCONSOLATA-LICENSE.txt",
+    "markdown.typ",
+    "layout-plan.json"
+  ],
+  "sample": {
+    "source": "sample.typ",
+    "pdf": "sample.pdf",
+    "thumbnail": "sample.png",
+    "resources": [
+      "sample-image.svg",
+      "sample-references.bib"
+    ],
+    "content_label": "Demonstration only; not user content.",
+    "pages": 1
+  },
+  "adaptation": {
+    "layout_logic_changed": false,
+    "changes": "Local import paths and Nimbus-to-TeX-Gyre font names only; layout implementation is unchanged.",
+    "patch": "patches/offline.patch.txt"
+  },
+  "dependencies": {
+    "remote_packages": [],
+    "local_packages": [
+      {
+        "name": "oxifmt",
+        "version": "0.2.1",
+        "license": "MIT-0",
+        "upstream_url": "https://github.com/PgBiel/typst-oxifmt",
+        "archive_sha256": "16fac2923032c59727de01e84d42cac45e8790da28df56effca49f4de41b09d9",
+        "local_entry": "vendor/oxifmt/oxifmt.typ"
+      },
+      {
+        "name": "ACL CSL",
+        "license": "CC-BY-SA-3.0",
+        "upstream_url": "https://github.com/citation-style-language/styles",
+        "upstream_revision": "06e98f43875112231678e4182b13d171d4250f0a",
+        "local_entry": "association-for-computational-linguistics.csl"
+      }
+    ],
+    "typst_python_binding": "0.13.7",
+    "fonts": [
+      {
+        "file": "texgyretermes-regular.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "cc3fe7c707b81428d23d54df3eadd9228a2bf6a4d43125d94df56f5f63134659",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-regular.otf"
+      },
+      {
+        "file": "texgyretermes-bold.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "2fb3e952065fa153c7e4e64e04b98b9d79225739b6025aa3f0f0782d299ff61e",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-bold.otf"
+      },
+      {
+        "file": "texgyretermes-italic.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "6dd103a1672e50568cd2f8a706ccd48443d44d7d073a59d2286f4e6f746575d6",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-italic.otf"
+      },
+      {
+        "file": "texgyretermes-bolditalic.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "1bf6af99cb0e26c12951317032d79b96ae009551e59ccf02a5b24f325ecfec87",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-bolditalic.otf"
+      },
+      {
+        "file": "texgyreheros-regular.otf",
+        "family": "TeX Gyre Heros",
+        "sha256": "6ae1a09d5a940367b7aaaa91ee8bd8a2c333bfe193e7096e23f931357d62081f",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyreheros-regular.otf"
+      },
+      {
+        "file": "texgyreheros-bold.otf",
+        "family": "TeX Gyre Heros",
+        "sha256": "b170162835f4efc288886dd4231406dc47e19b614cf4416836635599d44a7d60",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyreheros-bold.otf"
+      },
+      {
+        "file": "texgyreheros-italic.otf",
+        "family": "TeX Gyre Heros",
+        "sha256": "6473df7fa107b3fb4be38973710afe22b0640c2ac076d5337cf126bed9aa108c",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyreheros-italic.otf"
+      },
+      {
+        "file": "texgyreheros-bolditalic.otf",
+        "family": "TeX Gyre Heros",
+        "sha256": "166fc6d068d9c9974281555cb3d730365537a9b676ab269bb5163f5a75496505",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyreheros-bolditalic.otf"
+      },
+      {
+        "file": "texgyrecursor-regular.otf",
+        "family": "TeX Gyre Cursor",
+        "sha256": "0667deb48aa0e88be8f499c4d308e8b9116f290e7f969b0f5a34ee15c9644272",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyrecursor-regular.otf"
+      },
+      {
+        "file": "texgyrecursor-bold.otf",
+        "family": "TeX Gyre Cursor",
+        "sha256": "95e9755bfa05759e8d1f8fba21a919ba46091e1275aeb5bf831dffd9c93b041e",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyrecursor-bold.otf"
+      },
+      {
+        "file": "texgyrecursor-italic.otf",
+        "family": "TeX Gyre Cursor",
+        "sha256": "545f24a2a9e5dd5ace865fe5e80134f55a37794b36e26abae5424aebff600056",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyrecursor-italic.otf"
+      },
+      {
+        "file": "texgyrecursor-bolditalic.otf",
+        "family": "TeX Gyre Cursor",
+        "sha256": "6aa5c41f489b898aa890c543e7dcd5e732c63894babc65569e01ee7e46533d82",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyrecursor-bolditalic.otf"
+      },
+      {
+        "file": "DejaVuSansMono-Bold.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono-Bold.ttf"
+      },
+      {
+        "file": "DejaVuSansMono.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono.ttf"
+      },
+      {
+        "file": "NewCMMath-Regular.otf",
+        "family": "NewComputerModernMath",
+        "sha256": "bfd2f9b22caacd41b8b29cfe3f6d72f976f221a65362e07eda35cbae863721b7",
+        "license": "GUST-Font-License",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/NewCMMath-Regular.otf"
+      },
+      {
+        "file": "NotoSerifCJKsc-Bold.otf",
+        "family": "Noto Serif CJK SC",
+        "sha256": "0feeb1eab90b813be5fb493324b3bebbe6ef8d8e35ba562601587e5f7a26d052",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Bold.otf"
+      },
+      {
+        "file": "NotoSerifCJKsc-Regular.otf",
+        "family": "Noto Serif CJK SC",
+        "sha256": "9ccb922287f4b4a941ace82321ee6e1ff6340eb53f1c13b0e6285a117d1b0057",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Regular.otf"
+      },
+      {
+        "file": "Inconsolata-Regular.ttf",
+        "family": "Inconsolata",
+        "sha256": "ab56ea18c5c24d2b909261f0c63a14f9576dfabaf2e9ebd353062aa4149cefc7",
+        "license": "OFL-1.1",
+        "source_url": "https://raw.githubusercontent.com/googlefonts/Inconsolata/39212f90dae56b526abc65121a7039a542eb11f9/fonts/ttf/Inconsolata-Regular.ttf"
+      },
+      {
+        "file": "Inconsolata-Bold.ttf",
+        "family": "Inconsolata",
+        "sha256": "a33bab199e02c06da55d8136746659686f1974c6a390c3bd1ada6361c607ee9a",
+        "license": "OFL-1.1",
+        "source_url": "https://raw.githubusercontent.com/googlefonts/Inconsolata/39212f90dae56b526abc65121a7039a542eb11f9/fonts/ttf/Inconsolata-Bold.ttf"
+      }
+    ],
+    "font_provisioning_script": "src/frontend/scripts/fetch-typst-fonts.sh"
+  },
+  "asset_sha256": {
+    "ATTRIBUTION.md": "a26514ff7b1444d5458113cb137fca6dd6ca478bd00ae9861c398ea06ff437bf",
+    "CSL-LICENSE.txt": "a185fcd0e48d4b74618e8ef6885a54f8c0ebf6736b483a6b325cf5a7ce612d4f",
+    "FONT-LICENSE.txt": "2bd69affc3da00715116f713f57eab9707e96daf3562ad0215987b15b9c16f73",
+    "INCONSOLATA-LICENSE.txt": "5d362a6f8690517fd9a5573128a081d8bbbb2f92714cf00556e08fbbe9600426",
+    "LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "association-for-computational-linguistics.csl": "c3c99de2f114d45d2514e1121ea6a7632d7f174e7822e99a079ff3ecb59cfb64",
+    "layout-plan.json": "fe48163bb4dbd35f6eb3255a8c214271b23f031aeb112283cb62b4b30adf5cfd",
+    "lib.typ": "7833f7f0ef017cde21d417e902c0e4ccad15ef1d899a485aa491415e3526564e",
+    "markdown.typ": "03ed5281de824d1b67ef3f4300f77423376621e510c622b8bc799de300610a79",
+    "patches/offline.patch.txt": "a176ccf6a2b2413aa35d2d9a23eb27161c66d20874e3efa7ad8d61249de80041",
+    "sample-image.svg": "22a77124116766cd5bb933be755986cd3f4296fbc7a57397b37b857935e5ab7b",
+    "sample-references.bib": "5e08d3ea3920dac47563273f3984ecf3022f0b94d601edd270e6940517f29494",
+    "sample.pdf": "9ed6364b3a4d6e04bf16bbb09a5fdb2665793a167f006d8cd10064a20837127a",
+    "sample.png": "d90a3094f2581460e4751237cc41aa5297f19ece36af57524edd9301861186b3",
+    "sample.typ": "1cada0917677848850623529bb038eec46e4b2b20fb01298fc3d50242d622a13",
+    "upstream/README.md": "62dc0e3a15686fba21133447f3e8fa4d91f0450b675d63543883c575fac3eb52",
+    "upstream/lib.typ": "1f93297dbd28238d52d75a93aa22c6928de4791926576daafd8bb8840ed2ca84",
+    "upstream/typst.toml": "ec491b462fb8c9f805810041672dc03ba647ce509a70e75d530a9b7dae99b816",
+    "validation.json": "72a0fe141f44f2fd1fbf10b588fc2f73cf40e9bd00285827f9ca6ac921301944",
+    "vendor/oxifmt/LICENSE": "0e188fad965a5b642fbb113011b1715dd24be50e8cdda86bc7f634513e50bb43",
+    "vendor/oxifmt/README.md": "d619eaaaf17bb3821ff828d4fff23eff7009a26d09d0a04d4e7d99ce101e14c7",
+    "vendor/oxifmt/oxifmt.typ": "2e380ba4064aa52bc7929f6af1efd98b6e40ffda18fb3ff1ea5fe774bda7e9fd",
+    "vendor/oxifmt/typst.toml": "1273ee6e11cfcf64fa9b6e990d7dfbe77727657e5ed53cccdca8e3efc6deb256"
+  },
+  "adapter_version": "1",
+  "numbering_owner": "source"
+}

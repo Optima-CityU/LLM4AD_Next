@@ -11,6 +11,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import TaskStatus
+from app.schemas.evolution_archive import ArchiveOrigin
 
 # ---- 文件管理 Schema ----
 
@@ -188,12 +189,15 @@ class TaskResponse(BaseModel):
     active_child_id: uuid.UUID | None = None
     ai_built: bool = False
     ai_build_started: bool = False
+    has_autodesign_history: bool = False
+    ai_build_history_task_id: uuid.UUID | None = None
     active_status: TaskStatus | None = Field(
         default=None,
         description="active_child_id 指向任务的状态；为空或指向自身时等于本任务自身的 status",
     )
     storage_usage: StorageUsage | None = None
     children_count: int | None = None
+    archive_origin: ArchiveOrigin | None = None
 
 
 class PaginatedTaskResponse(BaseModel):
@@ -242,6 +246,7 @@ class TaskTreeItem(BaseModel):
     active_child_id: uuid.UUID | None = None
     celery_task_id: str | None = None
     input_data_path: str | None = None
+    archive_origin: ArchiveOrigin | None = None
 
 
 class TaskTreeResponse(BaseModel):

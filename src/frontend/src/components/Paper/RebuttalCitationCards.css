@@ -1,0 +1,150 @@
+:is(.rc-card, .rc-tooltip, .rc-marker) {
+  --rc-ink: var(--rb-purple, #6b43be);
+  --rc-muted: var(--rb-muted, var(--muted-foreground));
+  --rc-wash: color-mix(in srgb, var(--rc-ink) 6%, var(--card));
+}
+
+.dark :is(.rc-card, .rc-tooltip, .rc-marker) {
+  --rb-purple: #c6adff;
+  --rb-blue: #9cbcff;
+  --rb-teal: #62c9ba;
+  --rb-amber: #ffcc8a;
+  --rb-muted: #b0bfd5;
+}
+
+:is(.rc-card, .rc-tooltip, .rc-marker)[data-citation-source="paper"] {
+  --rc-ink: var(--rb-blue, #2459d6);
+}
+
+:is(.rc-card, .rc-tooltip, .rc-marker)[data-citation-source="supplement"] {
+  --rc-ink: var(--rb-teal, #097664);
+}
+
+:is(.rc-card, .rc-tooltip, .rc-marker):not([data-citation-status="located"]) {
+  --rc-ink: var(--rb-amber, #8f520f);
+}
+
+.rc-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+  min-width: 0;
+  margin-block: 0.65rem;
+}
+
+.rc-card,
+.rc-tooltip {
+  display: block;
+  min-width: 0;
+  padding: 0.52rem 0.72rem;
+  border-inline-start: 3px solid var(--rc-ink);
+  border-radius: 0 0.36rem 0.36rem 0;
+  background: var(--rc-wash);
+  color: var(--rc-muted);
+  text-align: start;
+  font-size: var(--rb-small, 0.8125rem);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.rc-card:hover,
+.rc-marker:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--rc-ink) 12%, var(--card));
+}
+
+:is(.rc-card, .rc-marker):focus-visible {
+  outline: 2px solid var(--rc-ink);
+  outline-offset: 2px;
+}
+
+.rc-heading,
+.rc-warning {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  color: var(--rc-ink);
+  font-size: var(--rb-meta, 0.75rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+.rc-heading svg,
+.rc-warning svg {
+  align-self: center;
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.rc-heading svg {
+  margin-inline-start: auto;
+}
+
+.rc-heading > b {
+  flex: none;
+  white-space: nowrap;
+}
+
+.rc-heading > span {
+  min-width: 0;
+}
+
+.rc-excerpt {
+  display: block;
+  margin-top: 0.28rem;
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+}
+
+.rc-excerpt mark {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--rc-ink) 13%, transparent);
+  font-weight: 550;
+  box-decoration-break: clone;
+}
+
+.rc-markers {
+  position: static;
+  vertical-align: super;
+  font-size: max(0.72em, 0.7rem);
+  line-height: 0;
+  user-select: none;
+}
+
+.rc-marker {
+  display: inline-block;
+  padding: 0 0.12rem;
+  border-radius: 0.25rem;
+  color: var(--rc-ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+@media (pointer: coarse) {
+  .rc-marker {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+  }
+}
+
+/* Generated labels are visible and named, but absent from copied reply text. */
+.rc-marker::before {
+  content: "[" attr(data-reference) "]";
+}
+
+.rc-marker:not([data-citation-status="located"])::before {
+  content: "[" attr(data-reference) "?]";
+}
+
+.rc-tooltip {
+  z-index: 70;
+  width: min(21rem, 100vw - 1.5rem);
+  max-height: min(20rem, var(--radix-tooltip-content-available-height));
+  overflow: auto;
+  background: var(--popover);
+  box-shadow:
+    0 4px 24px #0f172a29,
+    0 0 0 1px var(--border);
+}

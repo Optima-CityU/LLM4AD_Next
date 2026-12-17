@@ -77,7 +77,7 @@ def _load_raw_logs(db: Session, task: models.Task) -> list[dict[str, Any]]:
             .order_by(TaskLog.timestamp.asc(), TaskLog.id.asc())
         ).all()
     )
-    if rows:
+    if rows or task.uses_archive_logs_only:
         return [task_log_to_dict(row) for row in rows]
     return read_all_logs(task.id)
 

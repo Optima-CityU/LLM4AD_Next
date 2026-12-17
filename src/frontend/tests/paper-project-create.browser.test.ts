@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { mkdtemp, rm } from "node:fs/promises"
+import type { IncomingMessage, ServerResponse } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, test } from "node:test"
@@ -13,6 +14,110 @@ let server: ViteDevServer
 let browser: Browser
 let origin: string
 let cacheDir: string
+
+function projectAgentFixture(holdAcceptance: boolean) {
+  const state = {
+    sessionId: "workspacenew-workflow",
+    messages: [] as Array<{
+      id: string
+      role: string
+      content: string
+      turn_id: string
+    }>,
+    turns: [] as Array<{ turn_id: string; text: string }>,
+    cursor: 0,
+    streams: new Set<ServerResponse>(),
+    journal: [] as Array<Record<string, unknown>>,
+    acceptPending: undefined as (() => void) | undefined,
+  }
+  const snapshot = () => ({
+    session_id: state.sessionId,
+    messages: state.messages,
+    active_turn: null,
+    interactions: [],
+    cursor: state.cursor,
+    has_more: false,
+    before: null,
+  })
+  const publish = (payload: Record<string, unknown>) => {
+    const event = {
+      ...payload,
+      seq: ++state.cursor,
+      session_id: state.sessionId,
+      timestamp: new Date().toISOString(),
+    }
+    state.journal.push(event)
+    for (const response of state.streams)
+      response.write(
+        `id: ${event.seq}\nevent: agent\ndata: ${JSON.stringify(event)}\n\n`,
+      )
+  }
+  const accept = async (turn: { turn_id: string; text: string }) => {
+    if (state.turns.some((item) => item.turn_id === turn.turn_id)) return false
+    state.turns.push(turn)
+    if (holdAcceptance)
+      await new Promise<void>((resolve) => {
+        state.acceptPending = resolve
+      })
+    state.acceptPending = undefined
+    const message = {
+      id: turn.turn_id,
+      role: "user",
+      content: turn.text,
+      turn_id: turn.turn_id,
+    }
+    state.messages.push(message)
+    publish({ type: "message", turn_id: turn.turn_id, message })
+    publish({ type: "turn_started", turn_id: turn.turn_id, state: "accepted" })
+    publish({
+      type: "turn_finished",
+      turn_id: turn.turn_id,
+      state: "succeeded",
+      withdrawn: false,
+    })
+    return true
+  }
+  const connect = (request: IncomingMessage, response: ServerResponse) => {
+    if (request.headers.authorization !== "Bearer paper-intake-test-token") {
+      response.writeHead(401).end()
+      return
+    }
+    const after = new URL(
+      request.url!,
+      "http://fixture.local",
+    ).searchParams.get("after")
+    response.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+    })
+    if (after === null || Number(after) > state.cursor)
+      response.write(
+        `id: ${state.cursor}\nevent: snapshot\ndata: ${JSON.stringify(snapshot())}\n\n`,
+      )
+    else {
+      response.write("event: connected\ndata: {}\n\n")
+      for (const event of state.journal.filter(
+        (item) => Number(item.seq) > Number(after),
+      ))
+        response.write(
+          `id: ${event.seq}\nevent: agent\ndata: ${JSON.stringify(event)}\n\n`,
+        )
+    }
+    state.streams.add(response)
+    const heartbeat = setInterval(() => response.write(": heartbeat\n\n"), 1000)
+    response.on("close", () => {
+      clearInterval(heartbeat)
+      state.streams.delete(response)
+    })
+  }
+  return { state, snapshot, accept, connect }
+}
+
+let activeAgent: ReturnType<typeof projectAgentFixture> | undefined
+const projectAgents = new WeakMap<
+  Page,
+  ReturnType<typeof projectAgentFixture>
+>()
 
 before(async () => {
   cacheDir = await mkdtemp(join(tmpdir(), "paper-project-create-"))
@@ -34,6 +139,16 @@ before(async () => {
             return "export default function Editor() { return null }"
         },
         configureServer(devServer) {
+          devServer.middlewares.use((request, response, next) => {
+            if (
+              /^\/api\/v1\/llm4ad\/papers\/workspaces\/workspace-new\/agent\/events\?/.test(
+                request.url ?? "",
+              ) &&
+              activeAgent
+            )
+              activeAgent.connect(request, response)
+            else next()
+          })
           devServer.middlewares.use(
             "/__paper_create__",
             (_request, response) => {
@@ -66,12 +181,15 @@ after(async () => {
 async function mockProject(
   page: Page,
   mode: "proposal" | "manuscript",
-  failReviewer?: string,
+  options: { failReviewer?: string; holdPromptAck?: boolean } = {},
 ) {
   page.setDefaultTimeout(10000)
   page.on("pageerror", (error) => process.stderr.write(`${error.stack}\n`))
   const calls: Array<{ step: string; payload?: unknown }> = []
-  let rejectedReviewer = failReviewer
+  const agent = projectAgentFixture(Boolean(options.holdPromptAck))
+  activeAgent = agent
+  projectAgents.set(page, agent)
+  let rejectedReviewer = options.failReviewer
   const reviews: Array<{
     id: string
     reviewer_label: string
@@ -86,32 +204,49 @@ async function mockProject(
     if (window !== window.top) return
     localStorage.setItem("llm4ad-language", "en")
     localStorage.setItem("access_token", "paper-intake-test-token")
-    document.addEventListener("paper-test-prompt", (event) => {
-      const prompt = (event as CustomEvent<string>).detail
-      const prompts = JSON.parse(
-        sessionStorage.getItem("test-paper-prompts") ?? "[]",
-      )
-      sessionStorage.setItem(
-        "test-paper-prompts",
-        JSON.stringify([...prompts, prompt]),
-      )
-    })
   })
-  await page.route("**/__paper_assistant__", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: `<script>
-        window.addEventListener("message", (event) => {
-          if (event.data.type !== "llm4ad:submit-prompt") return;
-          parent.document.dispatchEvent(new CustomEvent("paper-test-prompt", {detail: event.data.prompt}));
-          parent.postMessage({type: "llm4ad:prompt-accepted", requestId: event.data.requestId}, location.origin);
-        });
-      </script>`,
-    }),
-  )
   await page.route("**/api/v1/llm4ad/**", async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    if (path.endsWith("/papers/templates"))
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: "nsfc",
+              name: "NSFC compatibility",
+              description: "Existing proposal layout",
+              version: "nsfc-v1",
+              category: "proposal",
+              license: "MIT",
+              upstream_url: "https://example.org/nsfc",
+              upstream_revision: "pinned",
+              discovery_url: "https://github.com/typst-doc-cn/awesome-typst-cn",
+              attribution: "Compatibility template",
+              style_paths: ["styles/nsfc-proposal.typ"],
+              capabilities: { parameters: ["title"] },
+              sample_pdf_url: "/api/v1/llm4ad/papers/templates/nsfc/sample.pdf",
+              sample_image_url:
+                "/api/v1/llm4ad/papers/templates/nsfc/sample.png",
+            },
+          ],
+        },
+      })
+    if (/\/templates\/[^/]+\/sample\.(pdf|png)$/.test(path))
+      return route.fulfill(
+        path.endsWith(".png")
+          ? {
+              contentType: "image/png",
+              body: Buffer.from(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aO0cAAAAASUVORK5CYII=",
+                "base64",
+              ),
+            }
+          : {
+              contentType: "application/pdf",
+              body: "%PDF-1.4\nTemplate sample\n%%EOF",
+            },
+      )
     if (path.endsWith("/providers/")) {
       return route.fulfill({
         json: {
@@ -176,9 +311,29 @@ async function mockProject(
           mode,
           active_source_version_id: sourceId,
           source_versions: sourceId
-            ? [{ id: sourceId, manifest: ["paper.md"] }]
+            ? [
+                {
+                  id: sourceId,
+                  content_hash: `hash-${sourceId}`,
+                  manifest: [
+                    mode === "proposal" ? "01-chapter.md" : "paper.md",
+                  ],
+                },
+              ]
             : [],
-          proposal_entry_path: mode === "proposal" ? "paper.md" : null,
+          proposal_entry_path: mode === "proposal" ? "01-chapter.md" : null,
+          proposal_chapters:
+            mode === "proposal"
+              ? [
+                  {
+                    id: "S1",
+                    title: "Draft",
+                    path: "01-chapter.md",
+                    status: "not_started",
+                    has_content: false,
+                  },
+                ]
+              : [],
           workflow_available: true,
           workflow_stages: [
             mode === "proposal" ? "formatting" : "rebuttal_baseline",
@@ -191,19 +346,54 @@ async function mockProject(
         },
       })
     }
-    if (path.endsWith("/cloudcli-session")) {
+    if (path.endsWith("/agent/events")) return route.continue()
+    if (path.includes("/agent/"))
+      assert.equal(
+        request.headers().authorization,
+        "Bearer paper-intake-test-token",
+      )
+    if (path.endsWith("/agent/session")) {
       calls.push({ step: "runtime", payload: request.postDataJSON() })
       return route.fulfill({
         json: {
-          session_id: "intake-session",
-          runtime_url: "/__paper_assistant__",
+          session_id: agent.state.sessionId,
+          runtime_url: "/api/v1/llm4ad/papers/workspaces/workspace-new/agent",
+          run_id: "intake-run",
         },
       })
     }
+    if (path.endsWith("/agent/messages"))
+      return route.fulfill({ json: agent.snapshot() })
+    if (path.endsWith("/agent/turns")) {
+      const turn = request.postDataJSON()
+      const created = await agent.accept(turn)
+      return route.fulfill({
+        status: 202,
+        json: { turn_id: turn.turn_id, state: "accepted", created },
+      })
+    }
+    if (path.endsWith("/runtime-progress"))
+      return route.fulfill({
+        json: {
+          progress: null,
+          conversation: {
+            sessionId: agent.state.sessionId,
+            hasMessages: agent.state.messages.length > 0,
+            isProcessing: false,
+          },
+        },
+      })
     if (path.endsWith("/regions"))
       return route.fulfill({ json: { regions: [], requests: [] } })
     if (path.endsWith("/file"))
-      return route.fulfill({ json: { content: "# Draft", path: "paper.md" } })
+      return route.fulfill({
+        json: {
+          source_version_id: sourceId,
+          content: "# Draft",
+          path: new URL(request.url()).searchParams.get("path"),
+        },
+      })
+    if (path.endsWith("/render")) return route.fulfill({ json: null })
     return route.fulfill({ json: {} })
   })
   await page.goto(`${origin}/__paper_create__?mode=${mode}`)
@@ -243,15 +433,36 @@ async function selectModel(page: Page, dialog: ReturnType<Page["getByRole"]>) {
 }
 
 const sentPrompts = (page: Page): Promise<string[]> =>
+  Promise.resolve(projectAgents.get(page)!.state.turns.map((turn) => turn.text))
+
+const proposalIntake = (page: Page) =>
+  page.getByTestId("proposal-start-experience")
+const proposalEntry = (page: Page) =>
   page.evaluate(() =>
-    JSON.parse(sessionStorage.getItem("test-paper-prompts") ?? "[]"),
+    localStorage.getItem("autoproposal:entered:workspace-new"),
   )
+
+async function acceptTestPrompt(page: Page) {
+  const agent = projectAgents.get(page)!
+  assert.ok(
+    agent.state.acceptPending,
+    "A native turn must be awaiting HTTP acceptance",
+  )
+  agent.state.acceptPending()
+  await expect.poll(() => proposalEntry(page)).toBe("yes")
+}
+
+async function reopenProject(page: Page) {
+  await page.reload()
+  await page
+    .getByRole("article")
+    .getByRole("button", { name: "Open Research Workspace" })
+    .click()
+}
 
 async function expectAssistant(page: Page, calls: Array<{ step: string }>) {
   try {
-    await expect(
-      page.locator('iframe[src="/__paper_assistant__"]'),
-    ).toBeVisible()
+    await expect(page.getByTestId("agent-bridge")).toBeVisible()
   } catch (error) {
     console.error(
       "Paper setup requests",
@@ -304,11 +515,25 @@ for (const mode of ["proposal", "manuscript"] as const) {
         .fill("A new project")
       assert.deepEqual(calls, [])
       await stepAction(dialog, "Create and open project").click()
-      await expect(
-        page
-          .getByRole("button", { name: "Configure model", exact: true })
-          .first(),
-      ).toBeVisible()
+      if (mode === "proposal") {
+        await expect(proposalIntake(page)).toBeVisible()
+        await expect(
+          proposalIntake(page).getByRole("radio", { name: "A research idea" }),
+        ).toBeChecked()
+        await expect(
+          proposalIntake(page).getByRole("textbox", {
+            name: "Your research idea",
+          }),
+        ).toBeVisible()
+        await expect(
+          proposalIntake(page).getByRole("button", { name: "Choose a model" }),
+        ).toBeVisible()
+      } else
+        await expect(
+          page
+            .getByRole("button", { name: "Configure model", exact: true })
+            .first(),
+        ).toBeVisible()
       assert.deepEqual(calls, [
         { step: "create", payload: { title: "A new project", mode } },
       ])
@@ -319,10 +544,10 @@ for (const mode of ["proposal", "manuscript"] as const) {
   })
 }
 
-test("guided proposal starts once after skipping materials and binding a model", async () => {
+test("guided proposal auto-starts once and bypasses the starting-point form", async () => {
   const page = await browser.newPage()
   try {
-    const calls = await mockProject(page, "proposal")
+    const calls = await mockProject(page, "proposal", { holdPromptAck: true })
     await expect(
       page
         .getByText("Tell the assistant what you want to study.", {
@@ -330,6 +555,7 @@ test("guided proposal starts once after skipping materials and binding a model",
         })
         .first(),
     ).toBeVisible()
+    await expect(page.getByTestId("proposal-workspace")).toHaveCount(0)
     const dialog = await openDialog(page)
     await enterGuidedSetup(dialog)
     await next(dialog)
@@ -363,23 +589,111 @@ test("guided proposal starts once after skipping materials and binding a model",
     await expect
       .poll(() => sentPrompts(page), { timeout: 15000 })
       .toEqual([expect.stringContaining("ask me")])
+    await expect(proposalIntake(page)).toHaveCount(0)
+    assert.equal(await proposalEntry(page), null)
+    await acceptTestPrompt(page)
     assert.deepEqual(
       calls.slice(0, 3).map(({ step }) => step),
       ["create", "model", "runtime"],
     )
-    await page.reload()
-    await page.getByRole("button", { name: "Open Research Workspace" }).click()
+    const assistant = page.getByTestId("agent-bridge")
+    await assistant.evaluate((frame) => {
+      frame.dataset.beforeResize = "true"
+    })
+    const composer = assistant.getByRole("textbox", {
+      name: "Message",
+      exact: true,
+    })
+    await composer.fill("Preserve my local draft while resizing")
+    const handle = await page
+      .getByRole("button", { name: "Collapse Files" })
+      .boundingBox()
+    const files = page.getByRole("complementary", {
+      name: "Files",
+      exact: true,
+    })
+    const disclosure = files.getByRole("button", {
+      name: "File browser",
+      exact: true,
+    })
+    const chapter = files.locator('button[data-file-path="01-chapter.md"]')
+    const initialWidth = (await files.boundingBox())?.width ?? 0
+    assert.ok(handle && initialWidth > 0)
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false")
+    await expect(chapter).toBeHidden()
+    await expect(
+      files.getByRole("button", { name: "Progress history", exact: true }),
+    ).toHaveAttribute("aria-expanded", "false")
+    await expect(
+      files.getByRole("button", { name: "Template draft", exact: true }),
+    ).toHaveAttribute("aria-expanded", "false")
+    await expect(
+      files.getByRole("button", { name: "Choose a template", exact: true }),
+    ).toBeVisible()
+    await expect(
+      files.getByRole("button", {
+        name: "Enlarge template draft",
+        exact: true,
+      }),
+    ).toBeVisible()
+    await page.mouse.move(
+      handle.x + handle.width / 2,
+      handle.y + handle.height / 2,
+    )
+    await page.mouse.down()
+    await page.mouse.move(handle.x - 100, handle.y + handle.height / 2, {
+      steps: 10,
+    })
+    await page.mouse.up()
+    await expect
+      .poll(async () => (await files.boundingBox())?.width ?? 0)
+      .toBeGreaterThan(initialWidth + 70)
+    await expect(assistant).toHaveAttribute("data-before-resize", "true")
+    await disclosure.press("Enter")
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true")
+    await chapter.click()
+    const preview = page.getByTestId("proposal-file-dialog")
+    await expect(preview.getByRole("heading", { name: "Draft" })).toBeVisible()
+    await expect(assistant).toBeVisible()
+    await expect(assistant).toHaveAttribute("data-before-resize", "true")
+    await page.keyboard.press("Escape")
+    await expect(preview).toBeHidden()
+    await expect(chapter).toBeFocused()
+    await disclosure.press("Space")
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false")
+    await expect(chapter).toBeHidden()
+    await expect(assistant).toHaveAttribute("data-before-resize", "true")
+    for (const name of ["Proposal", "Conversation"])
+      await expect(page.getByRole("button", { name, exact: true })).toHaveCount(
+        0,
+      )
+    await expect(
+      page.getByRole("complementary", { name: "Projects" }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole("button", { name: "New Research Project", exact: true }),
+    ).toHaveCount(0)
+    await page.getByRole("button", { name: "Collapse Files" }).click()
+    await expect(files).toBeHidden()
+    await page.getByRole("button", { name: "Expand Files" }).click()
+    await expect(files).toBeVisible()
+    await expect(assistant).toHaveAttribute("data-before-resize", "true")
+    await expect(composer).toHaveValue("Preserve my local draft while resizing")
+    assert.equal(calls.filter(({ step }) => step === "create").length, 1)
+
+    await reopenProject(page)
     await expectAssistant(page, calls)
+    await expect(proposalIntake(page)).toHaveCount(0)
     assert.equal((await sentPrompts(page)).length, 1)
   } finally {
     await page.close()
   }
 })
 
-test("manual proposal saves typed details and references without sending a prompt", async () => {
+test("manual proposal saves project details, references, and its starter without sending until explicitly launched", async () => {
   const page = await browser.newPage()
   try {
-    const calls = await mockProject(page, "proposal")
+    const calls = await mockProject(page, "proposal", { holdPromptAck: true })
     const dialog = await openDialog(page)
     await enterGuidedSetup(dialog)
     const modelStep = dialog
@@ -445,7 +759,64 @@ test("manual proposal saves typed details and references without sending a promp
       /project_context\/archive\/archive\.zip/,
     )
     assert.doesNotMatch(String(calls[2].payload), /remove\.md/)
+
+    const intake = proposalIntake(page)
+    await expect(intake).toBeVisible()
+    const idea = intake.getByRole("radio", { name: "A research idea" })
+    const materials = intake.getByRole("radio", {
+      name: "Materials or requirements",
+    })
+    const draft = intake.getByRole("radio", { name: "An existing draft" })
+    await expect(idea).toBeVisible()
+    await expect(materials).toBeVisible()
+    await expect(draft).toBeVisible()
+    await idea.check()
+    const start = intake.getByRole("button", {
+      name: "Start proposal conversation",
+    })
+    await expect(start).toBeDisabled()
+    const ideaText = "Can smaller search budgets match the baseline?"
+    const ideaInput = intake.getByRole("textbox", {
+      name: "Your research idea",
+    })
+    await ideaInput.fill(ideaText)
+    await draft.check()
+    await expect(
+      intake.getByRole("textbox", { name: "Your draft" }),
+    ).toBeEmpty()
+    await idea.check()
+    await expect(ideaInput).toHaveValue(ideaText)
     assert.deepEqual(await sentPrompts(page), [])
+    assert.equal(await proposalEntry(page), null)
+
+    await reopenProject(page)
+    await expectAssistant(page, calls)
+    await expect(intake).toBeVisible()
+    await expect(idea).toBeChecked()
+    await expect(ideaInput).toHaveValue(ideaText)
+    await expect(start).toBeEnabled()
+    assert.deepEqual(await sentPrompts(page), [])
+    assert.equal(await proposalEntry(page), null)
+
+    await start.click()
+    await expect
+      .poll(() => sentPrompts(page), { timeout: 15000 })
+      .toEqual([
+        expect.stringMatching(
+          /narrowing the research question:[\s\S]*Can smaller search budgets match the baseline\?/,
+        ),
+      ])
+    await expect(intake).toHaveCount(0)
+    assert.equal(await proposalEntry(page), null)
+    await acceptTestPrompt(page)
+    await expect(page.getByTestId("proposal-next-action")).toContainText(
+      "Narrow the research question",
+    )
+
+    await reopenProject(page)
+    await expectAssistant(page, calls)
+    await expect(intake).toHaveCount(0)
+    assert.equal((await sentPrompts(page)).length, 1)
   } finally {
     await page.close()
   }
@@ -454,7 +825,9 @@ test("manual proposal saves typed details and references without sending a promp
 test("rebuttal retries just the unfinished review before starting the assistant", async () => {
   const page = await browser.newPage()
   try {
-    const calls = await mockProject(page, "manuscript", "Reviewer B")
+    const calls = await mockProject(page, "manuscript", {
+      failReviewer: "Reviewer B",
+    })
     await expect(
       page
         .getByText("Provide your paper and reviewer comments.", {
@@ -519,7 +892,12 @@ test("rebuttal retries just the unfinished review before starting the assistant"
     assert.match((await sentPrompts(page))[0], /Clarify the benchmark/)
     assert.equal((calls[3].payload as { title: string }).title, "Benchmark")
     assert.deepEqual(
-      calls.map(({ step }) => step),
+      calls
+        .map(({ step }) => step)
+        .filter(
+          (step, index, steps) =>
+            step !== "runtime" || steps.indexOf("runtime") === index,
+        ),
       ["create", "model", "upload", "review", "review", "review", "runtime"],
     )
     assert.deepEqual(
@@ -629,6 +1007,40 @@ test("rebuttal without the paper and reviews opens with guidance instead of star
       ["create", "model"],
     )
     assert.deepEqual(await sentPrompts(page), [])
+  } finally {
+    await page.close()
+  }
+})
+
+test("automatic manuscript intake recognizes the main paper without requiring reviewer comments", async () => {
+  const page = await browser.newPage()
+  try {
+    await mockProject(page, "manuscript")
+    const dialog = await openDialog(page)
+    await enterGuidedSetup(dialog)
+    await next(dialog)
+    await dialog.getByRole("radio", { name: "Add materials" }).check()
+    await dialog
+      .getByRole("region", { name: "Paper source files (Markdown or LaTeX)" })
+      .locator('input[type="file"]:not([webkitdirectory])')
+      .setInputFiles({
+        name: "main.md",
+        mimeType: "text/markdown",
+        buffer: Buffer.from("# A paper"),
+      })
+    await next(dialog)
+    await selectModel(page, dialog)
+    await dialog.getByRole("radio", { name: "Start automatically" }).check()
+    await expect(
+      dialog.getByRole("button", { name: "Create and start assistant" }),
+    ).toBeVisible()
+    await dialog
+      .getByRole("button", { name: "Create and start assistant" })
+      .click()
+    await expect
+      .poll(() => sentPrompts(page))
+      .toEqual([expect.stringContaining("paper_metadata")])
+    assert.ok(!(await sentPrompts(page))[0].includes("drafting replies"))
   } finally {
     await page.close()
   }

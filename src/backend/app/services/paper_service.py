@@ -13,6 +13,7 @@ import re
 import shutil
 import uuid
 import zipfile
+from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 from string import Template
 from typing import Any
@@ -28,12 +29,15 @@ from app.core.redis import forget_paper_workspace_active
 from app.schemas import paper as schemas
 from app.services import paper_workflow
 from app.services.paper_archives import expand_paper_uploads, is_paper_archive, safe_archive_path
+from app.services.paper_proposal import PROPOSAL_LOG_PATH, validate_proposal_log_update
+from app.services.runtime_source_sync import SourceSyncConflict, sync_runtime_source
 
 MAX_PAPER_SOURCE_BYTES = 100 * 1024 * 1024
 MAX_PAPER_EXPANDED_BYTES = 500 * 1024 * 1024
 MAX_PAPER_ARCHIVE_FILES = 2_000
 _MARKDOWN_SUFFIXES = {".md", ".markdown"}
-_LATEX_SUFFIXES = {
+_PAPER_TEXT_FILENAMES = {"LICENSE", "COPYING", "NOTICE", "README"}
+_PAPER_TEXT_SUFFIXES = {
     ".typ",
     ".tex",
     ".bib",
@@ -47,6 +51,10 @@ _LATEX_SUFFIXES = {
     ".json",
     ".yaml",
     ".yml",
+    ".toml",
+    ".csl",
+}
+_LATEX_SUFFIXES = _PAPER_TEXT_SUFFIXES | {
     ".png",
     ".jpg",
     ".jpeg",
@@ -131,6 +139,12 @@ def _proposal_stage_allowed_paths(
 def _source_path_is_stage_owned(path: str, allowed_paths: tuple[str, ...]) -> bool:
     """Return whether a file path belongs to a proposal stage boundary."""
     return any(path == allowed or (allowed.endswith("/") and path.startswith(allowed)) for allowed in allowed_paths)
+
+
+def _guard_proposal_log_mutation(workspace: models.PaperWorkspace, paths: Iterable[str]) -> None:
+    """Reserve only the canonical root path for proposal revision publication."""
+    if workspace.mode == models.ResearchWorkspaceMode.PROPOSAL.value and PROPOSAL_LOG_PATH in paths:
+        raise HTTPException(status_code=409, detail=f"{PROPOSAL_LOG_PATH} can only be saved by proposal publication")
 
 
 def _is_generated_proposal_path(
@@ -276,7 +290,11 @@ def _validate_source_entries(
             raise HTTPException(status_code=400, detail=f"Duplicate paper source path: {path}")
         seen.add(marker)
         suffix = path.suffix.lower()
-        if suffix not in _LATEX_SUFFIXES and path.name != PAPER_DIRECTORY_MARKER:
+        if (
+            suffix not in _LATEX_SUFFIXES
+            and path.name.upper() not in _PAPER_TEXT_FILENAMES
+            and path.name != PAPER_DIRECTORY_MARKER
+        ):
             raise HTTPException(status_code=400, detail=f"Unsupported paper source file: {path}")
         if not data:
             raise HTTPException(status_code=400, detail=f"Paper source file is empty: {path}")
@@ -905,6 +923,9 @@ def _create_source_version(
     if commit and parent is not None and workspace.mode in {"proposal", "manuscript"}:
         from app.services.paper_revision_history import capture_revision
 
+        if workspace.mode == "manuscript":
+            # An author may have corrected the metadata while this upload was being read.
+            db.refresh(workspace, attribute_names=["rebuttal_context"])
         capture_revision(db, workspace, origin="checkpoint", summary="Before source edit")
     current_version = db.exec(
         select(func.max(models.PaperSourceVersion.version)).where(
@@ -929,6 +950,10 @@ def _create_source_version(
     try:
         db.add(source)
         db.flush()
+        if commit and parent is not None and workspace.mode == "manuscript":
+            from app.services.paper_rebuttal_flow import rebind_unchanged_metadata
+
+            rebind_unchanged_metadata(workspace, parent, source, payloads)
         workspace.active_source_version_id = source.id
         if parent is not None and workspace.mode in {"proposal", "manuscript"}:
             _rebase_source_associations(db, workspace, parent, source)
@@ -1026,9 +1051,13 @@ def create_workspace(
         db.flush()
         from app.services.paper_proposal import DEFAULT_PROPOSAL_ENTRY
         from app.services.paper_rendering import default_markdown_proposal
+        from app.services.paper_templates import default_template_entries
 
         workspace.proposal_entry_path = DEFAULT_PROPOSAL_ENTRY
-        initial_entries = default_markdown_proposal(title, request.description)
+        initial_resources = dict(default_markdown_proposal(title, request.description))
+        initial_resources.pop(_PROPOSAL_STYLE_PATH, None)
+        initial_resources.update(default_template_entries(title))
+        initial_entries = list(initial_resources.items())
         _create_source_version(
             db,
             workspace,
@@ -1119,7 +1148,8 @@ async def upload_source_version(
         if workspace.active_source_version_id is not None
         else None
     )
-    incoming = _expand_upload_entries(payloads, require_primary_source=parent is None)
+    incoming = _expand_upload_entries(payloads, require_primary_source=False)
+    _guard_proposal_log_mutation(workspace, (path for path, _data in incoming))
     if parent is not None:
         merged = dict(_source_entries(parent))
         for path, data in incoming:
@@ -1173,39 +1203,42 @@ def sync_paper_workspace_source(
     workspace: models.PaperWorkspace,
     source: models.PaperSourceVersion,
     entries: list[tuple[str, bytes]] | None = None,
+    *,
+    preserve_unpublished: bool = False,
 ) -> Path:
-    """Mirror the RustFS source of truth into the project container workspace."""
+    """Synchronize saved source, optionally preserving unpublished runtime work.
+
+    Args:
+        workspace: Owned workspace whose source is mounted into the runtime.
+        source: Immutable saved source used as the next synchronization baseline.
+        entries: Optional source bytes already read by a committed-source caller.
+        preserve_unpublished: Reconcile local work during ordinary runtime preparation.
+
+    Returns:
+        The synchronized workspace source directory.
+
+    Raises:
+        HTTPException: If safe reconciliation needs the author to resolve a conflict.
+    """
     source_root = paper_workspace_source_dir(workspace.user_id, workspace.id)
-    project_root = source_root.parent
-    project_root.mkdir(parents=True, exist_ok=True)
-    staging = project_root / f".source-{uuid.uuid4().hex}.tmp"
-    staging.mkdir(parents=True)
     try:
-        for raw_path, data in entries if entries is not None else _source_entries(source):
-            relative = _validate_zip_path(raw_path)
-            target = (staging / Path(relative.as_posix())).resolve()
-            target.relative_to(staging.resolve())
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-        for path in [staging, *staging.rglob("*")]:
-            if path.is_symlink():
-                raise RuntimeError("Paper workspace source cannot contain symbolic links")
-            path.chmod(0o777 if path.is_dir() else 0o666)
-            try:
-                os.chown(path, 65534, 65534)
-            except PermissionError:
-                pass
-        if source_root.exists() or source_root.is_symlink():
-            if source_root.is_symlink():
-                source_root.unlink()
-            else:
-                shutil.rmtree(source_root)
-        staging.replace(source_root)
-        project_root.chmod(0o777)
-    except Exception:
-        shutil.rmtree(staging, ignore_errors=True)
-        raise
-    return source_root
+        return sync_runtime_source(
+            source_root,
+            entries if entries is not None else _source_entries(source),
+            source_id=str(source.id),
+            preserve_unpublished=preserve_unpublished,
+        )
+    except SourceSyncConflict as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "WORKSPACE_SOURCE_CONFLICT",
+                "message": str(exc),
+                "retryable": False,
+                "paths": list(exc.paths),
+                "reason": exc.reason,
+            },
+        ) from exc
 
 
 def sync_paper_workspace_reviews(
@@ -1386,6 +1419,7 @@ def delete_source_path(
     _ensure_paper_workspace_source_mutable(db, workspace.id, allow_versioned=True)
     _guard_source_publication(db, workspace, source)
     path = _validate_zip_path(request.path.strip().rstrip("/")).as_posix()
+    _guard_proposal_log_mutation(workspace, (path,))
     if workspace.mode == models.ResearchWorkspaceMode.PROPOSAL.value:
         protected_paths = [
             candidate for candidate in [workspace.proposal_entry_path, *_PROPOSAL_GENERATED_PATHS] if candidate
@@ -1486,21 +1520,10 @@ def get_source_file(
     entries = dict(_source_entries(source))
     if path not in entries:
         raise HTTPException(status_code=404, detail="Paper source file not found")
-    if PurePosixPath(path).suffix.lower() not in {
-        ".tex",
-        ".bib",
-        ".bst",
-        ".cls",
-        ".sty",
-        ".typ",
-        ".md",
-        ".markdown",
-        ".txt",
-        ".csv",
-        ".json",
-        ".yaml",
-        ".yml",
-    }:
+    if (
+        PurePosixPath(path).suffix.lower() not in _PAPER_TEXT_SUFFIXES
+        and PurePosixPath(path).name.upper() not in _PAPER_TEXT_FILENAMES
+    ):
         raise HTTPException(status_code=415, detail="This paper asset cannot be edited as text")
     try:
         content = entries[path].decode("utf-8")
@@ -1524,24 +1547,14 @@ def update_source_file(
     _ensure_paper_workspace_source_mutable(db, workspace.id, allow_versioned=True)
     _guard_source_publication(db, workspace, source)
     path = _validate_zip_path(request.path).as_posix()
+    _guard_proposal_log_mutation(workspace, (path,))
     entries = dict(_source_entries(source))
     if path not in entries:
         raise HTTPException(status_code=404, detail="Paper source file not found")
-    if PurePosixPath(path).suffix.lower() not in {
-        ".tex",
-        ".bib",
-        ".bst",
-        ".cls",
-        ".sty",
-        ".typ",
-        ".md",
-        ".markdown",
-        ".txt",
-        ".csv",
-        ".json",
-        ".yaml",
-        ".yml",
-    }:
+    if (
+        PurePosixPath(path).suffix.lower() not in _PAPER_TEXT_SUFFIXES
+        and PurePosixPath(path).name.upper() not in _PAPER_TEXT_FILENAMES
+    ):
         raise HTTPException(status_code=415, detail="This paper asset cannot be edited as text")
     encoded = request.content.encode("utf-8")
     if not encoded:
@@ -1672,7 +1685,10 @@ def _proposal_changes_need_approval(
                 workspace.proposal_entry_path,
             )
         )[workspace.proposal_entry_path]
-    return any(previous[path] != current.get(path) and previous[path] != templates.get(path) for path in previous)
+    return any(
+        path != PROPOSAL_LOG_PATH and previous[path] != current.get(path) and previous[path] != templates.get(path)
+        for path in previous
+    )
 
 
 def _create_source_revision_candidate(
@@ -1861,6 +1877,7 @@ def update_reviewer_feedback(
 ) -> models.PaperReview:
     """Archive reviewer originals and atomically refresh dependent metrics."""
     from app.services import paper_regions
+    from app.services.paper_rebuttal_incremental import retain_reply_basis
 
     review = db.exec(
         select(models.PaperReview)
@@ -1871,8 +1888,15 @@ def update_reviewer_feedback(
         raise HTTPException(status_code=404, detail="Reviewer feedback not found")
     workspace = paper_regions._lock(db, current_user, review.workspace_id)
     db.refresh(review)
+    if request.base_revision is not None and (
+        request.base_revision != review.revision
+        or workspace.active_source_version_id != review.source_version_id
+    ):
+        raise HTTPException(
+            status_code=409, detail="Review changed. Compare the latest report before saving."
+        )
     region_state = paper_regions._load(workspace)
-    paper_regions._archive_review(workspace, region_state, review)
+    _, previous_hash = paper_regions._archive_review(workspace, region_state, review)
     content = request.content.strip()
     content_bytes = content.encode("utf-8")
     storage = _storage()
@@ -1892,8 +1916,11 @@ def update_reviewer_feedback(
     try:
         for metric in previous_metrics:
             db.delete(metric)
+        # Replacements reuse the per-source metric keys in this transaction.
+        db.flush()
         review.reviewer_label = request.reviewer_label.strip()
         review.title = request.title.strip() if request.title else None
+        retain_reply_basis(workspace, review, previous_hash, content_hash)
         review.content_hash = content_hash
         review.object_key = content_key
         region_state["review_versions"].setdefault(str(review.id), {})[content_hash] = {"object_key": content_key}
@@ -2453,6 +2480,7 @@ def accept_revision_candidate(
         replacement_text = str(payload["replacement_text"])
     except (KeyError, TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise HTTPException(status_code=409, detail="Revision candidate artifact is invalid") from exc
+    _guard_proposal_log_mutation(workspace, (source_path,))
     entries = _source_entries(source)
     rewritten: list[tuple[str, bytes]] = []
     replaced = False
@@ -2529,6 +2557,7 @@ def _accept_source_revision_candidate(
 ) -> schemas.PaperRevisionApplyResponse:
     """Apply a guarded, explicitly approved file diff as one new source version."""
     entries = dict(_source_entries(source))
+    saved_log = entries.get(PROPOSAL_LOG_PATH)
     try:
         if payload["source_version_id"] != str(source.id) or payload["content_hash"] != source.content_hash:
             raise ValueError("Candidate source guard does not match")
@@ -2551,6 +2580,11 @@ def _accept_source_revision_candidate(
                 entries.pop(path, None)
             else:
                 entries[path] = replacement
+        if any(is_paper_archive(path) for path in entries):
+            entries = dict(_expand_upload_entries(list(entries.items()), require_primary_source=True))
+        proposed_log = entries.get(PROPOSAL_LOG_PATH)
+        if workspace.mode == models.ResearchWorkspaceMode.PROPOSAL.value and proposed_log != saved_log:
+            validate_proposal_log_update(saved_log, proposed_log)
         publication = payload["publication"]
         from app.tasks.paper_agent import _merge_proposal_context, _update_proposal_stage_state
 

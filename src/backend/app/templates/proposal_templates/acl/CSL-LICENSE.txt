@@ -1,0 +1,6 @@
+Association for Computational Linguistics CSL
+Source: https://github.com/citation-style-language/styles
+Revision: 06e98f43875112231678e4182b13d171d4250f0a
+Copyright and authors are preserved in the CSL info element.
+Licensed under Creative Commons Attribution-ShareAlike 3.0 Unported.
+https://creativecommons.org/licenses/by-sa/3.0/legalcode

@@ -3,7 +3,9 @@
 name: ${PROJECT_NAME}
 
 x-cloud-env: &cloud-env
-  TASK_RUNNER_IMAGE: "${SWR_REGISTRY:-docker.io/noah2012}/${SWR_IMAGE_TASK_RUNNER:-llm4ad-task-runner}:${TAG-latest}"
+  TASK_RUNNER_IMAGE: "${TASK_RUNNER_IMAGE:-${SWR_REGISTRY:-docker.io/noah2012}/${SWR_IMAGE_TASK_RUNNER:-llm4ad-task-runner}:${TAG-latest}}"
+  RESEARCH_RUNNER_IMAGE: "${RESEARCH_RUNNER_IMAGE:-${SWR_REGISTRY:-docker.io/noah2012}/${SWR_IMAGE_TASK_RUNNER:-llm4ad-task-runner}:${TAG-latest}}"
+  KNOWLEDGE_PARSER_IMAGE: "${KNOWLEDGE_PARSER_IMAGE:-${SWR_REGISTRY:-docker.io/noah2012}/${SWR_IMAGE_TASK_RUNNER:-llm4ad-task-runner}:${TAG-latest}}"
 
 x-cloud-backend: &cloud-backend
   image: "${SWR_REGISTRY:-docker.io/noah2012}/${SWR_IMAGE_BACKEND:-backend}:${TAG-latest}"

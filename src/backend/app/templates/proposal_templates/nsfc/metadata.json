@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "id": "nsfc",
+  "name": "NSFC compatibility",
+  "category": "proposal",
+  "version": "3",
+  "verified": true,
+  "description": "Editable NSFC compatibility typography with the actual title and author-owned outline; no institutional instructions or compliance certification.",
+  "upstream_url": "https://github.com/Readon/NSFC-application-template-typst",
+  "upstream_revision": "39e6baf84a3db6691c2e3c95134a7dbb97f1de6b",
+  "discovery_url": "https://github.com/typst-cn/awesome-typst-cn",
+  "license": "MIT",
+  "attribution": "Copyright (c) 2024 Readon; existing LLM4AD compatibility adaptation.",
+  "entry_path": "nsfc-proposal.typ",
+  "canonical_project_style_path": "styles/nsfc-proposal.typ",
+  "exported_function": "nsfc-proposal",
+  "style_paths": [
+    "LICENSE.txt",
+    "ATTRIBUTION.md",
+    "metadata.json",
+    "markdown.typ",
+    "layout-plan.json"
+  ],
+  "sample": {
+    "source": "sample.typ",
+    "pdf": "sample.pdf",
+    "thumbnail": "sample.png",
+    "content_label": "Demonstration only / 模板样例，不是用户的申请书",
+    "pages": 1
+  },
+  "existing_style_sha256": "e6432543bbf48cc2dbd7e75ea7468cdd67e6e8e797bc2f744361958b3c6d4224",
+  "verification": {
+    "report": "validation.json",
+    "actual_application_worker": true,
+    "network_isolated": true,
+    "warnings": []
+  },
+  "font_provisioning_script": "src/frontend/scripts/fetch-typst-fonts.sh",
+  "hash_manifest_excludes": [
+    "metadata.json"
+  ],
+  "asset_sha256": {
+    ".gitignore": "d41ae04597814b616e552967f527002b24f348c7c35b99b0709a41772585095b",
+    "ATTRIBUTION.md": "3124830d7eba788580b8a28d8b91d484c8d8feac258a0d47b9812875b21a5b68",
+    "LICENSE.txt": "f3e2db3c8db26f71a06cb3ca4ddc582d4136b45b38afb76f71f6fdc8d7ae6122",
+    "geometry.typ": "cd2bc395c2403c4efca8c605e8ff954a60cd68b773968f34e52c8d3d779b7d1d",
+    "layout-plan.json": "ffd71c0191ffa4da954aa6de5a37d6bbd4174daca8f3be05e049447664887aab",
+    "markdown.typ": "5a1578a6e7f94e50c26257ae4d43ca574a7148bd4f119add41da41315ac206df",
+    "nsfc-proposal.typ": "e6432543bbf48cc2dbd7e75ea7468cdd67e6e8e797bc2f744361958b3c6d4224",
+    "sample.pdf": "cb89a23619f31fdecf9f595b2a3a63a64f1a327abc01c3f330bc9e82eced6120",
+    "sample.png": "b6253eefd6bc3a300479d97287b8fd061ba81e511d149b1b1405653e004c9678",
+    "sample.typ": "9bb001410b260f622c989c4d20d8fd913b55aec8ff1e9f3ff9b0b0b382401516",
+    "validate_sample.py": "5a91429b9f07abf37d9ab2083d622a64386817c010f9579cd470a6bda9183722",
+    "validation.json": "958813b02e0e0bf0d7632b9934ae6df8a8722f64bdcc7e11ce4587ebc726c1ae"
+  },
+  "previous_stock_style_sha256": "43ee3fc7f0d800b7bb645a43ea01c82de88ccc34a75eb2cbb1250f45471dfbea",
+  "upgrade": {
+    "from_versions": [
+      "1",
+      "2"
+    ],
+    "from_style_sha256": [
+      "43ee3fc7f0d800b7bb645a43ea01c82de88ccc34a75eb2cbb1250f45471dfbea",
+      "43e1716710929425960efbdccb3f8685d5707b1a922223215afe5b08b22770a0"
+    ],
+    "requires_explicit_confirmation": true,
+    "preserves_customized_styles": true
+  },
+  "adapter_version": "1",
+  "numbering_owner": "source",
+  "stock_style_versions": {
+    "1": "43ee3fc7f0d800b7bb645a43ea01c82de88ccc34a75eb2cbb1250f45471dfbea",
+    "2": "43e1716710929425960efbdccb3f8685d5707b1a922223215afe5b08b22770a0"
+  }
+}

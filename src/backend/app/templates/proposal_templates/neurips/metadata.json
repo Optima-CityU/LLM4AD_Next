@@ -1,0 +1,282 @@
+{
+  "schema_version": 1,
+  "id": "neurips",
+  "name": "NeurIPS",
+  "description": "Single-column machine learning paper with the NeurIPS title treatment and numbered references.",
+  "version": "0.7.0-vendored.2",
+  "verified": true,
+  "category": "academic",
+  "upstream_url": "https://github.com/daskol/typst-templates",
+  "upstream_revision": "c69d344ae2a782eda1d34baac3658fedc9e04e55",
+  "upstream_revision_repository": "https://github.com/typst/packages",
+  "upstream_revision_url": "https://github.com/typst/packages/tree/c69d344ae2a782eda1d34baac3658fedc9e04e55/packages/preview/bloated-neurips/0.7.0",
+  "upstream_commit_date": "2025-03-20T09:24:14Z",
+  "upstream_archive_url": "https://packages.typst.org/preview/bloated-neurips-0.7.0.tar.gz",
+  "upstream_archive_sha256": "d074e6f1142da15fc1684623428e0fc5adaf53ef56e7eacb8046c4b930b7cf3e",
+  "upstream_package": "@preview/bloated-neurips:0.7.0",
+  "discovery_url": "https://typst.app/universe/package/bloated-neurips",
+  "license": "MIT",
+  "attribution": "Copyright (c) 2023–2024 Daniel Bershatsky.",
+  "licenses": [
+    {
+      "license": "MIT",
+      "paths": [
+        "LICENSE.txt",
+        "upstream/LICENSE"
+      ],
+      "attribution": "Copyright (c) 2023–2024 Daniel Bershatsky."
+    }
+  ],
+  "entry_path": "neurips.typ",
+  "exported_function": "neurips2025",
+  "api": {
+    "signature": "neurips2025(title: [], authors: (), keywords: (), date: auto, abstract: none, bibliography: none, bibliography-opts: (:), appendix: none, accepted: false, aux: (:), body)",
+    "authors": "A pair (author_array, affiliation_dictionary). Each author requires a string name and affl as an array of affiliation keys (a single key string also works); email and equal are optional. Affiliation values are nonempty arrays or dictionaries with department, institution, location and country. Pass ((), (:)) for no authors, never bare names.",
+    "bibliography": "Pass bibliography(\"references.bib\") once as the named bibliography argument, without emitting it again in body. Universe 0.7.0 defaults to the compiler-provided ieee numeric style, not natbib.csl; bibliography-opts can set style/title/full. No external CSL file is required.",
+    "accepted": "none: preprint with authors; false: anonymous review; true: accepted-paper notice.",
+    "font_aux": {
+      "font": {
+        "family": "TeX Gyre Termes"
+      }
+    },
+    "other_exports": [
+      "neurips",
+      "neurips2023",
+      "neurips2024",
+      "font",
+      "paragraph",
+      "url",
+      "botrule",
+      "midrule",
+      "toprule"
+    ]
+  },
+  "style_paths": [
+    "ATTRIBUTION.md",
+    "FONT-LICENSE.txt",
+    "LICENSE.txt",
+    "README.md",
+    "metadata.json",
+    "neurips.typ",
+    "neurips2023.typ",
+    "neurips2024.typ",
+    "neurips2025.typ",
+    "patches/local-imports.patch.txt",
+    "typst.toml",
+    "upstream/LICENSE",
+    "upstream/README.md",
+    "upstream/neurips.typ",
+    "upstream/neurips2023.typ",
+    "upstream/neurips2024.typ",
+    "upstream/neurips2025.typ",
+    "upstream/template/appendix.typ",
+    "upstream/template/checklist.typ",
+    "upstream/template/logo.typ",
+    "upstream/template/main.bib",
+    "upstream/template/main.typ",
+    "upstream/typst.toml",
+    "validation.json",
+    "markdown.typ",
+    "layout-plan.json"
+  ],
+  "sample": {
+    "source": "sample.typ",
+    "pdf": "sample.pdf",
+    "thumbnail": "sample.png",
+    "content_label": "Demonstration only; synthetic examples, not user research.",
+    "resources": [
+      "sample-image.svg",
+      "sample-references.bib"
+    ],
+    "text_markers": [
+      "NeurIPS Template Demonstration",
+      "Alex Example",
+      "Demonstration only",
+      "Illustrative pipeline",
+      "Synthetic score",
+      "The TeXbook"
+    ],
+    "pages": 1
+  },
+  "adaptation": {
+    "patches": [
+      "patches/local-imports.patch.txt"
+    ],
+    "layout_logic_changed": true,
+    "font_aux": {
+      "font": {
+        "family": "TeX Gyre Termes"
+      }
+    },
+    "limitations": [
+      "The exported neurips alias targets neurips2023; the catalog intentionally calls neurips2025. Keep the upstream misleading 2024 comment in neurips2025.typ unchanged. The actual function and public notices refer to 2025."
+    ],
+    "abstract": "Render the abstract heading and its spacing only when an abstract is supplied."
+  },
+  "dependencies": {
+    "remote_packages": [],
+    "local_imports": [
+      "neurips2023.typ",
+      "neurips2024.typ",
+      "neurips2025.typ"
+    ],
+    "vendored_packages": [],
+    "proprietary_fonts_required": false,
+    "typst_python_binding": "0.13.7",
+    "upstream_minimum_compiler": "0.13.0",
+    "font_provisioning_script": "src/frontend/scripts/fetch-typst-fonts.sh",
+    "font_provisioning_sha256": "bd2dc8a03db8cb57385b468f60e6386bc42c6668d7218ea28658d60c8c0fcc7a",
+    "font_paths": [
+      "TYPST_FONT_DIR",
+      "/app/typst-fonts",
+      "src/frontend/public/typst-fonts"
+    ],
+    "fonts": [
+      {
+        "file": "texgyretermes-regular.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "cc3fe7c707b81428d23d54df3eadd9228a2bf6a4d43125d94df56f5f63134659",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-regular.otf"
+      },
+      {
+        "file": "texgyretermes-bold.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "2fb3e952065fa153c7e4e64e04b98b9d79225739b6025aa3f0f0782d299ff61e",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-bold.otf"
+      },
+      {
+        "file": "texgyretermes-italic.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "6dd103a1672e50568cd2f8a706ccd48443d44d7d073a59d2286f4e6f746575d6",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-italic.otf"
+      },
+      {
+        "file": "texgyretermes-bolditalic.otf",
+        "family": "TeX Gyre Termes",
+        "sha256": "1bf6af99cb0e26c12951317032d79b96ae009551e59ccf02a5b24f325ecfec87",
+        "license": "GUST Font License 1.0",
+        "source_url": "https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype/texgyretermes-bolditalic.otf"
+      },
+      {
+        "file": "DejaVuSansMono-Bold.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono-Bold.ttf"
+      },
+      {
+        "file": "DejaVuSansMono-BoldOblique.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "91713a71d550bba22c2a6b2bb2a9ad8f9a159e12e4e9f0a5b2677998ba21213e",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono-BoldOblique.ttf"
+      },
+      {
+        "file": "DejaVuSansMono-Oblique.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "742097840c541870e8d6dc5c9b37bb1ceeea6c0dedd1d475faf903ef9df734b0",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono-Oblique.ttf"
+      },
+      {
+        "file": "DejaVuSansMono.ttf",
+        "family": "DejaVu Sans Mono",
+        "sha256": "b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582",
+        "license": "Bitstream-Vera; DejaVu changes public domain",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/DejaVuSansMono.ttf"
+      },
+      {
+        "file": "NewCMMath-Bold.otf",
+        "family": "NewComputerModernMath",
+        "sha256": "8956f7ef6c212ea647fe689abb66a3f3359126abcbb673fb58f3ecf033c7d1a7",
+        "license": "GUST-Font-License",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/NewCMMath-Bold.otf"
+      },
+      {
+        "file": "NewCMMath-Book.otf",
+        "family": "NewComputerModernMath",
+        "sha256": "b2e655d5cae5ab9569fa6f5d94e929156fe70bd3548d916b4b23d1a1c1a55693",
+        "license": "GUST-Font-License",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/NewCMMath-Book.otf"
+      },
+      {
+        "file": "NewCMMath-Regular.otf",
+        "family": "NewComputerModernMath",
+        "sha256": "bfd2f9b22caacd41b8b29cfe3f6d72f976f221a65362e07eda35cbae863721b7",
+        "license": "GUST-Font-License",
+        "source_url": "https://github.com/typst/typst-assets/blob/v0.13.1/files/fonts/NewCMMath-Regular.otf"
+      },
+      {
+        "file": "NotoSerifCJKsc-Bold.otf",
+        "family": "Noto Serif CJK SC",
+        "sha256": "0feeb1eab90b813be5fb493324b3bebbe6ef8d8e35ba562601587e5f7a26d052",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Bold.otf"
+      },
+      {
+        "file": "NotoSerifCJKsc-Regular.otf",
+        "family": "Noto Serif CJK SC",
+        "sha256": "9ccb922287f4b4a941ace82321ee6e1ff6340eb53f1c13b0e6285a117d1b0057",
+        "license": "OFL-1.1",
+        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Regular.otf"
+      }
+    ]
+  },
+  "source_sha256": {
+    "upstream/LICENSE": "40b129f14a08d79c1982c5c59083d8c8064238e7f499105c18020c7b9be74a63",
+    "upstream/README.md": "01b7424c594083cf617302164be113569d3d08db508d1b0ede5c1d6e9d79480d",
+    "upstream/neurips.typ": "cdf7e5fc2cbde2a47f7018844d897aaa22f64a451c8465d93af0e736bbee0c45",
+    "upstream/neurips2023.typ": "c08f40a2c5baa5cfa29dbdb4079c5b249e85b439a7751eb76889096da4361ea0",
+    "upstream/neurips2024.typ": "de170d10cbf724a030f9562773fe44857fca32abef3718572f617654b7bdde7d",
+    "upstream/neurips2025.typ": "a80401bc19f2fbdf774c0dbeccdf72384b7eb0ac17385bff33d898621af72ea8",
+    "upstream/template/appendix.typ": "94eda619f2293d50a4771248344dffb23e4956e030fbc7f2ae252222c298558c",
+    "upstream/template/checklist.typ": "19d961c26bc06464be0b1809bcd950b519d20a2f7ed18f0a1392e0fb205bf7ea",
+    "upstream/template/logo.typ": "f10496724847732b8025b8713d92dbb7d9f2f230e0e862adc386bc90a1380d9f",
+    "upstream/template/main.bib": "531ca43e8c3733ab5e98339b37fb95e0b6acd084b8e7949f5d43213821b8d47c",
+    "upstream/template/main.typ": "e73534120eae01acac8f00b0cdf8522f5db10ba5041ff0680ad807e3db19e857",
+    "upstream/typst.toml": "a4a7c20da6b985f2aa3f1300e4f9a1a740d415d82212aa78b02b89102af5efeb"
+  },
+  "verification": {
+    "warnings": []
+  },
+  "hash_manifest_excludes": [
+    "metadata.json"
+  ],
+  "asset_sha256": {
+    "ATTRIBUTION.md": "af2b0922d1056aa1f9cf8c41eb8203167873b124a94d5ff702ef64ead0010673",
+    "FONT-LICENSE.txt": "2bd69affc3da00715116f713f57eab9707e96daf3562ad0215987b15b9c16f73",
+    "LICENSE.txt": "40b129f14a08d79c1982c5c59083d8c8064238e7f499105c18020c7b9be74a63",
+    "README.md": "01b7424c594083cf617302164be113569d3d08db508d1b0ede5c1d6e9d79480d",
+    "layout-plan.json": "244bae5652a998a67e4ed78a5f77652068df38cc4fe5855565ec4af5e0092e16",
+    "markdown.typ": "2862a5cd3b737fe6ccb1c3b471252932fc7d541904223f299de90e872b8eaedb",
+    "neurips.typ": "78f84838a7afd605252d5260ed531a505be78160fd5fd018718d7cd03ac3070c",
+    "neurips2023.typ": "bad0aab51f4b0e1d644c5b03356df7322c83ddd4852dd472604547b488a3ebbb",
+    "neurips2024.typ": "9763864230fafb886081101807595e04491ed9ac44896eb5ce5f48e405e6012c",
+    "neurips2025.typ": "e16b1ab8e1489652907ef8eeb8845c71511b25489d5ecdf1fbaf92648aa40f76",
+    "patches/local-imports.patch.txt": "ee46048e81a421739bda3c50ad5ab6670f3e6084d19462445554d6c1ef021194",
+    "sample-image.svg": "aec382e6be36eeff150b6cb1838b7cb002367d3d8d64127da4586b993e4f1322",
+    "sample-references.bib": "26dfd48a2c5d215bc855759278ef4501b0f4dbce409f22035540d3f7cd0cb5ff",
+    "sample.pdf": "ece2350fbbf669447b6e96d64099da1a9c39fc981235348b24fcc8966e18c194",
+    "sample.png": "4363f08dbda46b1de8060b17c8fe75ccf4c6a6f1e80499e0d09666afd1a34abe",
+    "sample.typ": "c4b41aa786c6919abef400efaccb29e44ea6399946ac39f4194b0d2a3b210a4a",
+    "typst.toml": "a4a7c20da6b985f2aa3f1300e4f9a1a740d415d82212aa78b02b89102af5efeb",
+    "upstream/LICENSE": "40b129f14a08d79c1982c5c59083d8c8064238e7f499105c18020c7b9be74a63",
+    "upstream/README.md": "01b7424c594083cf617302164be113569d3d08db508d1b0ede5c1d6e9d79480d",
+    "upstream/neurips.typ": "cdf7e5fc2cbde2a47f7018844d897aaa22f64a451c8465d93af0e736bbee0c45",
+    "upstream/neurips2023.typ": "c08f40a2c5baa5cfa29dbdb4079c5b249e85b439a7751eb76889096da4361ea0",
+    "upstream/neurips2024.typ": "de170d10cbf724a030f9562773fe44857fca32abef3718572f617654b7bdde7d",
+    "upstream/neurips2025.typ": "a80401bc19f2fbdf774c0dbeccdf72384b7eb0ac17385bff33d898621af72ea8",
+    "upstream/template/appendix.typ": "94eda619f2293d50a4771248344dffb23e4956e030fbc7f2ae252222c298558c",
+    "upstream/template/checklist.typ": "19d961c26bc06464be0b1809bcd950b519d20a2f7ed18f0a1392e0fb205bf7ea",
+    "upstream/template/logo.typ": "f10496724847732b8025b8713d92dbb7d9f2f230e0e862adc386bc90a1380d9f",
+    "upstream/template/main.bib": "531ca43e8c3733ab5e98339b37fb95e0b6acd084b8e7949f5d43213821b8d47c",
+    "upstream/template/main.typ": "e73534120eae01acac8f00b0cdf8522f5db10ba5041ff0680ad807e3db19e857",
+    "upstream/typst.toml": "a4a7c20da6b985f2aa3f1300e4f9a1a740d415d82212aa78b02b89102af5efeb",
+    "validation.json": "a96140878c08431b58f33f9252ec1674556c595c20a88e30733b181e40dbb0ea"
+  },
+  "adapter_version": "1",
+  "numbering_owner": "source"
+}

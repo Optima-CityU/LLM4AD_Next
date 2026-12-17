@@ -329,6 +329,19 @@ def get_report_generation_id(task_id: str | uuid.UUID, report_type: str) -> str 
     return r.get(report_gen_key(task_id, report_type))
 
 
+def renew_report_generation_id(task_id: uuid.UUID, report_type: str, generation_id: str) -> bool:
+    """Extend the lease while the same generation still owns the report."""
+    script = """
+    if redis.call('get', KEYS[1]) == ARGV[1] then
+        return redis.call('expire', KEYS[1], ARGV[2])
+    end
+    return 0
+    """
+    return bool(get_sync_redis().eval(
+        script, 1, report_gen_key(task_id, report_type), generation_id, REPORT_GEN_TTL,
+    ))
+
+
 def clear_report_generation_id(
     task_id: str | uuid.UUID,
     report_type: str,

@@ -54,15 +54,18 @@ def init_workspace(
     server: str | None = None,
     name: str = "local-evaluator",
     allow_user: Annotated[list[str] | None, typer.Option()] = None,
+    adapter: Annotated[str, typer.Option(help=ADAPTER_OPTIONS)] = "custom",
 ):
-    """Optionally create starter files; direct SDK startup does not require them."""
+    """Export an installed example or create an editable custom gateway workspace."""
     from llm4ad.gateway.scaffold import initialize
 
     try:
-        created = initialize(directory, server=server, name=name, allowed_users=allow_user or [])
+        created = initialize(directory, server=server, name=name, allowed_users=allow_user or [], adapter=adapter)
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     typer.echo(f"Created {len(created)} optional starter files in {directory.resolve()}")
+    if (directory / "README.md").is_file():
+        typer.echo(f"Read the example instructions: {directory.resolve() / 'README.md'}")
 
 
 @app.command()
@@ -86,6 +89,9 @@ def start(
     open_browser: Annotated[bool | None, typer.Option("--open-browser/--no-open-browser")] = None,
     ui_host: str | None = None,
     ui_port: Annotated[int | None, typer.Option(min=0, max=65535)] = None,
+    docker: Annotated[
+        bool, typer.Option("--docker", help="Prepare and start the configured gateway with Docker")
+    ] = False,
 ):
     """Start a custom evaluator or a packaged gateway adapter."""
     try:
@@ -129,6 +135,17 @@ def start(
                 "ui_port": ui_port,
             },
         )
+        if docker:
+            from llm4ad.gateway.docker_launcher import launch_docker
+
+            enabled = ui if ui is not None else flag(environment, "LLM4AD_GATEWAY_UI", True)
+            url = launch_docker(settings, environment, ui=enabled)
+            typer.echo(
+                f"Docker evaluator gateway is ready. Dashboard: {url}"
+                if enabled
+                else "Docker evaluator gateway is ready."
+            )
+            raise typer.Exit(code=0)
         available = importlib.util.find_spec("nicegui") is not None
         enabled = ui if ui is not None else flag(environment, "LLM4AD_GATEWAY_UI", True)
         if enabled:

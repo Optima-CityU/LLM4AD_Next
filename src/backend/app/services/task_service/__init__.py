@@ -24,7 +24,7 @@ from ._helpers import (
     DEFAULT_TOP_FOLDER_NAME,
     PLACEHOLDER_NAME,
 )
-from .auth import get_active_status, get_task_with_auth
+from .auth import get_active_status, get_active_version, get_task_with_auth
 from .chat_tune_upload import (
     _validate_chat_tune_message,
     chat_tune_upload_data,
@@ -81,6 +81,7 @@ __all__ = [
     # auth
     "get_task_with_auth",
     "get_active_status",
+    "get_active_version",
     # crud
     "get_task_storage_usage",
     "list_tasks",

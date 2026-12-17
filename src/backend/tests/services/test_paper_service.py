@@ -407,20 +407,30 @@ def test_proposal_workspace_starts_with_an_editable_markdown_document(
         [
             *(path for _identifier, _title, path in PROPOSAL_CHAPTERS),
             "proposal-state.json",
-            "proposal-log.md",
-            paper_service._PROPOSAL_STYLE_PATH,
+            "proposal-log.json",
+            "proposal-layout.json",
+            "styles/templates/research-document/ATTRIBUTION.md",
+            "styles/templates/research-document/LICENSE.txt",
+            "styles/templates/research-document/layout-plan.json",
+            "styles/templates/research-document/markdown.typ",
+            "styles/templates/research-document/metadata.json",
+            "styles/templates/research-document/research-document.typ",
         ]
     )
     proposal_source = source_entries[DEFAULT_PROPOSAL_ENTRY].decode()
-    style_source = source_entries[paper_service._PROPOSAL_STYLE_PATH].decode()
+    layout = json.loads(source_entries["proposal-layout.json"])
+    assert layout["templateId"] == "research-document"
+    assert layout["parameters"]["title"] == workspace.title
+    assert paper_service._PROPOSAL_STYLE_PATH not in source_entries
+    style_source = source_entries["styles/templates/research-document/research-document.typ"].decode()
     context = json.loads(source_entries["proposal-state.json"])
     assert context["project_info"]["topic"] == "Description-first proposal"
     assert context["project_info"]["description"] == "Study robust optimization under uncertain constraints."
     assert 'paper: "a4"' in style_source
-    assert "top: 2.78cm" in style_source
-    assert "Readon/NSFC-application-template-typst" in style_source
+    assert "margin: (x: 2.5cm, y: 2.5cm)" in style_source
+    assert "set heading(numbering: none)" in style_source
     assert "@preview" not in style_source
-    assert "报告正文" in style_source
+    assert "报告正文" not in style_source
     assert "# 研究目的与意义" in proposal_source
     assert "proposal.md" not in source_entries
     assert "references.bib" not in source_entries
@@ -434,7 +444,8 @@ def test_proposal_workspace_starts_with_an_editable_markdown_document(
     assert context["progression_policy"] == "author_confirmed_phases"
     assert context["final_layout_trigger"] == "author_confirmation_button"
     assert context["chapter_state_path"] == "proposal-state.json"
-    assert context["writing_log_path"] == "proposal-log.md"
+    assert context["writing_log_path"] == "proposal-log.json"
+    assert context["legacy_writing_log_path"] == "proposal-log.md"
     assert not any(path.startswith("sections/") and path.endswith(".typ") for path in source.manifest)
 
 

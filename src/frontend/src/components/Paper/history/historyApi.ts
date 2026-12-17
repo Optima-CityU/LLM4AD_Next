@@ -12,10 +12,11 @@ export function paperHistoryUrl(workspaceId: string, suffix = "") {
 
 /** Keep history reads and guarded decisions on the platform authentication transport. */
 export async function historyRequest<T>(
+  request: typeof authFetch,
   url: string,
   init?: RequestInit,
 ): Promise<T> {
-  const response = await authFetch(url, init)
+  const response = await request(url, init)
   if (!response.ok) throw new HistoryError(response.status)
   if (response.status === 204) return undefined as T
   return response.json()
@@ -38,8 +39,9 @@ export async function downloadHistoryFile(
   workspaceId: string,
   revisionId: string,
   path: string,
+  request = authFetch,
 ) {
-  const response = await authFetch(
+  const response = await request(
     revisionFileUrl(workspaceId, revisionId, path, true),
   )
   if (!response.ok) throw new HistoryError(response.status)

@@ -8,7 +8,7 @@ WORKDIR /app
 
 COPY src/frontend/package.json src/frontend/bun.lock /app/
 
-RUN bun install
+RUN bun install --frozen-lockfile
 
 # Keep the large, pinned Typst fonts independent from normal source changes.
 # The cache mount also survives an invalidated layer and serializes concurrent
@@ -42,6 +42,9 @@ RUN APP_VERSION="$(tr -d '\r\n' < /app/VERSION)" && \
 FROM ${DOCKERHUB_REGISTRY}library/nginx:alpine
 
 COPY --from=build-stage /app/dist/ /usr/share/nginx/html
+COPY src/backend/app/templates/proposal_templates/acl/FONT-LICENSE.txt \
+     src/backend/app/templates/proposal_templates/acl/INCONSOLATA-LICENSE.txt \
+     THIRD_PARTY_LICENSES.md /usr/share/nginx/html/typst-fonts/
 
 COPY ./src/frontend/nginx.conf /etc/nginx/conf.d/default.conf
 

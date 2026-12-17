@@ -303,10 +303,12 @@ dependencies = [
     { name = "nest-asyncio" },
     { name = "openreview-py" },
     { name = "paramiko" },
+    { name = "pillow" },
     { name = "psycopg", extra = ["binary"] },
     { name = "psycopg2" },
     { name = "pwdlib", extra = ["argon2", "bcrypt"] },
     { name = "pyjwt" },
+    { name = "pymupdf" },
     { name = "python-multipart" },
     { name = "qrcode", extra = ["pil"] },
     { name = "sentry-sdk", extra = ["fastapi"] },
@@ -348,10 +350,12 @@ requires-dist = [
     { name = "nest-asyncio", specifier = ">=1.6.0" },
     { name = "openreview-py", specifier = ">=2.0,<3.0" },
     { name = "paramiko", specifier = ">=4.0.0" },
+    { name = "pillow", specifier = ">=11.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.1.13,<4.0.0" },
     { name = "psycopg2", specifier = ">=2.9.11" },
     { name = "pwdlib", extras = ["argon2", "bcrypt"], specifier = ">=0.3.0" },
     { name = "pyjwt", specifier = ">=2.8.0,<3.0.0" },
+    { name = "pymupdf", specifier = ">=1.28.0,<1.29" },
     { name = "python-multipart", specifier = ">=0.0.7,<1.0.0" },
     { name = "qrcode", extras = ["pil"], specifier = ">=8.0" },
     { name = "researchclaw", marker = "extra == 'arc-templates'", git = "https://github.com/y414987863/AutoResearchClawAD.git?tag=v1.0.3-beta.1" },
@@ -2314,7 +2318,7 @@ wheels = [
 
 [[package]]
 name = "llm4ad-next"
-version = "1.2.1"
+version = "1.2.2"
 source = { editable = "../../" }
 dependencies = [
     { name = "agentscope" },

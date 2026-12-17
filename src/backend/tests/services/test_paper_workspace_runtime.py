@@ -4,8 +4,16 @@ from __future__ import annotations
 
 import uuid
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 from app.services import paper_workspace_runtime
+
+
+def test_readable_roots_cover_the_whole_owned_project_without_the_application_or_host():
+    """Source, references and derived drafts share one project search boundary."""
+    assert "/workspace" in paper_workspace_runtime.READABLE_ROOTS
+    assert "/app" not in paper_workspace_runtime.READABLE_ROOTS
+    assert "/" not in paper_workspace_runtime.READABLE_ROOTS
 
 
 class _Containers:
@@ -48,21 +56,16 @@ def test_project_container_mounts_one_stable_owned_workspace(tmp_path) -> None:
     assert containers.kwargs["command"] == ["/app/paper-agent/workspace-entrypoint.sh"]
     assert containers.kwargs["environment"] == {
         "CLAUDE_CONFIG_DIR": "/workspace/.cloudcli/.claude",
-        "DATABASE_PATH": "/workspace/.cloudcli/auth.db",
-        "HOME": "/workspace/.cloudcli",
+        "HOME": "/workspace/.agent-bridge",
         "LLM4AD_CLAUDE_CONFIG_DIR": "/workspace/.cloudcli/.claude",
-        "LLM4AD_EMBEDDED_MODE": "true",
         "LLM4AD_RUNTIME_TOKEN": paper_workspace_runtime.paper_workspace_runtime_token(workspace_id),
         "LLM4AD_SKILLS_ROOT": "/app/skills",
-        "LLM4AD_WORKSPACE_NAME": "Research workspace",
         "LLM4AD_WORKSPACE_ROOT": "/workspace/source",
         "SERVER_PORT": "3001",
-        "VITE_IS_PLATFORM": "true",
-        "WORKSPACES_ROOT": "/workspace/source",
     }
     assert containers.kwargs["healthcheck"]["test"] == [
         "CMD-SHELL",
-        "node -e \"fetch('http://127.0.0.1:3001/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))\"",
+        "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:3001/health', timeout=2)\"",
     ]
 
 
@@ -157,8 +160,8 @@ def _reconcile_with(monkeypatch, containers: list[_Removable], *, image_id: str 
 def test_startup_reconcile_replaces_containers_on_a_superseded_image(monkeypatch) -> None:
     """A rebuilt image must reach workspaces nobody has reopened yet.
 
-    The research chat UI is baked into the image, so a container outliving its
-    image keeps serving the old bundles. Recreate-on-session-open alone leaves
+    The agent service is baked into the image, so a container outliving its
+    image keeps executing old code. Recreate-on-session-open alone leaves
     those containers in place until someone happens to open one.
     """
     stale = _Removable("llm4ad-paper-workspace-stale", "sha256:old")
@@ -354,35 +357,81 @@ def test_idle_sweep_returns_zero_when_activity_cannot_be_read(monkeypatch) -> No
 
 def test_runtime_prepares_description_only_workspace_before_start(monkeypatch, tmp_path):
     """The unprivileged runtime can create its home without a source upload."""
-    root = tmp_path / 'new-workspace'
-    source = root / 'source'
+    root = tmp_path / "new-workspace"
+    source = root / "source"
     source.mkdir(parents=True)
     root.chmod(0o755)
     source.chmod(0o755)
 
     class Containers(_Containers):
         def get(self, _name):
-            raise paper_workspace_runtime.NotFound('No container yet')
+            raise paper_workspace_runtime.NotFound("No container yet")
 
         def run(self, *args, **kwargs):
             assert root.stat().st_mode & 0o002
             assert source.stat().st_mode & 0o002
             return super().run(*args, **kwargs)
 
-    client = SimpleNamespace(containers=Containers(), images=SimpleNamespace(get=lambda _name: SimpleNamespace(id='image-id')))
-    monkeypatch.setattr(paper_workspace_runtime, 'get_docker_client', lambda: client)
+    client = SimpleNamespace(
+        containers=Containers(),
+        images=SimpleNamespace(get=lambda _name: SimpleNamespace(id="image-id")),
+    )
+    monkeypatch.setattr(paper_workspace_runtime, "get_docker_client", lambda: client)
+    redis = MagicMock()
+    monkeypatch.setattr(paper_workspace_runtime, "get_sync_redis", lambda: redis)
     spec = paper_workspace_runtime.PaperWorkspaceExecSpec(uuid.uuid4(), uuid.uuid4(), str(root))
     paper_workspace_runtime.ensure_paper_workspace_container(spec)
+    redis.lock.assert_called_once_with(
+        f"llm4ad:paper-runtime:workspace-lock:{spec.workspace_id}",
+        timeout=60,
+        blocking_timeout=30,
+    )
+    redis.lock.return_value.__enter__.assert_called_once()
 
 
 def test_preparing_runtime_paths_preserves_readonly_review_evidence(tmp_path):
     """Only managed writable paths change; immutable reviews stay read-only."""
-    root = tmp_path / 'workspace'
-    evidence = root / '.research/reviews/reviewer.md'
+    root = tmp_path / "workspace"
+    evidence = root / ".research/reviews/reviewer.md"
     evidence.parent.mkdir(parents=True)
-    evidence.write_text('Original review')
+    evidence.write_text("Original review")
     evidence.chmod(0o444)
     paper_workspace_runtime.prepare_paper_workspace_path(root)
-    paper_workspace_runtime.prepare_paper_workspace_path(root / 'source')
-    assert evidence.read_text() == 'Original review'
+    paper_workspace_runtime.prepare_paper_workspace_path(root / "source")
+    assert evidence.read_text() == "Original review"
     assert evidence.stat().st_mode & 0o777 == 0o444
+
+
+def test_bridge_start_preserves_historical_native_data_and_manual_source(monkeypatch, tmp_path):
+    """Changing the service home leaves native resumes and unsaved author files intact."""
+    files = {
+        ".cloudcli/auth.db": b"historical session mapping",
+        ".cloudcli/.claude/projects/project/conversation.jsonl": b'{"uuid":"native-message"}\n',
+        ".agent-bridge/state.sqlite3": b"existing durable bridge state",
+        "source/proposal.md": b"Uncommitted author changes\n",
+    }
+    for relative, content in files.items():
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        path.chmod(0o444)
+
+    class Containers(_Containers):
+        """Create the service without touching its persisted mount."""
+
+        def get(self, _name):
+            raise paper_workspace_runtime.NotFound("No container yet")
+
+    client = SimpleNamespace(
+        containers=Containers(),
+        images=SimpleNamespace(get=lambda _name: SimpleNamespace(id="image-id")),
+    )
+    monkeypatch.setattr(paper_workspace_runtime, "get_docker_client", lambda: client)
+    monkeypatch.setattr(paper_workspace_runtime, "get_sync_redis", lambda: MagicMock())
+    paper_workspace_runtime.ensure_paper_workspace_container(
+        paper_workspace_runtime.PaperWorkspaceExecSpec(uuid.uuid4(), uuid.uuid4(), str(tmp_path)),
+    )
+    for relative, content in files.items():
+        path = tmp_path / relative
+        assert path.read_bytes() == content
+        assert path.stat().st_mode & 0o777 == 0o444

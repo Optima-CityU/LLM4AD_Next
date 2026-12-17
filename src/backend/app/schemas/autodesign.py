@@ -1,5 +1,7 @@
 """Public AutoDesign sessions and the workspace-scoped Agent tool envelope."""
 
+from __future__ import annotations
+
 import uuid
 from datetime import datetime
 from typing import Any, Literal
@@ -12,8 +14,45 @@ from app.schemas.task import TaskResponse
 FileArea = Literal["input", "run", "draft", "references", "analysis"]
 Operation = Literal[
     "context", "rename", "list_files", "read_file", "create_child", "patch_child", "validate", "publish", "start", "stop",
-    "memory_context", "memory_list", "memory_save", "sync_draft",
+    "memory_context", "memory_list", "memory_save", "sync_draft", "results", "record_artifact", "optimize",
 ]
+
+
+class AutoDesignBuildMessage(BaseModel):
+    """One visible message in a saved AutoDesign conversation."""
+
+    id: str
+    created_at: str | None = None
+    turn_id: str | None = None
+    ordinal: int | None = None
+    kind: Literal["text", "error", "tool_result"]
+    role: Literal["user", "assistant"]
+    content: str
+    attachments: list[str] = Field(default_factory=list)
+
+
+class AutoDesignBuildTool(BaseModel):
+    """A saved tool call with its paired result and any child agent activity."""
+
+    id: str
+    created_at: str | None = None
+    turn_id: str | None = None
+    ordinal: int | None = None
+    kind: Literal["tool_use"]
+    name: str
+    input: Any = None
+    output: str | None = None
+    failed: bool = False
+    activity: list[AutoDesignBuildMessage | AutoDesignBuildTool] = Field(default_factory=list)
+
+
+class AutoDesignBuildHistory(BaseModel):
+    """A page of builder messages and the offset of any earlier messages."""
+
+    messages: list[AutoDesignBuildMessage | AutoDesignBuildTool]
+    next_offset: int | None = None
+    inherited: bool = False
+    source_task_id: uuid.UUID | None = None
 
 
 class AutoDesignSessionCreate(BaseModel):
@@ -69,6 +108,8 @@ class AutoDesignTaskContext(BaseModel):
     validation_current: bool = False
     editing_locked: bool = False
     running_task_id: uuid.UUID | None = None
+    studio: dict[str, Any] = Field(default_factory=dict)
+    studio_revision: str = ""
     draft_conflicts: list[str] = Field(default_factory=list)
 
 

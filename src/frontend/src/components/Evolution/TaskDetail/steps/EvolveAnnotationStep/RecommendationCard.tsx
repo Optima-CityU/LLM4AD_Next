@@ -24,7 +24,6 @@ interface RecommendationCardProps {
   onApply?: () => void
   onViewDetail?: () => void
   isApplying?: boolean
-  readOnly?: boolean
 }
 
 const TIER_COLORS: Record<string, string> = {
@@ -55,7 +54,6 @@ export default function RecommendationCard({
   onApply,
   onViewDetail,
   isApplying,
-  readOnly,
 }: RecommendationCardProps) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
@@ -257,7 +255,7 @@ export default function RecommendationCard({
             {t("evolution.evolveAnnotation.viewDetail", "Details")}
           </Button>
         )}
-        {onApply && !readOnly && (
+        {onApply && (
           <Button
             variant="ghost"
             size="sm"

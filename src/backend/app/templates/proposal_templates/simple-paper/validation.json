@@ -1,0 +1,36 @@
+{
+  "status": "passed",
+  "typst_python_version": "0.13.7",
+  "worker_sha256": "ab1717c0d2d741f6005996693751ad1244d7e6269fc73bcdca8b14c35ec14147",
+  "actual_application_worker": true,
+  "network_isolated": true,
+  "ignore_system_fonts": true,
+  "sample": {
+    "pages": 2,
+    "text_markers": [
+      "SimplePaper中文学术排版示例",
+      "模板样例",
+      "数学表达与文内引用",
+      "内容类型",
+      "参考来源",
+      "1bitbool"
+    ],
+    "embedded_fonts": [
+      "name                                 type              encoding         emb sub uni object ID",
+      "------------------------------------ ----------------- ---------------- --- --- --- ---------",
+      "PCVMBP+LibertinusSerif-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes      7  0",
+      "FVMFMF+NotoSerifCJKsc-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     12  0",
+      "CVVVXQ+LibertinusSerif-Bold-Identity-H CID Type 0C       Identity-H       yes yes yes     17  0",
+      "PSSDPD+NotoSerifCJKsc-Bold-Identity-H CID Type 0C       Identity-H       yes yes yes     22  0",
+      "CKNLNY+DejaVuSansMono                CID TrueType      Identity-H       yes yes yes     27  0",
+      "XMAIEJ+NewCMMath-Book-Identity-H     CID Type 0C       Identity-H       yes yes yes     32  0"
+    ]
+  },
+  "warnings": [],
+  "fixture_sha256": {
+    "simplepaper.typ": "d7c9e10b79d5eb32844f0593dc970751842fbe73101ac0a45d2ced7a5427e3bd",
+    "upstream/simplepaper.typ": "d84f37dea47ca38f3a08cd44ab1925415343612f6f0e1c5eaefa30aa6558fcb5",
+    "sample.typ": "45d39380e223a579c28737499f445bd0141c71cc6b45f5f88ad73576504115d4",
+    "markdown.typ": "37b0b8b827ab5f01b3e2e69b21b9a0d9c57d9ded654693d763c334adaf83dfae"
+  }
+}

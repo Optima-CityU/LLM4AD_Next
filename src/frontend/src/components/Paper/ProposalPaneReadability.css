@@ -1,0 +1,179 @@
+.workspace-reading-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workspace-reading-toolbar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.125rem;
+  min-inline-size: 0;
+  max-width: 100%;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.workspace-reading-toolbar .workspace-reading-button {
+  width: auto;
+  height: auto;
+  min-inline-size: 1.5rem;
+  min-block-size: 1.5rem;
+}
+
+.workspace-reading-button[aria-disabled="true"] {
+  opacity: 0.4;
+}
+
+.workspace-reading-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .workspace-reading-toolbar .workspace-reading-button {
+    min-inline-size: 1.75rem;
+    min-block-size: 1.75rem;
+  }
+}
+
+/* Relative sizes follow the browser's base font; these tokens never escape
+   the reading content or resize embedded code/document rendering surfaces. */
+.workspace-reading-content {
+  --workspace-reading-body: calc(1rem * var(--workspace-reading-scale, 1));
+  --workspace-reading-small: max(
+    0.8125rem,
+    calc(var(--workspace-reading-body) - 0.0625rem)
+  );
+  --workspace-reading-meta: max(
+    0.75rem,
+    calc(var(--workspace-reading-body) - 0.1875rem)
+  );
+  --workspace-reading-title: calc(var(--workspace-reading-body) + 0.125rem);
+  --workspace-reading-subtitle: calc(var(--workspace-reading-body) + 0.0625rem);
+  --text-xs: var(--workspace-reading-body);
+  --text-sm: var(--workspace-reading-body);
+  --text-base: var(--workspace-reading-body);
+  --text-lg: var(--workspace-reading-title);
+  --text-xl: calc(var(--workspace-reading-body) + 0.25rem);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--workspace-reading-body);
+  line-height: 1.5;
+}
+
+/* Explicit utility adapters cover the existing rail's compact metadata and
+   title classes without overriding every descendant's font size. */
+.workspace-reading-content :is(.text-\[10px\], .text-\[11px\]) {
+  font-size: var(--workspace-reading-meta);
+  line-height: 1.5;
+}
+
+.workspace-reading-content .text-\[13px\] {
+  font-size: var(--workspace-reading-subtitle);
+  line-height: 1.5;
+}
+
+.workspace-reading-content .text-\[15px\] {
+  font-size: var(--workspace-reading-body);
+  line-height: 1.6;
+}
+
+.workspace-reading-content h2 .text-\[11px\] {
+  font-size: var(--workspace-reading-small);
+  line-height: 1.4;
+}
+
+.workspace-reading-content :is(.text-xs, .text-sm, .text-base) {
+  line-height: 1.5;
+}
+
+.workspace-reading-content :is(button.h-6, button.h-7, button.h-8, button.h-9) {
+  height: auto;
+  min-block-size: 1.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.workspace-reading-content header:has(> h2) {
+  flex-wrap: wrap;
+}
+
+.workspace-reading-content header:has(> h2) > div {
+  flex-shrink: 1;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* The saved timeline has its own fixed rem sizes, so adapt its semantic
+   text roles here instead of changing the shared/full-screen timeline. */
+.workspace-reading-content
+:is(
+  .proposal-progress-date,
+  .proposal-progress-year,
+  .proposal-progress-clock,
+  .proposal-progress-kicker,
+  .proposal-progress-statuses,
+  .proposal-progress-support,
+  .proposal-progress-more > summary
+) {
+  font-size: var(--workspace-reading-meta);
+  line-height: 1.5;
+}
+
+.workspace-reading-content .proposal-progress-day {
+  font-size: calc(var(--workspace-reading-body) + 0.625rem);
+  line-height: 1.1;
+}
+
+.workspace-reading-content .proposal-progress-entry > h3 {
+  font-size: var(--workspace-reading-subtitle);
+  line-height: 1.4;
+}
+
+.workspace-reading-content .proposal-progress-event {
+  --date-column: max(3.25rem, calc(var(--workspace-reading-meta) * 3.25));
+}
+
+.workspace-reading-content .proposal-progress-entry .proposal-progress-prose {
+  font-size: var(--workspace-reading-body);
+  line-height: 1.6;
+}
+
+/* Keep complete stage labels readable as text grows. The route stays an
+   ordered list; its single-row connectors do not describe wrapped rows. */
+@container proposal-action (max-width: 22rem) {
+  .workspace-reading-content .proposal-action-milestones {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 0.75rem;
+  }
+
+  .workspace-reading-content
+    .proposal-action-route
+    .proposal-action-milestones
+    > li::before {
+    content: none;
+  }
+}
+
+@container proposal-action (max-width: 17.5rem) {
+  .workspace-reading-content .proposal-action-milestones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container proposal-action (max-width: 12rem) {
+  .workspace-reading-content .proposal-action-milestones {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

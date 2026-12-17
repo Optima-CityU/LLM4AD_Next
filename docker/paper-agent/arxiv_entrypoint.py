@@ -15,10 +15,12 @@ def _install_coordination() -> None:
     if not redis_url:
         raise RuntimeError("LLM4AD_ARXIV_REDIS_URL is required")
 
+    from arxiv_mcp_server.arxiv_api import GateTimeout
     from redis import Redis
     from redis.asyncio import Redis as AsyncRedis
 
     limiter = RedisArxivRateLimiter(
+        gate_timeout_error=GateTimeout,
         sync_client=Redis.from_url(redis_url, decode_responses=True),
         async_client=AsyncRedis.from_url(redis_url, decode_responses=True),
     )

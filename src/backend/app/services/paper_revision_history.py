@@ -273,6 +273,8 @@ def _files(state: dict) -> dict:
     baseline = {key: context[key] for key in ("baseline", "intake", "analysis") if key in context}
     if baseline:
         _text(files, "outputs/baseline.json", baseline, structured=True)
+    if context.get("paper_metadata"):
+        _text(files, "outputs/paper-metadata.json", context["paper_metadata"], structured=True)
     for review in (context.get("intake") or {}).get("reviewer_sources", []):
         text = review.get("review_markdown")
         identity = review.get("review_id") or review.get("reviewer_id")
@@ -284,9 +286,10 @@ def _files(state: dict) -> dict:
     text = rendered.get("text")
     if not isinstance(text, str):
         text = (context.get("compliance") or {}).get("rendered_text")
-    if isinstance(text, str):
+    pending = rendered.get("needs_assembly") is True
+    if isinstance(text, str) and (text or not pending):
         _text(files, "outputs/rebuttal.md", text)
-    else:
+    if pending or not isinstance(text, str):
         for entry in state.get("rebuttal_entries", []):
             if isinstance(entry.get("response"), str):
                 identity = quote(str(entry.get("id", "entry")), safe="-_.")
@@ -294,6 +297,10 @@ def _files(state: dict) -> dict:
         response = rendered.get("global_response") or {}
         if isinstance(response.get("response"), str):
             _text(files, "outputs/rebuttal/global.md", response["response"])
+    for review_id, response in (context.get("reviewer_responses") or {}).items():
+        if isinstance(response, dict) and isinstance(response.get("text"), str):
+            identity = quote(str(review_id), safe="-_.")
+            _text(files, f"outputs/reviewer-responses/{identity}.md", response["text"])
     if isinstance(context.get("chair_message"), str):
         _text(files, "outputs/ac-summary.md", context["chair_message"])
     actions = {key: rendered[key] for key in ("findings", "open_placeholders") if rendered.get(key)}

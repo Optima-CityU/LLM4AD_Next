@@ -12,7 +12,6 @@ from typing import BinaryIO
 
 import yaml
 from fastapi import HTTPException
-from llm4ad.config import AppConfig
 from loguru import logger
 from pydantic import ValidationError
 from sqlmodel import Session
@@ -21,6 +20,7 @@ from app import models
 from app.core.config import settings
 from app.core.storage import storage
 from app.schemas.project import ProjectPackageImportResponse
+from app.services.evolution_archive_config import unbound_config
 from app.services.project_service import get_project_with_auth
 
 
@@ -93,57 +93,9 @@ def _read_config(root: Path, *, contents: bytes | None = None) -> dict:
     config = yaml.safe_load(contents.decode("utf-8-sig") if contents is not None else (root / "config.yaml").read_text(encoding="utf-8"))
     if not isinstance(config, dict):
         raise ValueError("config.yaml must contain a mapping")
-    # Task parameters are JSON in the database; reject YAML-only values early.
-    config = json.loads(json.dumps(config, allow_nan=False))
-    task_name = config.get("project_name")
-    if not isinstance(task_name, str) or not task_name.strip() or len(task_name) > 255:
-        raise ValueError("project_name must contain 1 to 255 characters")
-    for section in ("planner", "coder", "evaluator", "evolution", "version_control"):
-        if not isinstance(config.get(section), dict):
-            raise ValueError(f"Missing configuration section: {section}")
     if config.get("providers"):
         raise ValueError("Cloud packages must use providers: []; select a platform model after import")
-    for section in ("planner", "coder", "evaluator"):
-        config[section]["provider"] = "default"
-        config[section]["provider_model"] = ""
-    config["providers"] = []
-    config.pop("run_id", None)
-    config["path_resolution"] = "config_dir"
-    parsed = AppConfig.from_dict(config)
-    candidate = root.joinpath(*_relative_path(parsed.version_control.local_path or "").parts)
-    if not parsed.version_control.enabled or not candidate.is_dir():
-        raise ValueError("version_control must enable an included candidate directory")
-    if parsed.evaluator.type == "custom":
-        module = parsed.evaluator.module or ""
-        filename, separator, class_name = module.partition(":")
-        if not separator or not class_name or not filename.endswith(".py"):
-            raise ValueError("Use an included evaluator module such as evaluator.py:Evaluator")
-        if not root.joinpath(*_relative_path(filename).parts).is_file():
-            raise ValueError(f"Evaluator file is missing: {filename}")
-    dataset = parsed.evaluator.dataset
-    if parsed.evaluator.type != "remote" and dataset is not None:
-        if dataset.mode == "files":
-            paths = [root.joinpath(*_relative_path(value).parts) for value in (dataset.files or [])]
-            if not paths or not all(path.is_file() for path in paths):
-                raise ValueError("Configured dataset files are missing from the package")
-        elif dataset.mode == "directory":
-            directory = root if dataset.path == "." else root.joinpath(*_relative_path(dataset.path or "").parts)
-            if not directory.is_dir():
-                raise ValueError("Configured dataset directory is missing from the package")
-            entries = directory.rglob("*") if dataset.recursive else directory.iterdir()
-            if not any(path.is_file() for path in entries):
-                raise ValueError("Configured dataset directory has no files")
-        elif dataset.mode == "glob":
-            pattern = _relative_path(dataset.pattern or "").as_posix()
-            directory = root
-            if dataset.path and dataset.path != ".":
-                directory = root.joinpath(*_relative_path(dataset.path).parts)
-            matches = list(directory.glob(pattern))
-            if not matches:
-                raise ValueError("Dataset pattern does not match any packaged files")
-            if not all(path.is_file() for path in matches):
-                raise ValueError("Dataset pattern must match files, not directories")
-    return config
+    return unbound_config(root, config)[0]
 
 
 def _verify_report(root: Path, files: list[Path]) -> None:

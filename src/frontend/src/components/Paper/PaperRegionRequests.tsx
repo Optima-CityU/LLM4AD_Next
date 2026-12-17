@@ -12,9 +12,15 @@ import { canApplyPaperRegionRequest } from "@/lib/paperRegions"
 function RegionRequest({
   region,
   request,
+  presentation,
+  disabled,
+  onApplied,
 }: {
   region: PaperRegion
   request: PaperRegionRequest
+  presentation?: "chapter"
+  disabled?: boolean
+  onApplied?: () => void
 }) {
   const { t } = useTranslation()
   const context = usePaperRegionWorkbench()
@@ -37,6 +43,7 @@ function RegionRequest({
         action,
         revision: request.base_revision,
       })
+      if (action === "apply") onApplied?.()
     } catch (failure) {
       setError(
         t(
@@ -55,7 +62,13 @@ function RegionRequest({
       data-request-id={request.id}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium">{t("paper.regions.localRequest")}</p>
+        <p className="text-sm font-medium">
+          {t(
+            presentation === "chapter"
+              ? "paper.chapterEditing.requestTitle"
+              : "paper.regions.localRequest",
+          )}
+        </p>
         <Badge variant="outline">
           {t(`paper.regions.states.${request.state}`, {
             defaultValue: request.state,
@@ -93,7 +106,7 @@ function RegionRequest({
           {candidate && (
             <Button
               size="sm"
-              disabled={!applicable || pending}
+              disabled={!applicable || pending || disabled}
               onClick={() => void decide("apply")}
             >
               {t("paper.regions.applySuggestion")}
@@ -126,9 +139,15 @@ function RegionRequest({
 export default function PaperRegionRequests({
   region,
   requests,
+  presentation,
+  disabled,
+  onApplied,
 }: {
   region: PaperRegion
   requests: PaperRegionRequest[]
+  presentation?: "chapter"
+  disabled?: boolean
+  onApplied?: () => void
 }) {
   const { t } = useTranslation()
   const active = requests.filter(
@@ -140,7 +159,14 @@ export default function PaperRegionRequests({
   return (
     <div className="space-y-4">
       {active.map((request) => (
-        <RegionRequest key={request.id} region={region} request={request} />
+        <RegionRequest
+          key={request.id}
+          region={region}
+          request={request}
+          presentation={presentation}
+          disabled={disabled}
+          onApplied={onApplied}
+        />
       ))}
       {history.length > 0 && (
         <details>
@@ -153,6 +179,9 @@ export default function PaperRegionRequests({
                 key={request.id}
                 region={region}
                 request={request}
+                presentation={presentation}
+                disabled={disabled}
+                onApplied={onApplied}
               />
             ))}
           </div>

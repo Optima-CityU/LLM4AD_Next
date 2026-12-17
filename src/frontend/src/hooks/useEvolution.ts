@@ -67,7 +67,7 @@ interface EvolutionContextValue {
   logError: string | null
 
   taskView?: TaskWorkbenchView
-  setTaskView?: (view: TaskWorkbenchView) => void
+  setTaskView?: (view: TaskWorkbenchView, targetId?: string) => void
   taskAgentAvailable?: boolean
 
   // Active tab in InitializedView

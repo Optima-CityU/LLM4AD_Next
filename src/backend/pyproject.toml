@@ -30,6 +30,9 @@ dependencies = [
     "paramiko>=4.0.0",
     "nest-asyncio>=1.6.0",
     "qrcode[pil]>=8.0",
+    # Evaluation image thumbnails are rendered with Pillow; declared directly so
+    # they keep working if qrcode or other transitive users drop it.
+    "pillow>=11.0",
     # AI build (beta): AgentScope core powers the single ReAct agent that runs
     # inside the task-runner container. Core package only — never install
     # agentscope-runtime, whose sandbox spins up its own Docker containers
@@ -40,6 +43,8 @@ dependencies = [
     # Official Typst Python binding: the research runtime's stage bridge uses it
     # to compile-check proposals before publication (see stage_bridge.py).
     "typst>=0.13.0,<0.14.0",
+    # Whole-document output checks must not depend on a transitive PDF parser.
+    "pymupdf>=1.28.0,<1.29",
     # Kept temporarily for lockfile compatibility; the MCP no longer calls the SDK.
     "openreview-py>=2.0,<3.0",
     # WebSocket client for ARL daemon communication

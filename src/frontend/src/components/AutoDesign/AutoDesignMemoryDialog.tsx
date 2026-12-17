@@ -1,14 +1,18 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Brain, Loader2, Settings2 } from "lucide-react"
+import { Brain, ChevronDown, Loader2, Settings2 } from "lucide-react"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-
 import { Llm4AdMemoryService, type TaskResponse } from "@/client"
 import MemoryCardManager from "@/components/Memory/MemoryCardManager"
 import MemoryProviderBindingEditor from "@/components/Memory/MemoryProviderBindingEditor"
 import type { MemoryScope } from "@/components/Memory/types"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import {
   Dialog,
   DialogContent,
@@ -17,18 +21,23 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 export default function AutoDesignMemoryDialog({
   task,
   projectId,
+  open: controlled,
+  onOpenChange,
 }: {
+  open?: boolean
+  onOpenChange?: (value: boolean) => void
   task?: TaskResponse | null
   projectId?: string | null
 }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const [view, setView] = useState<string>()
+  const [internal, setInternal] = useState(false)
+  const open = controlled ?? internal
+  const setOpen = onOpenChange ?? setInternal
+  const [configure, setConfigure] = useState(false)
   const queryClient = useQueryClient()
   const config = useQuery({
     queryKey: ["autodesign-memory", "config"],
@@ -78,104 +87,95 @@ export default function AutoDesignMemoryDialog({
             {t("autodesign.memory.description")}
           </DialogDescription>
         </DialogHeader>
-        <Tabs
-          value={view ?? scopes[0]}
-          onValueChange={setView}
-          className="min-h-0 flex-1 gap-4"
-        >
-          <TabsList className="w-full shrink-0">
-            {scopes.map((scope) => (
-              <TabsTrigger
-                key={scope}
-                value={scope}
-                aria-label={t(`autodesign.memory.scopes.${scope}`)}
-              >
-                <span className="sm:hidden">
-                  {t(`autodesign.memory.shortScopes.${scope}`)}
-                </span>
-                <span className="hidden sm:inline">
-                  {t(`autodesign.memory.scopes.${scope}`)}
-                </span>
-              </TabsTrigger>
-            ))}
-            <TabsTrigger
-              value="settings"
-              aria-label={t("memory.providerBinding.title")}
-              title={t("memory.providerBinding.title")}
-            >
-              <Settings2 />
-              <span className="hidden sm:inline">
-                {t("memory.providerBinding.title")}
-              </span>
-            </TabsTrigger>
-          </TabsList>
-          {scopes.map((scope) => (
-            <TabsContent
-              key={scope}
-              value={scope}
-              className="min-h-0 overflow-y-auto"
-            >
-              {!ready && (
-                <Alert className="mb-4">
-                  <AlertDescription className="flex items-center gap-3">
-                    {loading && <Loader2 className="size-4 animate-spin" />}
-                    {reason}
-                    {failed && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void refresh()}
-                      >
-                        {t("common.retry")}
-                      </Button>
-                    )}
-                    {!loading &&
-                      !failed &&
-                      config.data?.system_runtime_available && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setView("settings")}
-                        >
-                          {t("autodesign.memory.configure")}
-                        </Button>
-                      )}
-                  </AlertDescription>
-                </Alert>
-              )}
-              <MemoryCardManager
-                scope={scope}
-                taskId={scope === "task" ? task?.id : undefined}
-                projectId={resolvedProjectId}
-                title={t(`autodesign.memory.scopes.${scope}`)}
-                description={t("autodesign.memory.cardsDescription")}
-                embedded
-                disabled={!ready}
-                disabledReason={reason}
-                loadEnabled={open && ready}
-                refreshSignal={binding.dataUpdatedAt}
-                promotionProjectId={
-                  scope === "task" ? resolvedProjectId : undefined
-                }
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Collapsible
+            open={configure}
+            onOpenChange={setConfigure}
+            className="border-y"
+          >
+            <CollapsibleTrigger className="group flex w-full items-center gap-2 py-3 text-sm font-medium">
+              <Settings2 size={16} />
+              {t("memory.providerBinding.title")}
+              <ChevronDown
+                size={16}
+                className="ml-auto group-data-[state=open]:rotate-180"
               />
-            </TabsContent>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="pb-2">
+              <MemoryProviderBindingEditor
+                binding={
+                  binding.data
+                    ? {
+                        ...binding.data,
+                        configured: binding.data.configured ?? false,
+                        embedding_locked:
+                          binding.data.embedding_locked ?? false,
+                        message: binding.data.message ?? "",
+                      }
+                    : undefined
+                }
+                onSaved={() => void refresh()}
+              />
+            </CollapsibleContent>
+          </Collapsible>
+          {!ready && (
+            <Alert className="mb-4">
+              <AlertDescription className="flex items-center gap-3">
+                {loading && <Loader2 className="size-4 animate-spin" />}
+                {reason}
+                {failed && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void refresh()}
+                  >
+                    {t("common.retry")}
+                  </Button>
+                )}
+                {!loading &&
+                  !failed &&
+                  config.data?.system_runtime_available && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setConfigure(true)}
+                    >
+                      {t("autodesign.memory.configure")}
+                    </Button>
+                  )}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {scopes.map((scope, i) => (
+            <Collapsible defaultOpen={i === 0} key={scope} className="border-b">
+              <CollapsibleTrigger className="group flex w-full items-center justify-between py-3 text-left text-sm font-medium">
+                {t(`autodesign.memory.scopes.${scope}`)}
+                <ChevronDown
+                  size={16}
+                  className="group-data-[state=open]:rotate-180"
+                />
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pb-3">
+                <MemoryCardManager
+                  scope={scope}
+                  taskId={scope === "task" ? task?.id : undefined}
+                  projectId={resolvedProjectId}
+                  title={t(`autodesign.memory.scopes.${scope}`)}
+                  description={t("autodesign.memory.cardsDescription")}
+                  embedded
+                  disabled={!ready}
+                  disabledReason={reason}
+                  loadEnabled={open && ready}
+                  refreshSignal={binding.dataUpdatedAt}
+                  promotionProjectId={
+                    scope === "task" ? resolvedProjectId : undefined
+                  }
+                />
+              </CollapsibleContent>
+            </Collapsible>
           ))}
-          <TabsContent value="settings" className="min-h-0 overflow-y-auto">
-            <MemoryProviderBindingEditor
-              binding={
-                binding.data
-                  ? {
-                      ...binding.data,
-                      configured: binding.data.configured ?? false,
-                      embedding_locked: binding.data.embedding_locked ?? false,
-                      message: binding.data.message ?? "",
-                    }
-                  : undefined
-              }
-              onSaved={() => void refresh()}
-            />
-          </TabsContent>
-        </Tabs>
+        </div>
       </DialogContent>
     </Dialog>
   )

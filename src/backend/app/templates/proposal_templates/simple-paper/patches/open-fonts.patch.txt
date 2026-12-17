@@ -1,0 +1,64 @@
+--- upstream/simplepaper.typ
++++ simplepaper.typ
+@@ -5,16 +5,16 @@
+   keywords: (),
+   body
+ ) = {
+-  let zh_shusong = ("FZShuSong-Z01", "FZShuSong-Z01S")
+-  let zh_xiaobiansong = ("FZXiaoBiaoSong-B05", "FZXiaoBiaoSong-B05S")
+-  let zh_kai = ("FZKai-Z03", "FZKai-Z03S")
+-  let zh_hei = ("FZHei-B01", "FZHei-B01S")
+-  let zh_fangsong = ("FZFangSong-Z02", "FZFangSong-Z02S")
+-  let en_sans_serif = "Georgia"
+-  let en_serif = "Times New Roman"
+-  let en_typewriter = "Courier New"
+-  let en_code = "Menlo"
+-  // Moidfy the following to change the font.
++  let zh_shusong = ("Noto Serif CJK SC",)
++  let zh_xiaobiansong = ("Noto Serif CJK SC",)
++  let zh_kai = ("Noto Serif CJK SC",)
++  let zh_hei = ("Noto Serif CJK SC",)
++  let zh_fangsong = ("Noto Serif CJK SC",)
++  let en_sans_serif = "Libertinus Serif"
++  let en_serif = "Libertinus Serif"
++  let en_typewriter = "DejaVu Sans Mono"
++  let en_code = "DejaVu Sans Mono"
++  // LLM4AD substitutes licensed offline fonts; see ATTRIBUTION.md.
+   let title-font = (en_serif, ..zh_hei)
+   let author-font = (en_typewriter, ..zh_fangsong)
+   let body-font = (en_serif, ..zh_shusong)
+@@ -34,8 +34,7 @@
+   set text(font: body-font, lang: "zh", region: "cn")
+   set bibliography(style: "gb-7714-2015-numeric")
+   
+-  show heading: it => box(width: 100%)[
+-    #v(0.50em)
++  show heading: it => block(width: 100%, above: 0.50em, below: 0.5em, breakable: false)[
+     #set text(font: heading-font)
+     #if it.numbering != none { counter(heading).display() }
+     #h(0.75em)
+@@ -44,12 +43,9 @@
+ 
+   show heading.where(
+     level: 1
+-  ): it => box(width: 100%)[
+-    #v(0.5em)
++  ): it => block(width: 100%, above: 0.5em, below: 0.75em, breakable: false)[
+     #set align(center)
+-    #set heading(numbering: "一")
+     #it
+-    #v(0.75em)
+   ]
+ 
+   // Title
+@@ -88,8 +84,8 @@
+   set list(indent: 2em)
+   set figure(gap: 0.8cm)
+ 
+-  // 定义空白段，解决首段缩进问题
+-  let blank_par = par()[#text()[#v(0em, weak: true)];#text()[#h(0em)]]
++  // Define a blank paragraph to preserve first-line indentation.
++  let blank_par = par()[#h(0em)]
+ 
+   show figure: it => [
+     #v(12pt)

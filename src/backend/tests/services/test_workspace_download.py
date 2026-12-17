@@ -153,20 +153,26 @@ def test_workspace_download_endpoint_requires_authentication(
     assert response.status_code == 401
 
 
+@pytest.fixture
+def workspace_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep both native and container paths isolated from real workspaces."""
+    monkeypatch.setattr(settings, "HOST_PROJECT_HOME", str(tmp_path))
+    monkeypatch.setattr(settings, "DOCKER_PROJECT_HOME", str(tmp_path))
+    return tmp_path
+
+
 def test_workspace_download_endpoint_returns_authorized_workspace_zip(
     client: TestClient,
     db: Session,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    workspace_home: Path,
 ):
     user = create_random_user(db)
     task = _create_task_for_user(db, user.id)
 
-    workspace = _workspace_path(tmp_path, user.id, task.id)
+    workspace = _workspace_path(workspace_home, user.id, task.id)
     workspace.mkdir(parents=True)
     (workspace / "main.py").write_text("print('ok')\n")
     (workspace / "run.log").write_text("keep this\n")
-    monkeypatch.setattr(settings, "DOCKER_PROJECT_HOME", str(tmp_path))
 
     response = client.get(
         f"{settings.API_V1_STR}/llm4ad/tasks/{task.id}/workspace/download",
@@ -189,8 +195,7 @@ def test_workspace_download_endpoint_returns_authorized_workspace_zip(
 def test_workspace_download_endpoint_names_child_version_without_task_id(
     client: TestClient,
     db: Session,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    workspace_home: Path,
 ):
     user = create_random_user(db)
     root = _create_task_for_user(
@@ -214,10 +219,9 @@ def test_workspace_download_endpoint_names_child_version_without_task_id(
     db.commit()
     db.refresh(child)
 
-    workspace = _workspace_path(tmp_path, user.id, child.id)
+    workspace = _workspace_path(workspace_home, user.id, child.id)
     workspace.mkdir(parents=True)
     (workspace / "main.py").write_text("print('child')\n")
-    monkeypatch.setattr(settings, "DOCKER_PROJECT_HOME", str(tmp_path))
 
     response = client.get(
         f"{settings.API_V1_STR}/llm4ad/tasks/{child.id}/workspace/download",
@@ -239,16 +243,14 @@ def test_workspace_download_endpoint_names_child_version_without_task_id(
 def test_workspace_download_endpoint_does_not_use_legacy_task_root(
     client: TestClient,
     db: Session,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    workspace_home: Path,
 ):
     user = create_random_user(db)
     task = _create_task_for_user(db, user.id)
 
-    legacy_workspace = tmp_path / str(task.id)
+    legacy_workspace = workspace_home / str(task.id)
     legacy_workspace.mkdir()
     (legacy_workspace / "wrong.txt").write_text("must not be downloaded\n")
-    monkeypatch.setattr(settings, "DOCKER_PROJECT_HOME", str(tmp_path))
 
     response = client.get(
         f"{settings.API_V1_STR}/llm4ad/tasks/{task.id}/workspace/download",
@@ -262,8 +264,7 @@ def test_workspace_download_endpoint_does_not_use_legacy_task_root(
 def test_workspace_download_endpoint_superuser_downloads_task_owner_workspace(
     client: TestClient,
     db: Session,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    workspace_home: Path,
 ):
     owner = create_random_user(db)
     task = _create_task_for_user(db, owner.id)
@@ -273,14 +274,13 @@ def test_workspace_download_endpoint_superuser_downloads_task_owner_workspace(
     db.commit()
     db.refresh(admin)
 
-    owner_workspace = _workspace_path(tmp_path, owner.id, task.id)
+    owner_workspace = _workspace_path(workspace_home, owner.id, task.id)
     owner_workspace.mkdir(parents=True)
     (owner_workspace / "owner.txt").write_text("owner workspace\n")
 
-    admin_workspace = _workspace_path(tmp_path, admin.id, task.id)
+    admin_workspace = _workspace_path(workspace_home, admin.id, task.id)
     admin_workspace.mkdir(parents=True)
     (admin_workspace / "admin.txt").write_text("admin workspace\n")
-    monkeypatch.setattr(settings, "DOCKER_PROJECT_HOME", str(tmp_path))
 
     response = client.get(
         f"{settings.API_V1_STR}/llm4ad/tasks/{task.id}/workspace/download",
@@ -295,16 +295,14 @@ def test_workspace_download_endpoint_superuser_downloads_task_owner_workspace(
 def test_workspace_download_endpoint_rejects_other_users(
     client: TestClient,
     db: Session,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    workspace_home: Path,
 ):
     owner = create_random_user(db)
     task = _create_task_for_user(db, owner.id)
 
-    workspace = _workspace_path(tmp_path, owner.id, task.id)
+    workspace = _workspace_path(workspace_home, owner.id, task.id)
     workspace.mkdir(parents=True)
     (workspace / "main.py").write_text("print('ok')\n")
-    monkeypatch.setattr(settings, "DOCKER_PROJECT_HOME", str(tmp_path))
 
     other_user = create_random_user(db)
 

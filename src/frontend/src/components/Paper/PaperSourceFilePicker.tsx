@@ -20,7 +20,7 @@ import {
 import { cn } from "@/lib/utils"
 
 const REFERENCE_FILES =
-  ".typ,.md,.markdown,.tex,.bib,.txt,.csv,.json,.yaml,.yml,.png,.jpg,.jpeg,.pdf,.svg,.zip,.tar,.tar.gz,.tgz"
+  ".typ,.md,.markdown,.tex,.bib,.txt,.csv,.json,.yaml,.yml,.toml,.csl,.png,.jpg,.jpeg,.pdf,.svg,.zip,.tar,.tar.gz,.tgz"
 const SOURCE_FILES = `${REFERENCE_FILES},.bst,.cls,.sty,.eps`
 
 type FileSelection = {
@@ -166,17 +166,29 @@ export function PaperSourceUploadDialog({
   setFiles,
   pending,
   onUpload,
+  onCloseAutoFocus,
 }: FileSelection & {
   open: boolean
   onOpenChange: (open: boolean) => void
   pending: boolean
   onUpload: () => void
+  onCloseAutoFocus?: () => void
 }) {
   const { t } = useTranslation()
   const context = purpose === "project_context"
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="min-w-0 sm:max-w-2xl">
+      <DialogContent
+        className="min-w-0 sm:max-w-2xl"
+        onCloseAutoFocus={
+          onCloseAutoFocus
+            ? (event) => {
+                event.preventDefault()
+                requestAnimationFrame(onCloseAutoFocus)
+              }
+            : undefined
+        }
+      >
         <DialogHeader>
           <DialogTitle>
             {t(

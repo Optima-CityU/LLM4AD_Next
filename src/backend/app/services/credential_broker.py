@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import secrets
 import uuid
+from typing import Literal
 
 from loguru import logger
 
@@ -67,6 +68,7 @@ def issue_token(
     session_id: str | None = None,
     token: str | None = None,
     upstream_url_template: str = "",
+    retry_owner: Literal["proxy", "client"] = "proxy",
 ) -> str:
     """发放一次性代理 token，并把加密后的真实凭据写入 Redis。
 
@@ -87,6 +89,8 @@ def issue_token(
             派生的 token 反复登记以续期；缺省时随机生成。
         upstream_url_template: Verified builtin URL template for renewing access
             tokens after a remote evaluator has been offline for a long time.
+        retry_owner: Server-selected owner of bounded model request retries.
+            Legacy tokens leave ownership with the proxy.
 
     Returns:
         生成的代理 token（URL-safe 随机串，或调用方指定的值）。
@@ -108,6 +112,8 @@ def issue_token(
         payload["session_id"] = session_id
     if upstream_url_template:
         payload["upstream_url_template"] = upstream_url_template
+    if retry_owner == "client":
+        payload["retry_owner"] = retry_owner
     blob = encrypt_secret(json.dumps(payload))
     r = get_sync_redis()
     pipe = r.pipeline()

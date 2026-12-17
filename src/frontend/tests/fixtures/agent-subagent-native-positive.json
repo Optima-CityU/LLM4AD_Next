@@ -1,0 +1,1852 @@
+{
+  "session_id": "session-001",
+  "history_revision": 0,
+  "cursor": 0,
+  "has_more": false,
+  "messages": [
+    {
+      "id": "identity-001",
+      "ordinal": 1,
+      "role": "user",
+      "kind": "text",
+      "native_message_id": "identity-001",
+      "content": "Synthetic text 001."
+    },
+    {
+      "id": "identity-002",
+      "ordinal": 2,
+      "role": "assistant",
+      "kind": "error",
+      "native_message_id": "identity-002",
+      "content": "Synthetic error 002."
+    },
+    {
+      "id": "identity-003",
+      "ordinal": 3,
+      "turn_id": "identity-003",
+      "role": "user",
+      "native_message_id": "identity-004",
+      "content": "Synthetic user 003."
+    },
+    {
+      "id": "identity-005",
+      "ordinal": 5,
+      "turn_id": "identity-003",
+      "role": "assistant",
+      "kind": "error",
+      "content": "Synthetic error 004."
+    },
+    {
+      "id": "identity-006",
+      "ordinal": 6,
+      "turn_id": "identity-006",
+      "role": "user",
+      "native_message_id": "identity-007",
+      "content": "Synthetic user 005."
+    },
+    {
+      "id": "identity-008",
+      "ordinal": 7,
+      "turn_id": "identity-006",
+      "role": "assistant",
+      "kind": "text",
+      "native_message_id": "identity-009",
+      "content": "Synthetic text 006."
+    },
+    {
+      "id": "identity-010",
+      "ordinal": 57,
+      "turn_id": "identity-006",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "Skill",
+      "tool_use_id": "identity-010",
+      "input": {
+        "example": "Synthetic argument for call 001."
+      },
+      "content": "Synthetic output for call 001.\nSynthetic output for call 001.\nSynthetic output for call 001.\nSynthetic output for call 001.\nSynthetic output for call 001.\nSynthetic output for call 001.\nSynthetic output for call 001.\nSynthetic output for call 001.\nSynthetic output for call 001.\nSynthetic output for call 001.\nSynthetic output for call 001.\nSynthetic output for call 001.\n"
+    },
+    {
+      "id": "identity-011",
+      "ordinal": 59,
+      "turn_id": "identity-006",
+      "role": "assistant",
+      "kind": "text",
+      "native_message_id": "identity-012",
+      "content": "Synthetic text 008."
+    },
+    {
+      "id": "identity-013",
+      "ordinal": 103,
+      "turn_id": "identity-006",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "Skill",
+      "tool_use_id": "identity-013",
+      "input": {
+        "example": "Synthetic argument for call 002."
+      },
+      "content": "Synthetic output for call 002.\nSynthetic output for call 002.\nSynthetic output for call 002.\nSynthetic output for call 002.\nSynthetic output for call 002.\nSynthetic output for call 002.\nSynthetic output for call 002.\nSynthetic output for call 002.\nSynthetic output for call 002.\nSynthetic output for call 002.\nSynthetic output for call 002.\nSynthetic output for call 002.\n"
+    },
+    {
+      "id": "identity-014",
+      "ordinal": 105,
+      "turn_id": "identity-006",
+      "role": "assistant",
+      "kind": "text",
+      "native_message_id": "identity-015",
+      "content": "Synthetic text 010."
+    },
+    {
+      "id": "identity-016",
+      "ordinal": 150,
+      "turn_id": "identity-006",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_001",
+      "tool_use_id": "identity-016",
+      "input": {
+        "example": "Synthetic argument for call 003."
+      },
+      "content": "Synthetic output for call 003.\nSynthetic output for call 003.\nSynthetic output for call 003.\nSynthetic output for call 003.\nSynthetic output for call 003.\nSynthetic output for call 003.\nSynthetic output for call 003.\nSynthetic output for call 003.\nSynthetic output for call 003.\nSynthetic output for call 003.\nSynthetic output for call 003.\nSynthetic output for call 003.\n"
+    },
+    {
+      "id": "identity-017",
+      "ordinal": 151,
+      "turn_id": "identity-006",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_002",
+      "tool_use_id": "identity-017",
+      "input": {
+        "example": "Synthetic argument for call 004."
+      },
+      "content": "Synthetic output for call 004.\nSynthetic output for call 004.\nSynthetic output for call 004.\nSynthetic output for call 004.\nSynthetic output for call 004.\nSynthetic output for call 004.\nSynthetic output for call 004.\nSynthetic output for call 004.\nSynthetic output for call 004.\nSynthetic output for call 004.\nSynthetic output for call 004.\nSynthetic output for call 004.\n"
+    },
+    {
+      "id": "identity-018",
+      "ordinal": 152,
+      "turn_id": "identity-006",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "Read",
+      "tool_use_id": "identity-018",
+      "input": {
+        "example": "Synthetic argument for call 005."
+      },
+      "content": "Synthetic output for call 005.\nSynthetic output for call 005.\nSynthetic output for call 005.\nSynthetic output for call 005.\nSynthetic output for call 005.\nSynthetic output for call 005.\nSynthetic output for call 005.\nSynthetic output for call 005.\nSynthetic output for call 005.\nSynthetic output for call 005.\nSynthetic output for call 005.\nSynthetic output for call 005.\n"
+    },
+    {
+      "id": "identity-019",
+      "ordinal": 153,
+      "turn_id": "identity-006",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "Glob",
+      "tool_use_id": "identity-019",
+      "input": {
+        "example": "Synthetic argument for call 006."
+      },
+      "content": "Synthetic output for call 006.\nSynthetic output for call 006.\nSynthetic output for call 006.\nSynthetic output for call 006.\nSynthetic output for call 006.\nSynthetic output for call 006.\nSynthetic output for call 006.\nSynthetic output for call 006.\nSynthetic output for call 006.\nSynthetic output for call 006.\nSynthetic output for call 006.\nSynthetic output for call 006.\n"
+    },
+    {
+      "id": "identity-020",
+      "ordinal": 158,
+      "turn_id": "identity-006",
+      "role": "assistant",
+      "kind": "error",
+      "content": "Synthetic error 015."
+    },
+    {
+      "id": "identity-021",
+      "ordinal": 159,
+      "turn_id": "identity-021",
+      "role": "user",
+      "native_message_id": "identity-022",
+      "content": "Synthetic user 016."
+    },
+    {
+      "id": "identity-023",
+      "ordinal": 161,
+      "turn_id": "identity-021",
+      "role": "assistant",
+      "kind": "error",
+      "content": "Synthetic error 017."
+    },
+    {
+      "id": "identity-024",
+      "ordinal": 162,
+      "turn_id": "identity-024",
+      "role": "user",
+      "native_message_id": "identity-025",
+      "content": "Synthetic user 018."
+    },
+    {
+      "id": "identity-026",
+      "ordinal": 163,
+      "turn_id": "identity-024",
+      "role": "assistant",
+      "kind": "thinking",
+      "native_message_id": "identity-027",
+      "content": "Synthetic thinking 019."
+    },
+    {
+      "id": "identity-028",
+      "ordinal": 828,
+      "turn_id": "identity-024",
+      "role": "assistant",
+      "kind": "text",
+      "native_message_id": "identity-029",
+      "content": "Synthetic text 020."
+    },
+    {
+      "id": "identity-030",
+      "ordinal": 850,
+      "turn_id": "identity-024",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "Read",
+      "tool_use_id": "identity-030",
+      "input": {
+        "example": "Synthetic argument for call 007."
+      },
+      "content": "Synthetic output for call 007.\nSynthetic output for call 007.\nSynthetic output for call 007.\nSynthetic output for call 007.\nSynthetic output for call 007.\nSynthetic output for call 007.\nSynthetic output for call 007.\nSynthetic output for call 007.\nSynthetic output for call 007.\nSynthetic output for call 007.\nSynthetic output for call 007.\nSynthetic output for call 007.\n"
+    },
+    {
+      "id": "identity-031",
+      "ordinal": 851,
+      "turn_id": "identity-024",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "Read",
+      "tool_use_id": "identity-031",
+      "input": {
+        "example": "Synthetic argument for call 008."
+      },
+      "content": "Synthetic output for call 008.\nSynthetic output for call 008.\nSynthetic output for call 008.\nSynthetic output for call 008.\nSynthetic output for call 008.\nSynthetic output for call 008.\nSynthetic output for call 008.\nSynthetic output for call 008.\nSynthetic output for call 008.\nSynthetic output for call 008.\nSynthetic output for call 008.\nSynthetic output for call 008.\n"
+    },
+    {
+      "id": "identity-032",
+      "ordinal": 852,
+      "turn_id": "identity-024",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "Read",
+      "tool_use_id": "identity-032",
+      "input": {
+        "example": "Synthetic argument for call 009."
+      },
+      "content": "Synthetic output for call 009.\nSynthetic output for call 009.\nSynthetic output for call 009.\nSynthetic output for call 009.\nSynthetic output for call 009.\nSynthetic output for call 009.\nSynthetic output for call 009.\nSynthetic output for call 009.\nSynthetic output for call 009.\nSynthetic output for call 009.\nSynthetic output for call 009.\nSynthetic output for call 009.\n"
+    },
+    {
+      "id": "identity-033",
+      "ordinal": 853,
+      "turn_id": "identity-024",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "Read",
+      "tool_use_id": "identity-033",
+      "input": {
+        "example": "Synthetic argument for call 010."
+      },
+      "content": "Synthetic output for call 010.\nSynthetic output for call 010.\nSynthetic output for call 010.\nSynthetic output for call 010.\nSynthetic output for call 010.\nSynthetic output for call 010.\nSynthetic output for call 010.\nSynthetic output for call 010.\nSynthetic output for call 010.\nSynthetic output for call 010.\nSynthetic output for call 010.\nSynthetic output for call 010.\n"
+    },
+    {
+      "id": "identity-034",
+      "ordinal": 854,
+      "turn_id": "identity-024",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "Glob",
+      "tool_use_id": "identity-034",
+      "input": {
+        "example": "Synthetic argument for call 011."
+      },
+      "content": "Synthetic output for call 011.\nSynthetic output for call 011.\nSynthetic output for call 011.\nSynthetic output for call 011.\nSynthetic output for call 011.\nSynthetic output for call 011.\nSynthetic output for call 011.\nSynthetic output for call 011.\nSynthetic output for call 011.\nSynthetic output for call 011.\nSynthetic output for call 011.\nSynthetic output for call 011.\n"
+    },
+    {
+      "id": "identity-035",
+      "ordinal": 860,
+      "turn_id": "identity-024",
+      "role": "assistant",
+      "kind": "error",
+      "content": "Synthetic error 026."
+    },
+    {
+      "id": "identity-036",
+      "ordinal": 861,
+      "turn_id": "identity-036",
+      "role": "user",
+      "native_message_id": "identity-037",
+      "content": "Synthetic user 027."
+    },
+    {
+      "id": "identity-038",
+      "ordinal": 862,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "thinking",
+      "native_message_id": "identity-039",
+      "content": "Synthetic thinking 028."
+    },
+    {
+      "id": "identity-040",
+      "ordinal": 2198,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "text",
+      "native_message_id": "identity-041",
+      "content": "Synthetic text 029."
+    },
+    {
+      "id": "identity-042",
+      "ordinal": 2214,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_003",
+      "tool_use_id": "identity-042",
+      "input": {
+        "example": "Synthetic argument for call 012."
+      },
+      "content": "Synthetic output for call 012.\nSynthetic output for call 012.\nSynthetic output for call 012.\nSynthetic output for call 012.\nSynthetic output for call 012.\nSynthetic output for call 012.\nSynthetic output for call 012.\nSynthetic output for call 012.\nSynthetic output for call 012.\nSynthetic output for call 012.\nSynthetic output for call 012.\nSynthetic output for call 012.\n"
+    },
+    {
+      "id": "identity-043",
+      "ordinal": 2215,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "TodoWrite",
+      "tool_use_id": "identity-043",
+      "input": {
+        "example": "Synthetic argument for call 013."
+      },
+      "content": "Synthetic output for call 013.\nSynthetic output for call 013.\nSynthetic output for call 013.\nSynthetic output for call 013.\nSynthetic output for call 013.\nSynthetic output for call 013.\nSynthetic output for call 013.\nSynthetic output for call 013.\nSynthetic output for call 013.\nSynthetic output for call 013.\nSynthetic output for call 013.\nSynthetic output for call 013.\n"
+    },
+    {
+      "id": "identity-044",
+      "ordinal": 2216,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "Agent",
+      "tool_use_id": "identity-044",
+      "input": {
+        "example": "Synthetic argument for call 014."
+      },
+      "content": "{\"agentId\": \"identity-047\", \"agentType\": \"synthetic-reference-check\", \"status\": \"completed\", \"prompt\": \"Synthetic launch prompt for task 1. No original user request is included.\", \"content\": [{\"type\": \"text\", \"text\": \"# Synthetic final result 1\\n\\nThis is synthetic completed subagent output for fixture task 1.\\n\\n- Synthetic evidence A\\n- Synthetic evidence B\"}], \"totalToolUseCount\": 46, \"totalDurationMs\": 264504, \"totalTokens\": 74536}"
+    },
+    {
+      "id": "identity-045",
+      "ordinal": 2217,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "Agent",
+      "tool_use_id": "identity-045",
+      "input": {
+        "example": "Synthetic argument for call 015."
+      },
+      "content": "{\"agentId\": \"identity-049\", \"agentType\": \"synthetic-reference-check\", \"status\": \"completed\", \"prompt\": \"Synthetic launch prompt for task 2. No original user request is included.\", \"content\": [{\"type\": \"text\", \"text\": \"# Synthetic final result 2\\n\\nThis is synthetic completed subagent output for fixture task 2.\\n\\n- Synthetic evidence A\\n- Synthetic evidence B\"}], \"totalToolUseCount\": 51, \"totalDurationMs\": 274443, \"totalTokens\": 61599}"
+    },
+    {
+      "id": "identity-046",
+      "ordinal": 2220,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "agent",
+      "status": "completed",
+      "task_id": "identity-047",
+      "content": "Synthetic agent 034."
+    },
+    {
+      "id": "identity-048",
+      "ordinal": 2221,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "agent",
+      "status": "completed",
+      "task_id": "identity-049",
+      "content": "Synthetic agent 035."
+    },
+    {
+      "id": "identity-050",
+      "ordinal": 2223,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_001",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-050",
+      "input": {
+        "example": "Synthetic argument for call 016."
+      },
+      "content": "Synthetic output for call 016.\nSynthetic output for call 016.\nSynthetic output for call 016.\nSynthetic output for call 016.\nSynthetic output for call 016.\nSynthetic output for call 016.\nSynthetic output for call 016.\nSynthetic output for call 016.\nSynthetic output for call 016.\nSynthetic output for call 016.\nSynthetic output for call 016.\nSynthetic output for call 016.\n"
+    },
+    {
+      "id": "identity-051",
+      "ordinal": 2225,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_002",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-051",
+      "input": {
+        "example": "Synthetic argument for call 017."
+      },
+      "content": "Synthetic output for call 017.\nSynthetic output for call 017.\nSynthetic output for call 017.\nSynthetic output for call 017.\nSynthetic output for call 017.\nSynthetic output for call 017.\nSynthetic output for call 017.\nSynthetic output for call 017.\nSynthetic output for call 017.\nSynthetic output for call 017.\nSynthetic output for call 017.\nSynthetic output for call 017.\n"
+    },
+    {
+      "id": "identity-052",
+      "ordinal": 2227,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-052",
+      "input": {
+        "example": "Synthetic argument for call 018."
+      },
+      "content": "Synthetic output for call 018.\nSynthetic output for call 018.\nSynthetic output for call 018.\nSynthetic output for call 018.\nSynthetic output for call 018.\nSynthetic output for call 018.\nSynthetic output for call 018.\nSynthetic output for call 018.\nSynthetic output for call 018.\nSynthetic output for call 018.\nSynthetic output for call 018.\nSynthetic output for call 018.\n"
+    },
+    {
+      "id": "identity-053",
+      "ordinal": 2229,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-053",
+      "input": {
+        "example": "Synthetic argument for call 019."
+      },
+      "content": "Synthetic output for call 019.\nSynthetic output for call 019.\nSynthetic output for call 019.\nSynthetic output for call 019.\nSynthetic output for call 019.\nSynthetic output for call 019.\nSynthetic output for call 019.\nSynthetic output for call 019.\nSynthetic output for call 019.\nSynthetic output for call 019.\nSynthetic output for call 019.\nSynthetic output for call 019.\n"
+    },
+    {
+      "id": "identity-054",
+      "ordinal": 2233,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_001",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-054",
+      "input": {
+        "example": "Synthetic argument for call 020."
+      },
+      "content": "Synthetic output for call 020.\nSynthetic output for call 020.\nSynthetic output for call 020.\nSynthetic output for call 020.\nSynthetic output for call 020.\nSynthetic output for call 020.\nSynthetic output for call 020.\nSynthetic output for call 020.\nSynthetic output for call 020.\nSynthetic output for call 020.\nSynthetic output for call 020.\nSynthetic output for call 020.\n"
+    },
+    {
+      "id": "identity-055",
+      "ordinal": 2235,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_002",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-055",
+      "input": {
+        "example": "Synthetic argument for call 021."
+      },
+      "content": "Synthetic output for call 021.\nSynthetic output for call 021.\nSynthetic output for call 021.\nSynthetic output for call 021.\nSynthetic output for call 021.\nSynthetic output for call 021.\nSynthetic output for call 021.\nSynthetic output for call 021.\nSynthetic output for call 021.\nSynthetic output for call 021.\nSynthetic output for call 021.\nSynthetic output for call 021.\n"
+    },
+    {
+      "id": "identity-056",
+      "ordinal": 2237,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-056",
+      "input": {
+        "example": "Synthetic argument for call 022."
+      },
+      "content": "Synthetic output for call 022.\nSynthetic output for call 022.\nSynthetic output for call 022.\nSynthetic output for call 022.\nSynthetic output for call 022.\nSynthetic output for call 022.\nSynthetic output for call 022.\nSynthetic output for call 022.\nSynthetic output for call 022.\nSynthetic output for call 022.\nSynthetic output for call 022.\nSynthetic output for call 022.\n"
+    },
+    {
+      "id": "identity-057",
+      "ordinal": 2239,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-057",
+      "input": {
+        "example": "Synthetic argument for call 023."
+      },
+      "content": "Synthetic output for call 023.\nSynthetic output for call 023.\nSynthetic output for call 023.\nSynthetic output for call 023.\nSynthetic output for call 023.\nSynthetic output for call 023.\nSynthetic output for call 023.\nSynthetic output for call 023.\nSynthetic output for call 023.\nSynthetic output for call 023.\nSynthetic output for call 023.\nSynthetic output for call 023.\n"
+    },
+    {
+      "id": "identity-058",
+      "ordinal": 2247,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-058",
+      "input": {
+        "example": "Synthetic argument for call 024."
+      },
+      "content": "Synthetic output for call 024.\nSynthetic output for call 024.\nSynthetic output for call 024.\nSynthetic output for call 024.\nSynthetic output for call 024.\nSynthetic output for call 024.\nSynthetic output for call 024.\nSynthetic output for call 024.\nSynthetic output for call 024.\nSynthetic output for call 024.\nSynthetic output for call 024.\nSynthetic output for call 024.\n"
+    },
+    {
+      "id": "identity-059",
+      "ordinal": 2249,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-059",
+      "input": {
+        "example": "Synthetic argument for call 025."
+      },
+      "content": "Synthetic output for call 025.\nSynthetic output for call 025.\nSynthetic output for call 025.\nSynthetic output for call 025.\nSynthetic output for call 025.\nSynthetic output for call 025.\nSynthetic output for call 025.\nSynthetic output for call 025.\nSynthetic output for call 025.\nSynthetic output for call 025.\nSynthetic output for call 025.\nSynthetic output for call 025.\n"
+    },
+    {
+      "id": "identity-060",
+      "ordinal": 2251,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-060",
+      "input": {
+        "example": "Synthetic argument for call 026."
+      },
+      "content": "Synthetic output for call 026.\nSynthetic output for call 026.\nSynthetic output for call 026.\nSynthetic output for call 026.\nSynthetic output for call 026.\nSynthetic output for call 026.\nSynthetic output for call 026.\nSynthetic output for call 026.\nSynthetic output for call 026.\nSynthetic output for call 026.\nSynthetic output for call 026.\nSynthetic output for call 026.\n"
+    },
+    {
+      "id": "identity-061",
+      "ordinal": 2253,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-061",
+      "input": {
+        "example": "Synthetic argument for call 027."
+      },
+      "content": "Synthetic output for call 027.\nSynthetic output for call 027.\nSynthetic output for call 027.\nSynthetic output for call 027.\nSynthetic output for call 027.\nSynthetic output for call 027.\nSynthetic output for call 027.\nSynthetic output for call 027.\nSynthetic output for call 027.\nSynthetic output for call 027.\nSynthetic output for call 027.\nSynthetic output for call 027.\n"
+    },
+    {
+      "id": "identity-062",
+      "ordinal": 2255,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-062",
+      "input": {
+        "example": "Synthetic argument for call 028."
+      },
+      "content": "Synthetic output for call 028.\nSynthetic output for call 028.\nSynthetic output for call 028.\nSynthetic output for call 028.\nSynthetic output for call 028.\nSynthetic output for call 028.\nSynthetic output for call 028.\nSynthetic output for call 028.\nSynthetic output for call 028.\nSynthetic output for call 028.\nSynthetic output for call 028.\nSynthetic output for call 028.\n"
+    },
+    {
+      "id": "identity-063",
+      "ordinal": 2257,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-063",
+      "input": {
+        "example": "Synthetic argument for call 029."
+      },
+      "content": "Synthetic output for call 029.\nSynthetic output for call 029.\nSynthetic output for call 029.\nSynthetic output for call 029.\nSynthetic output for call 029.\nSynthetic output for call 029.\nSynthetic output for call 029.\nSynthetic output for call 029.\nSynthetic output for call 029.\nSynthetic output for call 029.\nSynthetic output for call 029.\nSynthetic output for call 029.\n"
+    },
+    {
+      "id": "identity-064",
+      "ordinal": 2259,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-064",
+      "input": {
+        "example": "Synthetic argument for call 030."
+      },
+      "content": "Synthetic output for call 030.\nSynthetic output for call 030.\nSynthetic output for call 030.\nSynthetic output for call 030.\nSynthetic output for call 030.\nSynthetic output for call 030.\nSynthetic output for call 030.\nSynthetic output for call 030.\nSynthetic output for call 030.\nSynthetic output for call 030.\nSynthetic output for call 030.\nSynthetic output for call 030.\n"
+    },
+    {
+      "id": "identity-065",
+      "ordinal": 2261,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-065",
+      "input": {
+        "example": "Synthetic argument for call 031."
+      },
+      "content": "Synthetic output for call 031.\nSynthetic output for call 031.\nSynthetic output for call 031.\nSynthetic output for call 031.\nSynthetic output for call 031.\nSynthetic output for call 031.\nSynthetic output for call 031.\nSynthetic output for call 031.\nSynthetic output for call 031.\nSynthetic output for call 031.\nSynthetic output for call 031.\nSynthetic output for call 031.\n"
+    },
+    {
+      "id": "identity-066",
+      "ordinal": 2263,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-066",
+      "input": {
+        "example": "Synthetic argument for call 032."
+      },
+      "content": "Synthetic output for call 032.\nSynthetic output for call 032.\nSynthetic output for call 032.\nSynthetic output for call 032.\nSynthetic output for call 032.\nSynthetic output for call 032.\nSynthetic output for call 032.\nSynthetic output for call 032.\nSynthetic output for call 032.\nSynthetic output for call 032.\nSynthetic output for call 032.\nSynthetic output for call 032.\n"
+    },
+    {
+      "id": "identity-067",
+      "ordinal": 2265,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-067",
+      "input": {
+        "example": "Synthetic argument for call 033."
+      },
+      "content": "Synthetic output for call 033.\nSynthetic output for call 033.\nSynthetic output for call 033.\nSynthetic output for call 033.\nSynthetic output for call 033.\nSynthetic output for call 033.\nSynthetic output for call 033.\nSynthetic output for call 033.\nSynthetic output for call 033.\nSynthetic output for call 033.\nSynthetic output for call 033.\nSynthetic output for call 033.\n"
+    },
+    {
+      "id": "identity-068",
+      "ordinal": 2267,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-068",
+      "input": {
+        "example": "Synthetic argument for call 034."
+      },
+      "content": "Synthetic output for call 034.\nSynthetic output for call 034.\nSynthetic output for call 034.\nSynthetic output for call 034.\nSynthetic output for call 034.\nSynthetic output for call 034.\nSynthetic output for call 034.\nSynthetic output for call 034.\nSynthetic output for call 034.\nSynthetic output for call 034.\nSynthetic output for call 034.\nSynthetic output for call 034.\n"
+    },
+    {
+      "id": "identity-069",
+      "ordinal": 2269,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-069",
+      "input": {
+        "example": "Synthetic argument for call 035."
+      },
+      "content": "Synthetic output for call 035.\nSynthetic output for call 035.\nSynthetic output for call 035.\nSynthetic output for call 035.\nSynthetic output for call 035.\nSynthetic output for call 035.\nSynthetic output for call 035.\nSynthetic output for call 035.\nSynthetic output for call 035.\nSynthetic output for call 035.\nSynthetic output for call 035.\nSynthetic output for call 035.\n"
+    },
+    {
+      "id": "identity-070",
+      "ordinal": 2283,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-070",
+      "input": {
+        "example": "Synthetic argument for call 036."
+      },
+      "content": "Synthetic output for call 036.\nSynthetic output for call 036.\nSynthetic output for call 036.\nSynthetic output for call 036.\nSynthetic output for call 036.\nSynthetic output for call 036.\nSynthetic output for call 036.\nSynthetic output for call 036.\nSynthetic output for call 036.\nSynthetic output for call 036.\nSynthetic output for call 036.\nSynthetic output for call 036.\n"
+    },
+    {
+      "id": "identity-071",
+      "ordinal": 2285,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-071",
+      "input": {
+        "example": "Synthetic argument for call 037."
+      },
+      "content": "Synthetic output for call 037.\nSynthetic output for call 037.\nSynthetic output for call 037.\nSynthetic output for call 037.\nSynthetic output for call 037.\nSynthetic output for call 037.\nSynthetic output for call 037.\nSynthetic output for call 037.\nSynthetic output for call 037.\nSynthetic output for call 037.\nSynthetic output for call 037.\nSynthetic output for call 037.\n"
+    },
+    {
+      "id": "identity-072",
+      "ordinal": 2287,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-072",
+      "input": {
+        "example": "Synthetic argument for call 038."
+      },
+      "content": "Synthetic output for call 038.\nSynthetic output for call 038.\nSynthetic output for call 038.\nSynthetic output for call 038.\nSynthetic output for call 038.\nSynthetic output for call 038.\nSynthetic output for call 038.\nSynthetic output for call 038.\nSynthetic output for call 038.\nSynthetic output for call 038.\nSynthetic output for call 038.\nSynthetic output for call 038.\n"
+    },
+    {
+      "id": "identity-073",
+      "ordinal": 2289,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-073",
+      "input": {
+        "example": "Synthetic argument for call 039."
+      },
+      "content": "Synthetic output for call 039.\nSynthetic output for call 039.\nSynthetic output for call 039.\nSynthetic output for call 039.\nSynthetic output for call 039.\nSynthetic output for call 039.\nSynthetic output for call 039.\nSynthetic output for call 039.\nSynthetic output for call 039.\nSynthetic output for call 039.\nSynthetic output for call 039.\nSynthetic output for call 039.\n"
+    },
+    {
+      "id": "identity-074",
+      "ordinal": 2291,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-074",
+      "input": {
+        "example": "Synthetic argument for call 040."
+      },
+      "content": "Synthetic output for call 040.\nSynthetic output for call 040.\nSynthetic output for call 040.\nSynthetic output for call 040.\nSynthetic output for call 040.\nSynthetic output for call 040.\nSynthetic output for call 040.\nSynthetic output for call 040.\nSynthetic output for call 040.\nSynthetic output for call 040.\nSynthetic output for call 040.\nSynthetic output for call 040.\n"
+    },
+    {
+      "id": "identity-075",
+      "ordinal": 2293,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-075",
+      "input": {
+        "example": "Synthetic argument for call 041."
+      },
+      "content": "Synthetic output for call 041.\nSynthetic output for call 041.\nSynthetic output for call 041.\nSynthetic output for call 041.\nSynthetic output for call 041.\nSynthetic output for call 041.\nSynthetic output for call 041.\nSynthetic output for call 041.\nSynthetic output for call 041.\nSynthetic output for call 041.\nSynthetic output for call 041.\nSynthetic output for call 041.\n"
+    },
+    {
+      "id": "identity-076",
+      "ordinal": 2295,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-076",
+      "input": {
+        "example": "Synthetic argument for call 042."
+      },
+      "content": "Synthetic output for call 042.\nSynthetic output for call 042.\nSynthetic output for call 042.\nSynthetic output for call 042.\nSynthetic output for call 042.\nSynthetic output for call 042.\nSynthetic output for call 042.\nSynthetic output for call 042.\nSynthetic output for call 042.\nSynthetic output for call 042.\nSynthetic output for call 042.\nSynthetic output for call 042.\n"
+    },
+    {
+      "id": "identity-077",
+      "ordinal": 2298,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-077",
+      "input": {
+        "example": "Synthetic argument for call 043."
+      },
+      "content": "Synthetic output for call 043.\nSynthetic output for call 043.\nSynthetic output for call 043.\nSynthetic output for call 043.\nSynthetic output for call 043.\nSynthetic output for call 043.\nSynthetic output for call 043.\nSynthetic output for call 043.\nSynthetic output for call 043.\nSynthetic output for call 043.\nSynthetic output for call 043.\nSynthetic output for call 043.\n"
+    },
+    {
+      "id": "identity-078",
+      "ordinal": 2300,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-078",
+      "input": {
+        "example": "Synthetic argument for call 044."
+      },
+      "content": "Synthetic output for call 044.\nSynthetic output for call 044.\nSynthetic output for call 044.\nSynthetic output for call 044.\nSynthetic output for call 044.\nSynthetic output for call 044.\nSynthetic output for call 044.\nSynthetic output for call 044.\nSynthetic output for call 044.\nSynthetic output for call 044.\nSynthetic output for call 044.\nSynthetic output for call 044.\n"
+    },
+    {
+      "id": "identity-079",
+      "ordinal": 2302,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-079",
+      "input": {
+        "example": "Synthetic argument for call 045."
+      },
+      "content": "Synthetic output for call 045.\nSynthetic output for call 045.\nSynthetic output for call 045.\nSynthetic output for call 045.\nSynthetic output for call 045.\nSynthetic output for call 045.\nSynthetic output for call 045.\nSynthetic output for call 045.\nSynthetic output for call 045.\nSynthetic output for call 045.\nSynthetic output for call 045.\nSynthetic output for call 045.\n"
+    },
+    {
+      "id": "identity-080",
+      "ordinal": 2305,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-080",
+      "input": {
+        "example": "Synthetic argument for call 046."
+      },
+      "content": "Synthetic output for call 046.\nSynthetic output for call 046.\nSynthetic output for call 046.\nSynthetic output for call 046.\nSynthetic output for call 046.\nSynthetic output for call 046.\nSynthetic output for call 046.\nSynthetic output for call 046.\nSynthetic output for call 046.\nSynthetic output for call 046.\nSynthetic output for call 046.\nSynthetic output for call 046.\n"
+    },
+    {
+      "id": "identity-081",
+      "ordinal": 2307,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-081",
+      "input": {
+        "example": "Synthetic argument for call 047."
+      },
+      "content": "Synthetic output for call 047.\nSynthetic output for call 047.\nSynthetic output for call 047.\nSynthetic output for call 047.\nSynthetic output for call 047.\nSynthetic output for call 047.\nSynthetic output for call 047.\nSynthetic output for call 047.\nSynthetic output for call 047.\nSynthetic output for call 047.\nSynthetic output for call 047.\nSynthetic output for call 047.\n"
+    },
+    {
+      "id": "identity-082",
+      "ordinal": 2309,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-082",
+      "input": {
+        "example": "Synthetic argument for call 048."
+      },
+      "content": "Synthetic output for call 048.\nSynthetic output for call 048.\nSynthetic output for call 048.\nSynthetic output for call 048.\nSynthetic output for call 048.\nSynthetic output for call 048.\nSynthetic output for call 048.\nSynthetic output for call 048.\nSynthetic output for call 048.\nSynthetic output for call 048.\nSynthetic output for call 048.\nSynthetic output for call 048.\n"
+    },
+    {
+      "id": "identity-083",
+      "ordinal": 2322,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-083",
+      "input": {
+        "example": "Synthetic argument for call 049."
+      },
+      "content": "Synthetic output for call 049.\nSynthetic output for call 049.\nSynthetic output for call 049.\nSynthetic output for call 049.\nSynthetic output for call 049.\nSynthetic output for call 049.\nSynthetic output for call 049.\nSynthetic output for call 049.\nSynthetic output for call 049.\nSynthetic output for call 049.\nSynthetic output for call 049.\nSynthetic output for call 049.\n"
+    },
+    {
+      "id": "identity-084",
+      "ordinal": 2324,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-084",
+      "input": {
+        "example": "Synthetic argument for call 050."
+      },
+      "content": "Synthetic output for call 050.\nSynthetic output for call 050.\nSynthetic output for call 050.\nSynthetic output for call 050.\nSynthetic output for call 050.\nSynthetic output for call 050.\nSynthetic output for call 050.\nSynthetic output for call 050.\nSynthetic output for call 050.\nSynthetic output for call 050.\nSynthetic output for call 050.\nSynthetic output for call 050.\n"
+    },
+    {
+      "id": "identity-085",
+      "ordinal": 2328,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-085",
+      "input": {
+        "example": "Synthetic argument for call 051."
+      },
+      "content": "Synthetic output for call 051.\nSynthetic output for call 051.\nSynthetic output for call 051.\nSynthetic output for call 051.\nSynthetic output for call 051.\nSynthetic output for call 051.\nSynthetic output for call 051.\nSynthetic output for call 051.\nSynthetic output for call 051.\nSynthetic output for call 051.\nSynthetic output for call 051.\nSynthetic output for call 051.\n"
+    },
+    {
+      "id": "identity-086",
+      "ordinal": 2330,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-086",
+      "input": {
+        "example": "Synthetic argument for call 052."
+      },
+      "content": "Synthetic output for call 052.\nSynthetic output for call 052.\nSynthetic output for call 052.\nSynthetic output for call 052.\nSynthetic output for call 052.\nSynthetic output for call 052.\nSynthetic output for call 052.\nSynthetic output for call 052.\nSynthetic output for call 052.\nSynthetic output for call 052.\nSynthetic output for call 052.\nSynthetic output for call 052.\n"
+    },
+    {
+      "id": "identity-087",
+      "ordinal": 2332,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-087",
+      "input": {
+        "example": "Synthetic argument for call 053."
+      },
+      "content": "Synthetic output for call 053.\nSynthetic output for call 053.\nSynthetic output for call 053.\nSynthetic output for call 053.\nSynthetic output for call 053.\nSynthetic output for call 053.\nSynthetic output for call 053.\nSynthetic output for call 053.\nSynthetic output for call 053.\nSynthetic output for call 053.\nSynthetic output for call 053.\nSynthetic output for call 053.\n"
+    },
+    {
+      "id": "identity-088",
+      "ordinal": 2334,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-088",
+      "input": {
+        "example": "Synthetic argument for call 054."
+      },
+      "content": "Synthetic output for call 054.\nSynthetic output for call 054.\nSynthetic output for call 054.\nSynthetic output for call 054.\nSynthetic output for call 054.\nSynthetic output for call 054.\nSynthetic output for call 054.\nSynthetic output for call 054.\nSynthetic output for call 054.\nSynthetic output for call 054.\nSynthetic output for call 054.\nSynthetic output for call 054.\n"
+    },
+    {
+      "id": "identity-089",
+      "ordinal": 2336,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-089",
+      "input": {
+        "example": "Synthetic argument for call 055."
+      },
+      "content": "Synthetic output for call 055.\nSynthetic output for call 055.\nSynthetic output for call 055.\nSynthetic output for call 055.\nSynthetic output for call 055.\nSynthetic output for call 055.\nSynthetic output for call 055.\nSynthetic output for call 055.\nSynthetic output for call 055.\nSynthetic output for call 055.\nSynthetic output for call 055.\nSynthetic output for call 055.\n"
+    },
+    {
+      "id": "identity-090",
+      "ordinal": 2338,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-090",
+      "input": {
+        "example": "Synthetic argument for call 056."
+      },
+      "content": "Synthetic output for call 056.\nSynthetic output for call 056.\nSynthetic output for call 056.\nSynthetic output for call 056.\nSynthetic output for call 056.\nSynthetic output for call 056.\nSynthetic output for call 056.\nSynthetic output for call 056.\nSynthetic output for call 056.\nSynthetic output for call 056.\nSynthetic output for call 056.\nSynthetic output for call 056.\n"
+    },
+    {
+      "id": "identity-091",
+      "ordinal": 2340,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-091",
+      "input": {
+        "example": "Synthetic argument for call 057."
+      },
+      "content": "Synthetic output for call 057.\nSynthetic output for call 057.\nSynthetic output for call 057.\nSynthetic output for call 057.\nSynthetic output for call 057.\nSynthetic output for call 057.\nSynthetic output for call 057.\nSynthetic output for call 057.\nSynthetic output for call 057.\nSynthetic output for call 057.\nSynthetic output for call 057.\nSynthetic output for call 057.\n"
+    },
+    {
+      "id": "identity-092",
+      "ordinal": 2348,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-092",
+      "input": {
+        "example": "Synthetic argument for call 058."
+      },
+      "content": "Synthetic output for call 058.\nSynthetic output for call 058.\nSynthetic output for call 058.\nSynthetic output for call 058.\nSynthetic output for call 058.\nSynthetic output for call 058.\nSynthetic output for call 058.\nSynthetic output for call 058.\nSynthetic output for call 058.\nSynthetic output for call 058.\nSynthetic output for call 058.\nSynthetic output for call 058.\n"
+    },
+    {
+      "id": "identity-093",
+      "ordinal": 2350,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-093",
+      "input": {
+        "example": "Synthetic argument for call 059."
+      },
+      "content": "Synthetic output for call 059.\nSynthetic output for call 059.\nSynthetic output for call 059.\nSynthetic output for call 059.\nSynthetic output for call 059.\nSynthetic output for call 059.\nSynthetic output for call 059.\nSynthetic output for call 059.\nSynthetic output for call 059.\nSynthetic output for call 059.\nSynthetic output for call 059.\nSynthetic output for call 059.\n"
+    },
+    {
+      "id": "identity-094",
+      "ordinal": 2352,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-094",
+      "input": {
+        "example": "Synthetic argument for call 060."
+      },
+      "content": "Synthetic output for call 060.\nSynthetic output for call 060.\nSynthetic output for call 060.\nSynthetic output for call 060.\nSynthetic output for call 060.\nSynthetic output for call 060.\nSynthetic output for call 060.\nSynthetic output for call 060.\nSynthetic output for call 060.\nSynthetic output for call 060.\nSynthetic output for call 060.\nSynthetic output for call 060.\n"
+    },
+    {
+      "id": "identity-095",
+      "ordinal": 2354,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_009",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-095",
+      "input": {
+        "example": "Synthetic argument for call 061."
+      },
+      "content": "Synthetic output for call 061.\nSynthetic output for call 061.\nSynthetic output for call 061.\nSynthetic output for call 061.\nSynthetic output for call 061.\nSynthetic output for call 061.\nSynthetic output for call 061.\nSynthetic output for call 061.\nSynthetic output for call 061.\nSynthetic output for call 061.\nSynthetic output for call 061.\nSynthetic output for call 061.\n"
+    },
+    {
+      "id": "identity-096",
+      "ordinal": 2356,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_009",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-096",
+      "input": {
+        "example": "Synthetic argument for call 062."
+      },
+      "content": "Synthetic output for call 062.\nSynthetic output for call 062.\nSynthetic output for call 062.\nSynthetic output for call 062.\nSynthetic output for call 062.\nSynthetic output for call 062.\nSynthetic output for call 062.\nSynthetic output for call 062.\nSynthetic output for call 062.\nSynthetic output for call 062.\nSynthetic output for call 062.\nSynthetic output for call 062.\n"
+    },
+    {
+      "id": "identity-097",
+      "ordinal": 2364,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-097",
+      "input": {
+        "example": "Synthetic argument for call 063."
+      },
+      "content": "Synthetic output for call 063.\nSynthetic output for call 063.\nSynthetic output for call 063.\nSynthetic output for call 063.\nSynthetic output for call 063.\nSynthetic output for call 063.\nSynthetic output for call 063.\nSynthetic output for call 063.\nSynthetic output for call 063.\nSynthetic output for call 063.\nSynthetic output for call 063.\nSynthetic output for call 063.\n"
+    },
+    {
+      "id": "identity-098",
+      "ordinal": 2366,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-098",
+      "input": {
+        "example": "Synthetic argument for call 064."
+      },
+      "content": "Synthetic output for call 064.\nSynthetic output for call 064.\nSynthetic output for call 064.\nSynthetic output for call 064.\nSynthetic output for call 064.\nSynthetic output for call 064.\nSynthetic output for call 064.\nSynthetic output for call 064.\nSynthetic output for call 064.\nSynthetic output for call 064.\nSynthetic output for call 064.\nSynthetic output for call 064.\n"
+    },
+    {
+      "id": "identity-099",
+      "ordinal": 2370,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-099",
+      "input": {
+        "example": "Synthetic argument for call 065."
+      },
+      "content": "Synthetic output for call 065.\nSynthetic output for call 065.\nSynthetic output for call 065.\nSynthetic output for call 065.\nSynthetic output for call 065.\nSynthetic output for call 065.\nSynthetic output for call 065.\nSynthetic output for call 065.\nSynthetic output for call 065.\nSynthetic output for call 065.\nSynthetic output for call 065.\nSynthetic output for call 065.\n"
+    },
+    {
+      "id": "identity-100",
+      "ordinal": 2372,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-100",
+      "input": {
+        "example": "Synthetic argument for call 066."
+      },
+      "content": "Synthetic output for call 066.\nSynthetic output for call 066.\nSynthetic output for call 066.\nSynthetic output for call 066.\nSynthetic output for call 066.\nSynthetic output for call 066.\nSynthetic output for call 066.\nSynthetic output for call 066.\nSynthetic output for call 066.\nSynthetic output for call 066.\nSynthetic output for call 066.\nSynthetic output for call 066.\n"
+    },
+    {
+      "id": "identity-101",
+      "ordinal": 2374,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-101",
+      "input": {
+        "example": "Synthetic argument for call 067."
+      },
+      "content": "Synthetic output for call 067.\nSynthetic output for call 067.\nSynthetic output for call 067.\nSynthetic output for call 067.\nSynthetic output for call 067.\nSynthetic output for call 067.\nSynthetic output for call 067.\nSynthetic output for call 067.\nSynthetic output for call 067.\nSynthetic output for call 067.\nSynthetic output for call 067.\nSynthetic output for call 067.\n"
+    },
+    {
+      "id": "identity-102",
+      "ordinal": 2376,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-102",
+      "input": {
+        "example": "Synthetic argument for call 068."
+      },
+      "content": "Synthetic output for call 068.\nSynthetic output for call 068.\nSynthetic output for call 068.\nSynthetic output for call 068.\nSynthetic output for call 068.\nSynthetic output for call 068.\nSynthetic output for call 068.\nSynthetic output for call 068.\nSynthetic output for call 068.\nSynthetic output for call 068.\nSynthetic output for call 068.\nSynthetic output for call 068.\n"
+    },
+    {
+      "id": "identity-103",
+      "ordinal": 2378,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-103",
+      "input": {
+        "example": "Synthetic argument for call 069."
+      },
+      "content": "Synthetic output for call 069.\nSynthetic output for call 069.\nSynthetic output for call 069.\nSynthetic output for call 069.\nSynthetic output for call 069.\nSynthetic output for call 069.\nSynthetic output for call 069.\nSynthetic output for call 069.\nSynthetic output for call 069.\nSynthetic output for call 069.\nSynthetic output for call 069.\nSynthetic output for call 069.\n"
+    },
+    {
+      "id": "identity-104",
+      "ordinal": 2380,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-104",
+      "input": {
+        "example": "Synthetic argument for call 070."
+      },
+      "content": "Synthetic output for call 070.\nSynthetic output for call 070.\nSynthetic output for call 070.\nSynthetic output for call 070.\nSynthetic output for call 070.\nSynthetic output for call 070.\nSynthetic output for call 070.\nSynthetic output for call 070.\nSynthetic output for call 070.\nSynthetic output for call 070.\nSynthetic output for call 070.\nSynthetic output for call 070.\n"
+    },
+    {
+      "id": "identity-105",
+      "ordinal": 2383,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-105",
+      "input": {
+        "example": "Synthetic argument for call 071."
+      },
+      "content": "Synthetic output for call 071.\nSynthetic output for call 071.\nSynthetic output for call 071.\nSynthetic output for call 071.\nSynthetic output for call 071.\nSynthetic output for call 071.\nSynthetic output for call 071.\nSynthetic output for call 071.\nSynthetic output for call 071.\nSynthetic output for call 071.\nSynthetic output for call 071.\nSynthetic output for call 071.\n"
+    },
+    {
+      "id": "identity-106",
+      "ordinal": 2385,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_004",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-106",
+      "input": {
+        "example": "Synthetic argument for call 072."
+      },
+      "content": "Synthetic output for call 072.\nSynthetic output for call 072.\nSynthetic output for call 072.\nSynthetic output for call 072.\nSynthetic output for call 072.\nSynthetic output for call 072.\nSynthetic output for call 072.\nSynthetic output for call 072.\nSynthetic output for call 072.\nSynthetic output for call 072.\nSynthetic output for call 072.\nSynthetic output for call 072.\n"
+    },
+    {
+      "id": "identity-107",
+      "ordinal": 2387,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-107",
+      "input": {
+        "example": "Synthetic argument for call 073."
+      },
+      "content": "Synthetic output for call 073.\nSynthetic output for call 073.\nSynthetic output for call 073.\nSynthetic output for call 073.\nSynthetic output for call 073.\nSynthetic output for call 073.\nSynthetic output for call 073.\nSynthetic output for call 073.\nSynthetic output for call 073.\nSynthetic output for call 073.\nSynthetic output for call 073.\nSynthetic output for call 073.\n"
+    },
+    {
+      "id": "identity-108",
+      "ordinal": 2389,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-108",
+      "input": {
+        "example": "Synthetic argument for call 074."
+      },
+      "content": "Synthetic output for call 074.\nSynthetic output for call 074.\nSynthetic output for call 074.\nSynthetic output for call 074.\nSynthetic output for call 074.\nSynthetic output for call 074.\nSynthetic output for call 074.\nSynthetic output for call 074.\nSynthetic output for call 074.\nSynthetic output for call 074.\nSynthetic output for call 074.\nSynthetic output for call 074.\n"
+    },
+    {
+      "id": "identity-109",
+      "ordinal": 2400,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-109",
+      "input": {
+        "example": "Synthetic argument for call 075."
+      },
+      "content": "Synthetic output for call 075.\nSynthetic output for call 075.\nSynthetic output for call 075.\nSynthetic output for call 075.\nSynthetic output for call 075.\nSynthetic output for call 075.\nSynthetic output for call 075.\nSynthetic output for call 075.\nSynthetic output for call 075.\nSynthetic output for call 075.\nSynthetic output for call 075.\nSynthetic output for call 075.\n"
+    },
+    {
+      "id": "identity-110",
+      "ordinal": 2402,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-110",
+      "input": {
+        "example": "Synthetic argument for call 076."
+      },
+      "content": "Synthetic output for call 076.\nSynthetic output for call 076.\nSynthetic output for call 076.\nSynthetic output for call 076.\nSynthetic output for call 076.\nSynthetic output for call 076.\nSynthetic output for call 076.\nSynthetic output for call 076.\nSynthetic output for call 076.\nSynthetic output for call 076.\nSynthetic output for call 076.\nSynthetic output for call 076.\n"
+    },
+    {
+      "id": "identity-111",
+      "ordinal": 2404,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-111",
+      "input": {
+        "example": "Synthetic argument for call 077."
+      },
+      "content": "Synthetic output for call 077.\nSynthetic output for call 077.\nSynthetic output for call 077.\nSynthetic output for call 077.\nSynthetic output for call 077.\nSynthetic output for call 077.\nSynthetic output for call 077.\nSynthetic output for call 077.\nSynthetic output for call 077.\nSynthetic output for call 077.\nSynthetic output for call 077.\nSynthetic output for call 077.\n"
+    },
+    {
+      "id": "identity-112",
+      "ordinal": 2406,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-112",
+      "input": {
+        "example": "Synthetic argument for call 078."
+      },
+      "content": "Synthetic output for call 078.\nSynthetic output for call 078.\nSynthetic output for call 078.\nSynthetic output for call 078.\nSynthetic output for call 078.\nSynthetic output for call 078.\nSynthetic output for call 078.\nSynthetic output for call 078.\nSynthetic output for call 078.\nSynthetic output for call 078.\nSynthetic output for call 078.\nSynthetic output for call 078.\n"
+    },
+    {
+      "id": "identity-113",
+      "ordinal": 2412,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-113",
+      "input": {
+        "example": "Synthetic argument for call 079."
+      },
+      "content": "Synthetic output for call 079.\nSynthetic output for call 079.\nSynthetic output for call 079.\nSynthetic output for call 079.\nSynthetic output for call 079.\nSynthetic output for call 079.\nSynthetic output for call 079.\nSynthetic output for call 079.\nSynthetic output for call 079.\nSynthetic output for call 079.\nSynthetic output for call 079.\nSynthetic output for call 079.\n"
+    },
+    {
+      "id": "identity-114",
+      "ordinal": 2414,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-114",
+      "input": {
+        "example": "Synthetic argument for call 080."
+      },
+      "content": "Synthetic output for call 080.\nSynthetic output for call 080.\nSynthetic output for call 080.\nSynthetic output for call 080.\nSynthetic output for call 080.\nSynthetic output for call 080.\nSynthetic output for call 080.\nSynthetic output for call 080.\nSynthetic output for call 080.\nSynthetic output for call 080.\nSynthetic output for call 080.\nSynthetic output for call 080.\n"
+    },
+    {
+      "id": "identity-115",
+      "ordinal": 2416,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-115",
+      "input": {
+        "example": "Synthetic argument for call 081."
+      },
+      "content": "Synthetic output for call 081.\nSynthetic output for call 081.\nSynthetic output for call 081.\nSynthetic output for call 081.\nSynthetic output for call 081.\nSynthetic output for call 081.\nSynthetic output for call 081.\nSynthetic output for call 081.\nSynthetic output for call 081.\nSynthetic output for call 081.\nSynthetic output for call 081.\nSynthetic output for call 081.\n"
+    },
+    {
+      "id": "identity-116",
+      "ordinal": 2418,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-116",
+      "input": {
+        "example": "Synthetic argument for call 082."
+      },
+      "content": "Synthetic output for call 082.\nSynthetic output for call 082.\nSynthetic output for call 082.\nSynthetic output for call 082.\nSynthetic output for call 082.\nSynthetic output for call 082.\nSynthetic output for call 082.\nSynthetic output for call 082.\nSynthetic output for call 082.\nSynthetic output for call 082.\nSynthetic output for call 082.\nSynthetic output for call 082.\n"
+    },
+    {
+      "id": "identity-117",
+      "ordinal": 2420,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-117",
+      "input": {
+        "example": "Synthetic argument for call 083."
+      },
+      "content": "Synthetic output for call 083.\nSynthetic output for call 083.\nSynthetic output for call 083.\nSynthetic output for call 083.\nSynthetic output for call 083.\nSynthetic output for call 083.\nSynthetic output for call 083.\nSynthetic output for call 083.\nSynthetic output for call 083.\nSynthetic output for call 083.\nSynthetic output for call 083.\nSynthetic output for call 083.\n"
+    },
+    {
+      "id": "identity-118",
+      "ordinal": 2425,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-118",
+      "input": {
+        "example": "Synthetic argument for call 084."
+      },
+      "content": "Synthetic output for call 084.\nSynthetic output for call 084.\nSynthetic output for call 084.\nSynthetic output for call 084.\nSynthetic output for call 084.\nSynthetic output for call 084.\nSynthetic output for call 084.\nSynthetic output for call 084.\nSynthetic output for call 084.\nSynthetic output for call 084.\nSynthetic output for call 084.\nSynthetic output for call 084.\n"
+    },
+    {
+      "id": "identity-119",
+      "ordinal": 2427,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-119",
+      "input": {
+        "example": "Synthetic argument for call 085."
+      },
+      "content": "Synthetic output for call 085.\nSynthetic output for call 085.\nSynthetic output for call 085.\nSynthetic output for call 085.\nSynthetic output for call 085.\nSynthetic output for call 085.\nSynthetic output for call 085.\nSynthetic output for call 085.\nSynthetic output for call 085.\nSynthetic output for call 085.\nSynthetic output for call 085.\nSynthetic output for call 085.\n"
+    },
+    {
+      "id": "identity-120",
+      "ordinal": 2429,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-120",
+      "input": {
+        "example": "Synthetic argument for call 086."
+      },
+      "content": "Synthetic output for call 086.\nSynthetic output for call 086.\nSynthetic output for call 086.\nSynthetic output for call 086.\nSynthetic output for call 086.\nSynthetic output for call 086.\nSynthetic output for call 086.\nSynthetic output for call 086.\nSynthetic output for call 086.\nSynthetic output for call 086.\nSynthetic output for call 086.\nSynthetic output for call 086.\n"
+    },
+    {
+      "id": "identity-121",
+      "ordinal": 2431,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-121",
+      "input": {
+        "example": "Synthetic argument for call 087."
+      },
+      "content": "Synthetic output for call 087.\nSynthetic output for call 087.\nSynthetic output for call 087.\nSynthetic output for call 087.\nSynthetic output for call 087.\nSynthetic output for call 087.\nSynthetic output for call 087.\nSynthetic output for call 087.\nSynthetic output for call 087.\nSynthetic output for call 087.\nSynthetic output for call 087.\nSynthetic output for call 087.\n"
+    },
+    {
+      "id": "identity-122",
+      "ordinal": 2433,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-122",
+      "input": {
+        "example": "Synthetic argument for call 088."
+      },
+      "content": "Synthetic output for call 088.\nSynthetic output for call 088.\nSynthetic output for call 088.\nSynthetic output for call 088.\nSynthetic output for call 088.\nSynthetic output for call 088.\nSynthetic output for call 088.\nSynthetic output for call 088.\nSynthetic output for call 088.\nSynthetic output for call 088.\nSynthetic output for call 088.\nSynthetic output for call 088.\n"
+    },
+    {
+      "id": "identity-123",
+      "ordinal": 2441,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-123",
+      "input": {
+        "example": "Synthetic argument for call 089."
+      },
+      "content": "Synthetic output for call 089.\nSynthetic output for call 089.\nSynthetic output for call 089.\nSynthetic output for call 089.\nSynthetic output for call 089.\nSynthetic output for call 089.\nSynthetic output for call 089.\nSynthetic output for call 089.\nSynthetic output for call 089.\nSynthetic output for call 089.\nSynthetic output for call 089.\nSynthetic output for call 089.\n"
+    },
+    {
+      "id": "identity-124",
+      "ordinal": 2443,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_005",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-124",
+      "input": {
+        "example": "Synthetic argument for call 090."
+      },
+      "content": "Synthetic output for call 090.\nSynthetic output for call 090.\nSynthetic output for call 090.\nSynthetic output for call 090.\nSynthetic output for call 090.\nSynthetic output for call 090.\nSynthetic output for call 090.\nSynthetic output for call 090.\nSynthetic output for call 090.\nSynthetic output for call 090.\nSynthetic output for call 090.\nSynthetic output for call 090.\n"
+    },
+    {
+      "id": "identity-125",
+      "ordinal": 2445,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-125",
+      "input": {
+        "example": "Synthetic argument for call 091."
+      },
+      "content": "Synthetic output for call 091.\nSynthetic output for call 091.\nSynthetic output for call 091.\nSynthetic output for call 091.\nSynthetic output for call 091.\nSynthetic output for call 091.\nSynthetic output for call 091.\nSynthetic output for call 091.\nSynthetic output for call 091.\nSynthetic output for call 091.\nSynthetic output for call 091.\nSynthetic output for call 091.\n"
+    },
+    {
+      "id": "identity-126",
+      "ordinal": 2447,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-126",
+      "input": {
+        "example": "Synthetic argument for call 092."
+      },
+      "content": "Synthetic output for call 092.\nSynthetic output for call 092.\nSynthetic output for call 092.\nSynthetic output for call 092.\nSynthetic output for call 092.\nSynthetic output for call 092.\nSynthetic output for call 092.\nSynthetic output for call 092.\nSynthetic output for call 092.\nSynthetic output for call 092.\nSynthetic output for call 092.\nSynthetic output for call 092.\n"
+    },
+    {
+      "id": "identity-127",
+      "ordinal": 2454,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-127",
+      "input": {
+        "example": "Synthetic argument for call 093."
+      },
+      "content": "Synthetic output for call 093.\nSynthetic output for call 093.\nSynthetic output for call 093.\nSynthetic output for call 093.\nSynthetic output for call 093.\nSynthetic output for call 093.\nSynthetic output for call 093.\nSynthetic output for call 093.\nSynthetic output for call 093.\nSynthetic output for call 093.\nSynthetic output for call 093.\nSynthetic output for call 093.\n"
+    },
+    {
+      "id": "identity-128",
+      "ordinal": 2456,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-128",
+      "input": {
+        "example": "Synthetic argument for call 094."
+      },
+      "content": "Synthetic output for call 094.\nSynthetic output for call 094.\nSynthetic output for call 094.\nSynthetic output for call 094.\nSynthetic output for call 094.\nSynthetic output for call 094.\nSynthetic output for call 094.\nSynthetic output for call 094.\nSynthetic output for call 094.\nSynthetic output for call 094.\nSynthetic output for call 094.\nSynthetic output for call 094.\n"
+    },
+    {
+      "id": "identity-129",
+      "ordinal": 2458,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-129",
+      "input": {
+        "example": "Synthetic argument for call 095."
+      },
+      "content": "Synthetic output for call 095.\nSynthetic output for call 095.\nSynthetic output for call 095.\nSynthetic output for call 095.\nSynthetic output for call 095.\nSynthetic output for call 095.\nSynthetic output for call 095.\nSynthetic output for call 095.\nSynthetic output for call 095.\nSynthetic output for call 095.\nSynthetic output for call 095.\nSynthetic output for call 095.\n"
+    },
+    {
+      "id": "identity-130",
+      "ordinal": 2460,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-130",
+      "input": {
+        "example": "Synthetic argument for call 096."
+      },
+      "content": "Synthetic output for call 096.\nSynthetic output for call 096.\nSynthetic output for call 096.\nSynthetic output for call 096.\nSynthetic output for call 096.\nSynthetic output for call 096.\nSynthetic output for call 096.\nSynthetic output for call 096.\nSynthetic output for call 096.\nSynthetic output for call 096.\nSynthetic output for call 096.\nSynthetic output for call 096.\n"
+    },
+    {
+      "id": "identity-131",
+      "ordinal": 2466,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-131",
+      "input": {
+        "example": "Synthetic argument for call 097."
+      },
+      "content": "Synthetic output for call 097.\nSynthetic output for call 097.\nSynthetic output for call 097.\nSynthetic output for call 097.\nSynthetic output for call 097.\nSynthetic output for call 097.\nSynthetic output for call 097.\nSynthetic output for call 097.\nSynthetic output for call 097.\nSynthetic output for call 097.\nSynthetic output for call 097.\nSynthetic output for call 097.\n"
+    },
+    {
+      "id": "identity-132",
+      "ordinal": 2468,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-132",
+      "input": {
+        "example": "Synthetic argument for call 098."
+      },
+      "content": "Synthetic output for call 098.\nSynthetic output for call 098.\nSynthetic output for call 098.\nSynthetic output for call 098.\nSynthetic output for call 098.\nSynthetic output for call 098.\nSynthetic output for call 098.\nSynthetic output for call 098.\nSynthetic output for call 098.\nSynthetic output for call 098.\nSynthetic output for call 098.\nSynthetic output for call 098.\n"
+    },
+    {
+      "id": "identity-133",
+      "ordinal": 2470,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-133",
+      "input": {
+        "example": "Synthetic argument for call 099."
+      },
+      "content": "Synthetic output for call 099.\nSynthetic output for call 099.\nSynthetic output for call 099.\nSynthetic output for call 099.\nSynthetic output for call 099.\nSynthetic output for call 099.\nSynthetic output for call 099.\nSynthetic output for call 099.\nSynthetic output for call 099.\nSynthetic output for call 099.\nSynthetic output for call 099.\nSynthetic output for call 099.\n"
+    },
+    {
+      "id": "identity-134",
+      "ordinal": 2472,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-134",
+      "input": {
+        "example": "Synthetic argument for call 100."
+      },
+      "content": "Synthetic output for call 100.\nSynthetic output for call 100.\nSynthetic output for call 100.\nSynthetic output for call 100.\nSynthetic output for call 100.\nSynthetic output for call 100.\nSynthetic output for call 100.\nSynthetic output for call 100.\nSynthetic output for call 100.\nSynthetic output for call 100.\nSynthetic output for call 100.\nSynthetic output for call 100.\n"
+    },
+    {
+      "id": "identity-135",
+      "ordinal": 2474,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-135",
+      "input": {
+        "example": "Synthetic argument for call 101."
+      },
+      "content": "Synthetic output for call 101.\nSynthetic output for call 101.\nSynthetic output for call 101.\nSynthetic output for call 101.\nSynthetic output for call 101.\nSynthetic output for call 101.\nSynthetic output for call 101.\nSynthetic output for call 101.\nSynthetic output for call 101.\nSynthetic output for call 101.\nSynthetic output for call 101.\nSynthetic output for call 101.\n"
+    },
+    {
+      "id": "identity-136",
+      "ordinal": 2481,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-136",
+      "input": {
+        "example": "Synthetic argument for call 102."
+      },
+      "content": "Synthetic output for call 102.\nSynthetic output for call 102.\nSynthetic output for call 102.\nSynthetic output for call 102.\nSynthetic output for call 102.\nSynthetic output for call 102.\nSynthetic output for call 102.\nSynthetic output for call 102.\nSynthetic output for call 102.\nSynthetic output for call 102.\nSynthetic output for call 102.\nSynthetic output for call 102.\n"
+    },
+    {
+      "id": "identity-137",
+      "ordinal": 2483,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-137",
+      "input": {
+        "example": "Synthetic argument for call 103."
+      },
+      "content": "Synthetic output for call 103.\nSynthetic output for call 103.\nSynthetic output for call 103.\nSynthetic output for call 103.\nSynthetic output for call 103.\nSynthetic output for call 103.\nSynthetic output for call 103.\nSynthetic output for call 103.\nSynthetic output for call 103.\nSynthetic output for call 103.\nSynthetic output for call 103.\nSynthetic output for call 103.\n"
+    },
+    {
+      "id": "identity-138",
+      "ordinal": 2485,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-138",
+      "input": {
+        "example": "Synthetic argument for call 104."
+      },
+      "content": "Synthetic output for call 104.\nSynthetic output for call 104.\nSynthetic output for call 104.\nSynthetic output for call 104.\nSynthetic output for call 104.\nSynthetic output for call 104.\nSynthetic output for call 104.\nSynthetic output for call 104.\nSynthetic output for call 104.\nSynthetic output for call 104.\nSynthetic output for call 104.\nSynthetic output for call 104.\n"
+    },
+    {
+      "id": "identity-139",
+      "ordinal": 2487,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-139",
+      "input": {
+        "example": "Synthetic argument for call 105."
+      },
+      "content": "Synthetic output for call 105.\nSynthetic output for call 105.\nSynthetic output for call 105.\nSynthetic output for call 105.\nSynthetic output for call 105.\nSynthetic output for call 105.\nSynthetic output for call 105.\nSynthetic output for call 105.\nSynthetic output for call 105.\nSynthetic output for call 105.\nSynthetic output for call 105.\nSynthetic output for call 105.\n"
+    },
+    {
+      "id": "identity-140",
+      "ordinal": 2493,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-140",
+      "input": {
+        "example": "Synthetic argument for call 106."
+      },
+      "content": "Synthetic output for call 106.\nSynthetic output for call 106.\nSynthetic output for call 106.\nSynthetic output for call 106.\nSynthetic output for call 106.\nSynthetic output for call 106.\nSynthetic output for call 106.\nSynthetic output for call 106.\nSynthetic output for call 106.\nSynthetic output for call 106.\nSynthetic output for call 106.\nSynthetic output for call 106.\n"
+    },
+    {
+      "id": "identity-141",
+      "ordinal": 2495,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_006",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-141",
+      "input": {
+        "example": "Synthetic argument for call 107."
+      },
+      "content": "Synthetic output for call 107.\nSynthetic output for call 107.\nSynthetic output for call 107.\nSynthetic output for call 107.\nSynthetic output for call 107.\nSynthetic output for call 107.\nSynthetic output for call 107.\nSynthetic output for call 107.\nSynthetic output for call 107.\nSynthetic output for call 107.\nSynthetic output for call 107.\nSynthetic output for call 107.\n"
+    },
+    {
+      "id": "identity-142",
+      "ordinal": 2498,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-142",
+      "input": {
+        "example": "Synthetic argument for call 108."
+      },
+      "content": "Synthetic output for call 108.\nSynthetic output for call 108.\nSynthetic output for call 108.\nSynthetic output for call 108.\nSynthetic output for call 108.\nSynthetic output for call 108.\nSynthetic output for call 108.\nSynthetic output for call 108.\nSynthetic output for call 108.\nSynthetic output for call 108.\nSynthetic output for call 108.\nSynthetic output for call 108.\n"
+    },
+    {
+      "id": "identity-143",
+      "ordinal": 2500,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-143",
+      "input": {
+        "example": "Synthetic argument for call 109."
+      },
+      "content": "Synthetic output for call 109.\nSynthetic output for call 109.\nSynthetic output for call 109.\nSynthetic output for call 109.\nSynthetic output for call 109.\nSynthetic output for call 109.\nSynthetic output for call 109.\nSynthetic output for call 109.\nSynthetic output for call 109.\nSynthetic output for call 109.\nSynthetic output for call 109.\nSynthetic output for call 109.\n"
+    },
+    {
+      "id": "identity-144",
+      "ordinal": 2502,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "completed",
+      "tool_name": "mcp__fixture__tool_007",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-144",
+      "input": {
+        "example": "Synthetic argument for call 110."
+      },
+      "content": "Synthetic output for call 110.\nSynthetic output for call 110.\nSynthetic output for call 110.\nSynthetic output for call 110.\nSynthetic output for call 110.\nSynthetic output for call 110.\nSynthetic output for call 110.\nSynthetic output for call 110.\nSynthetic output for call 110.\nSynthetic output for call 110.\nSynthetic output for call 110.\nSynthetic output for call 110.\n"
+    },
+    {
+      "id": "identity-145",
+      "ordinal": 2504,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-045",
+      "tool_use_id": "identity-145",
+      "input": {
+        "example": "Synthetic argument for call 111."
+      },
+      "content": "Synthetic output for call 111.\nSynthetic output for call 111.\nSynthetic output for call 111.\nSynthetic output for call 111.\nSynthetic output for call 111.\nSynthetic output for call 111.\nSynthetic output for call 111.\nSynthetic output for call 111.\nSynthetic output for call 111.\nSynthetic output for call 111.\nSynthetic output for call 111.\nSynthetic output for call 111.\n"
+    },
+    {
+      "id": "identity-146",
+      "ordinal": 2511,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "tool",
+      "status": "failed",
+      "tool_name": "mcp__fixture__tool_008",
+      "parent_tool_use_id": "identity-044",
+      "tool_use_id": "identity-146",
+      "input": {
+        "example": "Synthetic argument for call 112."
+      },
+      "content": "Synthetic output for call 112.\nSynthetic output for call 112.\nSynthetic output for call 112.\nSynthetic output for call 112.\nSynthetic output for call 112.\nSynthetic output for call 112.\nSynthetic output for call 112.\nSynthetic output for call 112.\nSynthetic output for call 112.\nSynthetic output for call 112.\nSynthetic output for call 112.\nSynthetic output for call 112.\n"
+    },
+    {
+      "id": "identity-147",
+      "ordinal": 2517,
+      "turn_id": "identity-036",
+      "role": "assistant",
+      "kind": "thinking",
+      "content": "Synthetic thinking 133."
+    }
+  ]
+}

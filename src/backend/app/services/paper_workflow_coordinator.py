@@ -14,6 +14,13 @@ from sqlmodel import Session, select
 
 from app.models import PaperAgentRun, PaperSourceVersion, PaperWorkspace
 from app.services import paper_service, paper_workflow
+from app.services.paper_proposal import (
+    DEFAULT_PROPOSAL_ENTRY,
+    LEGACY_PROPOSAL_LOG_PATH,
+    PROPOSAL_CHAPTERS,
+    PROPOSAL_LOG_PATH,
+    source_chapter_index,
+)
 
 COORDINATOR_SKILL = "research-workflow-coordinator"
 UNIFIED_SKILLS = {"proposal": "openair-proposal", "manuscript": "autorebuttal-workflow"}
@@ -35,26 +42,34 @@ METHOD_BY_STAGE = {
 def workflow_paths(workflow: paper_workflow.ResearchWorkflowDefinition, entry: str) -> list[str]:
     """Resolve Markdown source roles while retaining legacy adapter paths."""
     if workflow.mode == "proposal" and not entry.lower().endswith(".typ"):
-        from app.services.paper_proposal import DEFAULT_PROPOSAL_ENTRY, PROPOSAL_CHAPTERS
-
         if entry == DEFAULT_PROPOSAL_ENTRY:
             return [
                 *(path for _identifier, _title, path in PROPOSAL_CHAPTERS),
                 "proposal-state.json",
-                "proposal-log.md",
+                PROPOSAL_LOG_PATH,
                 "styles/",
                 "assets/",
             ]
-        return list(dict.fromkeys([entry, "sections/", "references.bib", "styles/", "assets/"]))
-    return list(dict.fromkeys(path for stage in workflow.stages for path in stage_paths(workflow, stage, entry)))
+        return list(
+            dict.fromkeys(
+                [entry, PROPOSAL_LOG_PATH, "sections/", "references.bib", "styles/", "assets/"]
+            )
+        )
+    paths = [path for stage in workflow.stages for path in stage_paths(workflow, stage, entry)]
+    if workflow.mode == "proposal":
+        paths.append(PROPOSAL_LOG_PATH)
+    return list(dict.fromkeys(paths))
 
 
-def stage_paths(workflow: paper_workflow.ResearchWorkflowDefinition, stage: str, entry: str) -> list[str]:
+def stage_paths(
+    workflow: paper_workflow.ResearchWorkflowDefinition, stage: str, entry: str
+) -> list[str]:
     """Resolve source roles without binding Markdown edits to an adapter."""
     if workflow.mode == "proposal" and not entry.lower().endswith(".typ"):
         return workflow_paths(workflow, entry)
     return [
-        entry if p == "@entry" else p for p in workflow.writable_paths_by_run_kind[workflow.run_kind_by_stage[stage]]
+        entry if p == "@entry" else p
+        for p in workflow.writable_paths_by_run_kind[workflow.run_kind_by_stage[stage]]
     ]
 
 
@@ -68,7 +83,12 @@ def coordinator_skills(
             skills.append("typst-author")
         return skills
     return list(
-        dict.fromkeys([COORDINATOR_SKILL, *(s for skills in workflow.skills_by_run_kind.values() for s in skills)])
+        dict.fromkeys(
+            [
+                COORDINATOR_SKILL,
+                *(s for skills in workflow.skills_by_run_kind.values() for s in skills),
+            ]
+        )
     )
 
 
@@ -126,7 +146,16 @@ def coordinator_agents(
                 "Grep",
                 "mcp__llm4ad_stage__get_workflow_context",
                 "mcp__llm4ad_stage__get_region_context",
-                *(tool for tool in reference_tools if tool.startswith(("mcp__arxiv__", "mcp__research_search__"))),
+                *(
+                    ["mcp__llm4ad_stage__get_proposal_finalization"]
+                    if workspace.mode == "proposal"
+                    else []
+                ),
+                *(
+                    tool
+                    for tool in reference_tools
+                    if tool.startswith(("mcp__arxiv__", "mcp__research_search__"))
+                ),
             ]
         )
     )
@@ -151,11 +180,14 @@ def coordinator_agents(
         "Do not invent evidence, venue rules, word limits or editorial export gates. "
         + (
             f"The existing proposal entry is {workspace.proposal_entry_path}; preserve its authoring format. "
-            if workspace.mode == "proposal" and (workspace.proposal_entry_path or "").lower().endswith(".typ")
+            if workspace.mode == "proposal"
+            and (workspace.proposal_entry_path or "").lower().endswith(".typ")
             else (
-                "Proposals use Markdown authoring; the platform handles deterministic Typst/PDF export. "
+                "Proposals use Markdown authoring. During finalization, the main conversation writes a derived "
+                "Typst adapter under /workspace/.research/drafts and calls render_final_document. "
+                "Use get_proposal_finalization for the saved chapter/template state and adapter output path. "
                 if workspace.mode == "proposal"
-                else "Treat submitted paper source and original reviews as read-only evidence. "
+                else paper_workflow.MANUSCRIPT_EVIDENCE_POLICY
             )
         )
         + preferences
@@ -179,9 +211,13 @@ def workflow_context(db: Session, workspace: PaperWorkspace) -> dict:
     """Expose revision APIs only for unified assistants, retaining other contracts."""
     workflow = paper_workflow.get_research_workflow(workspace.mode)
     unified = workspace.mode in UNIFIED_SKILLS
-    entry = workspace.proposal_entry_path or ("proposal.md" if workspace.mode == "proposal" else None)
+    entry = workspace.proposal_entry_path or (
+        "proposal.md" if workspace.mode == "proposal" else None
+    )
     source = (
-        db.get(PaperSourceVersion, workspace.active_source_version_id) if workspace.active_source_version_id else None
+        db.get(PaperSourceVersion, workspace.active_source_version_id)
+        if workspace.active_source_version_id
+        else None
     )
     stages = []
     for stage in workflow.stages:
@@ -195,11 +231,15 @@ def workflow_context(db: Session, workspace: PaperWorkspace) -> dict:
                 if workspace.mode in UNIFIED_SKILLS
                 else list(workflow.skills_by_run_kind[kind])
             ),
-            "prerequisites": [] if unified else list(workflow.prerequisites_by_run_kind.get(kind, ())),
+            "prerequisites": (
+                [] if unified else list(workflow.prerequisites_by_run_kind.get(kind, ()))
+            ),
             "prerequisites_satisfied": unified
             or all(
                 workflow.prerequisite_satisfied(
-                    stage, predecessor, ((workspace.proposal_stage_states or {}).get(predecessor) or {}).get("status")
+                    stage,
+                    predecessor,
+                    ((workspace.proposal_stage_states or {}).get(predecessor) or {}).get("status"),
                 )
                 for predecessor in workflow.prerequisites_by_run_kind.get(kind, ())
             ),
@@ -230,7 +270,9 @@ def workflow_context(db: Session, workspace: PaperWorkspace) -> dict:
         "publication_tool": "publish_stage_result",
         "source_root": "/workspace/source",
         "research_root": "/workspace/.research",
-        "source_version_id": str(workspace.active_source_version_id) if workspace.active_source_version_id else None,
+        "source_version_id": (
+            str(workspace.active_source_version_id) if workspace.active_source_version_id else None
+        ),
         "source_content_hash": source.content_hash if source is not None else None,
         "stages": stages,
         "progress": load_progress_snapshot(db, workspace),
@@ -250,23 +292,27 @@ def workflow_context(db: Session, workspace: PaperWorkspace) -> dict:
                     "Use publication_schemas for the optional typed artifact; do not guess legacy stage payloads. "
                     "On conflicts, refresh context and reconcile with author edits instead of forcing a newer base."
                 ),
-                "authoring_format": "typst" if entry and entry.lower().endswith(".typ") else "markdown",
-                "source_writes": "main_agent_only" if workspace.mode == "proposal" else "read_only_evidence",
+                "authoring_format": (
+                    "typst" if entry and entry.lower().endswith(".typ") else "markdown"
+                ),
+                "source_writes": (
+                    "main_agent_only" if workspace.mode == "proposal" else "read_only_evidence"
+                ),
                 "regional_edits_authoritative": True,
                 "optional_helpers": ["analysis", "reference-check"],
             }
         )
         if workspace.mode == "proposal":
-            from app.services.paper_proposal import source_chapter_index
-
             chapters = source_chapter_index(source, entry) if source else []
             context.update(
                 proposal_chapters=[chapter.model_dump() for chapter in chapters],
                 progression_policy="author_confirmed_phases",
                 final_layout_trigger="author_confirmation_button",
+                writing_log_path=PROPOSAL_LOG_PATH,
+                legacy_writing_log_path=LEGACY_PROPOSAL_LOG_PATH,
             )
             if any(chapter.id != "document" for chapter in chapters):
-                context.update(chapter_state_path="proposal-state.json", writing_log_path="proposal-log.md")
+                context["chapter_state_path"] = "proposal-state.json"
     return context
 
 
@@ -296,37 +342,57 @@ def publication_run(
     """
     workflow = paper_workflow.get_research_workflow(workspace.mode)
     if stage not in workflow.stages:
-        raise HTTPException(status_code=422, detail="Specify a stage belonging to this research workflow")
-    run_id = uuid.uuid5(coordinator.id, f"publication:{stage}:{attempt_key}") if attempt_key else uuid.uuid4()
+        raise HTTPException(
+            status_code=422, detail="Specify a stage belonging to this research workflow"
+        )
+    run_id = (
+        uuid.uuid5(coordinator.id, f"publication:{stage}:{attempt_key}")
+        if attempt_key
+        else uuid.uuid4()
+    )
     run = db.get(PaperAgentRun, run_id)
     if run is None:
-        run = PaperAgentRun(id=run_id, workspace_id=workspace.id, run_kind=workflow.run_kind_by_stage[stage])
+        run = PaperAgentRun(
+            id=run_id, workspace_id=workspace.id, run_kind=workflow.run_kind_by_stage[stage]
+        )
         run.source_version_id = base_source_version_id or coordinator.source_version_id
     elif base_source_version_id is not None and run.source_version_id != base_source_version_id:
         raise HTTPException(
-            status_code=409, detail="Publication retry changed its source base; compare revisions first"
+            status_code=409,
+            detail="Publication retry changed its source base; compare revisions first",
         )
     prior_hash = (run.request_payload or {}).get("base_content_hash")
     if prior_hash is not None and base_content_hash is not None and prior_hash != base_content_hash:
         raise HTTPException(
-            status_code=409, detail="Publication retry changed its content base; compare revisions first"
+            status_code=409,
+            detail="Publication retry changed its content base; compare revisions first",
         )
-    source = db.get(PaperSourceVersion, run.source_version_id) if run.source_version_id is not None else None
+    source = (
+        db.get(PaperSourceVersion, run.source_version_id)
+        if run.source_version_id is not None
+        else None
+    )
     run.provider_id = coordinator.provider_id
     run.model_name = coordinator.model_name
     run.session_id = coordinator.session_id
     run.request_payload = {
         **(run.request_payload or {}),
-        "native_runtime": "cloudcli",
+        "native_runtime": "agent_bridge",
         "auto_workflow": True,
         "workflow_stage": stage,
         "workspace_mode": workspace.mode,
         "coordinator_run_id": str(coordinator.id),
         "publication_attempt_key": attempt_key,
-        "base_source_version_id": str(run.source_version_id) if run.source_version_id is not None else None,
-        "base_content_hash": base_content_hash or prior_hash or (source.content_hash if source else None),
+        "base_source_version_id": (
+            str(run.source_version_id) if run.source_version_id is not None else None
+        ),
+        "base_content_hash": base_content_hash
+        or prior_hash
+        or (source.content_hash if source else None),
         "writable_paths": workflow_paths(workflow, workspace.proposal_entry_path or "proposal.md"),
-        "source_path": (workspace.proposal_entry_path or "proposal.md") if stage == "formatting" else None,
+        "source_path": (
+            (workspace.proposal_entry_path or "proposal.md") if stage == "formatting" else None
+        ),
     }
     db.add(run)
     db.flush()
@@ -383,7 +449,9 @@ class _WorkflowStepReport(BaseModel):
     output_paths: list[str] = Field(default_factory=list, alias="outputPaths")
 
 
-def record_workflow_step(db: Session, workspace: PaperWorkspace, run: PaperAgentRun, report: dict) -> dict:
+def record_workflow_step(
+    db: Session, workspace: PaperWorkspace, run: PaperAgentRun, report: dict
+) -> dict:
     """Upsert a logical research step without creating a row for each tool call.
 
     Args:
@@ -396,7 +464,9 @@ def record_workflow_step(db: Session, workspace: PaperWorkspace, run: PaperAgent
         The current step, retaining its position and unmodified design details.
     """
     if run.workspace_id != workspace.id:
-        raise HTTPException(status_code=409, detail="Step does not belong to this research workspace")
+        raise HTTPException(
+            status_code=409, detail="Step does not belong to this research workspace"
+        )
     if (
         workspace.mode not in UNIFIED_SKILLS
         or not (run.request_payload or {}).get("auto_workflow")
@@ -418,7 +488,11 @@ def record_workflow_step(db: Session, workspace: PaperWorkspace, run: PaperAgent
         if all(old.get(key) == value for key, value in details.items()):
             return deepcopy(old)
     now = datetime.now(UTC).isoformat()
-    reopened = old and old["status"] in {"completed", "failed", "interrupted"} and parsed.status == "running"
+    reopened = (
+        old
+        and old["status"] in {"completed", "failed", "interrupted"}
+        and parsed.status == "running"
+    )
     step = {
         **details,
         "runId": str(run.id),
@@ -437,7 +511,9 @@ def record_workflow_step(db: Session, workspace: PaperWorkspace, run: PaperAgent
     return deepcopy(step)
 
 
-def record_proposal_turn_end(db: Session, run: PaperAgentRun, status: str, ended_at: datetime) -> bool:
+def record_proposal_turn_end(
+    db: Session, run: PaperAgentRun, status: str, ended_at: datetime
+) -> bool:
     """Persist an unfinished logical step after a confirmed native turn end.
 
     Args:
@@ -450,8 +526,16 @@ def record_proposal_turn_end(db: Session, run: PaperAgentRun, status: str, ended
         Whether the current logical step changed.
     """
     payload = deepcopy(run.request_payload or {})
-    current = max(payload.get("research_workflow_steps", []), key=lambda step: step.get("updatedAt", ""), default=None)
-    if current is None or current["status"] != "running" or datetime.fromisoformat(current["updatedAt"]) > ended_at:
+    current = max(
+        payload.get("research_workflow_steps", []),
+        key=lambda step: step.get("updatedAt", ""),
+        default=None,
+    )
+    if (
+        current is None
+        or current["status"] != "running"
+        or datetime.fromisoformat(current["updatedAt"]) > ended_at
+    ):
         return False
     current.update(
         status=status,
@@ -465,7 +549,9 @@ def record_proposal_turn_end(db: Session, run: PaperAgentRun, status: str, ended
     return True
 
 
-def record_progress_snapshot(db: Session, workspace: PaperWorkspace, run: PaperAgentRun, snapshot: dict) -> dict:
+def record_progress_snapshot(
+    db: Session, workspace: PaperWorkspace, run: PaperAgentRun, snapshot: dict
+) -> dict:
     """Persist observed progress and append a deduplicated event delta.
 
     Args:
@@ -479,7 +565,9 @@ def record_progress_snapshot(db: Session, workspace: PaperWorkspace, run: PaperA
     """
     parsed = _ProgressSnapshot.model_validate(snapshot)
     if run.workspace_id != workspace.id or parsed.session_id != run.session_id:
-        raise HTTPException(status_code=409, detail="Progress does not belong to this research session")
+        raise HTTPException(
+            status_code=409, detail="Progress does not belong to this research session"
+        )
     payload = deepcopy(run.request_payload or {})
     previous = payload.get("research_progress")
     if previous and parsed.sequence is not None and parsed.sequence <= previous["sequence"]:
@@ -493,7 +581,11 @@ def record_progress_snapshot(db: Session, workspace: PaperWorkspace, run: PaperA
         step["runId"] = str(run.id)
         step["currentTool"] = step.get("currentTool")
         old = agents.get(step["id"])
-        if old and old["status"] in {"completed", "failed", "interrupted"} and step["status"] in {"running", "waiting"}:
+        if (
+            old
+            and old["status"] in {"completed", "failed", "interrupted"}
+            and step["status"] in {"running", "waiting"}
+        ):
             continue
         if old:
             tools = {tool.get("id", str(index)): tool for index, tool in enumerate(old["tools"])}
@@ -516,7 +608,11 @@ def record_progress_snapshot(db: Session, workspace: PaperWorkspace, run: PaperA
     if previous and incoming["status"] == "ready":
         incoming["status"] = previous["status"]
         incoming["currentTool"] = previous["currentTool"]
-    if previous and not changed and all(incoming[key] == previous[key] for key in ("status", "currentTool")):
+    if (
+        previous
+        and not changed
+        and all(incoming[key] == previous[key] for key in ("status", "currentTool"))
+    ):
         return previous
     events = payload.get("research_progress_events", [])
     sequence = (previous or {}).get("sequence", 0) + 1
@@ -532,7 +628,11 @@ def record_progress_snapshot(db: Session, workspace: PaperWorkspace, run: PaperA
             "agents": changed,
         }
     )
-    run.request_payload = {**payload, "research_progress": incoming, "research_progress_events": events}
+    run.request_payload = {
+        **payload,
+        "research_progress": incoming,
+        "research_progress_events": events,
+    }
     db.add(run)
     db.flush()
     return incoming
@@ -541,7 +641,9 @@ def record_progress_snapshot(db: Session, workspace: PaperWorkspace, run: PaperA
 def load_progress_snapshot(db: Session, workspace: PaperWorkspace) -> dict | None:
     """Restore logical steps alongside diagnostic execution events."""
     runs = db.exec(
-        select(PaperAgentRun).where(PaperAgentRun.workspace_id == workspace.id).order_by(PaperAgentRun.created_time)
+        select(PaperAgentRun)
+        .where(PaperAgentRun.workspace_id == workspace.id)
+        .order_by(PaperAgentRun.created_time)
     ).all()
     result = None
     agents = {}

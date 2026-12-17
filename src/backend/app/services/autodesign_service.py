@@ -8,8 +8,10 @@ import io
 import json
 import os
 import re
+import shutil
 import tempfile
 import uuid
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -17,9 +19,10 @@ from typing import Any
 import yaml
 from fastapi import HTTPException, UploadFile
 from llm4ad.config.app import AppConfig
+from llm4ad.evaluator.records import read_owned_file
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from app import models
 from app.core.config import settings
@@ -30,6 +33,7 @@ from app.schemas.memory import MemoryCardUpsertRequest, MemoryScope
 from app.schemas.task import TaskResponse
 from app.services import (
     autodesign_drafts,
+    autodesign_studio,
     memory_service,
     paper_service,
     project_package_service,
@@ -37,10 +41,11 @@ from app.services import (
     task_service,
 )
 from app.services.paper_workspace_runtime import prepare_paper_workspace_path
+from app.services.remote_evaluation import target_id
 
-_EXCLUDED = {".git", ".venv", "venv", "node_modules", "__pycache__", ".cache", ".uv"}
 _TEXT_DOCUMENT_SUFFIXES = {".txt", ".md", ".markdown", ".rst", ".tex", ".typ", ".bib", ".csv", ".tsv", ".json", ".yaml", ".yml", ".toml"}
 _PACKAGE_IGNORED_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache", ".mypy_cache", ".ruff_cache", "__MACOSX"}
+_EXCLUDED = _PACKAGE_IGNORED_DIRS | {".cache", ".uv"}
 
 
 _SECRET_KEYS = {
@@ -281,12 +286,116 @@ def create_session(db: Session, current_user: models.User, request: schemas.Auto
     return _response(db, session, workspace)
 
 
+def _build_history_entry(row: dict[str, Any]) -> schemas.AutoDesignBuildMessage | schemas.AutoDesignBuildTool | None:
+    """Map a saved agent transcript row to a user-visible history entry."""
+    entry_id = row.get("id")
+    kind = row.get("kind") or "text"
+    metadata = {
+        key: row[key]
+        for key in ("created_at", "turn_id", "ordinal")
+        if isinstance(row.get(key), int if key == "ordinal" else str)
+    }
+    if not isinstance(entry_id, str) or row.get("isCompactSummary"):
+        return None
+
+    if kind in ("tool_use", "tool") and isinstance(name := row.get("toolName", row.get("tool_name")), str) and name.strip():
+        result = row.get("toolResult")
+        if result is None and "content" in row:
+            result = {"content": row["content"], "isError": row.get("status") == "failed"}
+        output = None
+        failed = False
+        if isinstance(result, dict):
+            content = result.get("content")
+            output = _redact_text(content) if isinstance(content, str) else ""
+            failed = bool(result.get("isError"))
+        activity = [
+            entry
+            for index, child in enumerate(row.get("subagentTools") or [])
+            if isinstance(child, dict)
+            and (entry := _build_history_entry({**child, "id": f"{entry_id}:{index}", "role": "assistant"})) is not None
+        ]
+        return schemas.AutoDesignBuildTool(
+            id=entry_id,
+            **metadata,
+            kind="tool_use",
+            name=name,
+            input=_redact(row.get("toolInput", row.get("input"))),
+            output=output,
+            failed=failed,
+            activity=activity,
+        )
+
+    if kind not in ("text", "error", "tool_result"):
+        return None
+    role = row.get("role") if kind == "text" else "assistant"
+    if role not in ("user", "assistant"):
+        return None
+    attachments = [
+        _redact_text(item["name"])
+        for field in ("files", "images")
+        for item in row.get(field) or []
+        if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"].strip()
+    ]
+    content = row.get("content")
+    text = content if isinstance(content, str) else ""
+    if not text.strip() and not attachments:
+        return None
+    return schemas.AutoDesignBuildMessage(
+        id=entry_id, kind=kind, role=role, content=_redact_text(text), attachments=attachments, **metadata,
+    )
+
+
+def build_history_page(history: dict[str, Any], offset: int) -> schemas.AutoDesignBuildHistory:
+    """Keep the original transcript order and paginate over upstream rows."""
+    if "messages" not in history and isinstance(history.get("data"), dict):
+        history = history["data"]
+    rows = history.get("messages") or []
+    return schemas.AutoDesignBuildHistory(
+        messages=[entry for row in rows if (entry := _build_history_entry(row)) is not None],
+        next_offset=offset + len(rows) if rows and history.get("hasMore", history.get("has_more")) else None,
+    )
+
+
+def find_build_run(
+    db: Session, current_user: models.User, task: models.Task
+) -> models.PaperAgentRun | None:
+    """Find the published builder conversation for this version or its root.
+
+    Prefer a version's own publication over the original build. A conversation
+    opened solely to analyze results does not qualify as a published build.
+    """
+    task_ids = [task.id, task.group_id] if task.group_id else [task.id]
+    return db.exec(
+        select(models.PaperAgentRun)
+        .join(models.PaperWorkspace, col(models.PaperWorkspace.id) == col(models.PaperAgentRun.workspace_id))
+        .join(models.AutoDesignSession, col(models.AutoDesignSession.workspace_id) == col(models.PaperWorkspace.id))
+        .where(
+            models.PaperWorkspace.user_id == current_user.id,
+            models.PaperWorkspace.mode == "autodesign",
+            models.AutoDesignSession.project_id == task.project_id,
+            models.PaperAgentRun.run_kind == models.PaperAgentRunKind.AUTODESIGN.value,
+            col(models.PaperAgentRun.session_id).is_not(None),
+            col(models.AutoDesignSession.published_task_id).is_not(None),
+            col(models.AutoDesignSession.published_task_id).in_(task_ids)
+            | col(models.AutoDesignSession.task_id).in_(task_ids),
+        )
+        .order_by(
+            (col(models.AutoDesignSession.published_task_id) == task.id).desc(),
+            (col(models.AutoDesignSession.task_id) == task.id).desc().nulls_last(),
+            col(models.AutoDesignSession.updated_time).desc(),
+        )
+    ).first()
+
+
 def resolve_task_session(db: Session, current_user: models.User, task_id: uuid.UUID) -> schemas.AutoDesignSessionResponse:
     """Reuse one stable conversation for an explicitly selected task version."""
     task = task_service.get_task_with_auth(db, task_id, current_user)
     session = db.exec(select(models.AutoDesignSession).where(models.AutoDesignSession.task_id == task.id)).first()
     if session:
-        return get_session(db, current_user, session.workspace_id)
+        _, workspace = _owned(db, current_user, session.workspace_id)
+        if not _running_family_task(db, task):
+            _ensure_draft(workspace, task, session)
+        return _response(db, session, workspace)
     if _running_family_task(db, task):
         raise HTTPException(status_code=409, detail="Task is pending or running; use the task workbench until it stops")
     result = create_session(db, current_user, schemas.AutoDesignSessionCreate(title=task.name, project_id=task.project_id))
@@ -376,7 +485,7 @@ def _input_entries(task: models.Task) -> dict[str, bytes]:
         if strip_root:
             name = name.split("/", 1)[1]
         _relative(name)
-        if not name.endswith(".gitkeep") and not name.endswith(".placeholder"):
+        if _visible(name) and not name.endswith((".gitkeep", ".placeholder")):
             result[name] = storage.download(key)
     return result
 
@@ -428,25 +537,15 @@ def _ensure_draft(workspace: models.PaperWorkspace, task: models.Task, session: 
             existing = _inside(_source_root(workspace), project_path.removeprefix("/workspace/source/"))
             if existing.is_relative_to((_source_root(workspace) / "draft").resolve()) and existing.is_dir():
                 draft = existing
-    cached_inputs = None
-
-    def inputs():
-        nonlocal cached_inputs
-        if cached_inputs is None:
-            cached_inputs = _input_entries(task)
-        return cached_inputs
-
-    created = not draft.exists()
-    if created:
-        draft.mkdir(parents=True, exist_ok=True)
-        for name, content in inputs().items():
-            path = _inside(draft, name)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(content)
-        (draft / "config.yaml").write_text(yaml.safe_dump(_portable_config(task), allow_unicode=True), encoding="utf-8")
-        prepare_paper_workspace_path(draft, recursive=True)
-        prepare_paper_workspace_path(draft.parent)
-    autodesign_drafts.synchronize_draft(draft, _draft_state_path(workspace, task), _portable_config(task), _task_source_revision(task), inputs, initialize=created, resolution=resolution)
+    autodesign_drafts.synchronize_draft(
+        draft,
+        _draft_state_path(workspace, task),
+        _portable_config(task),
+        _task_source_revision(task),
+        lambda: _input_entries(task),
+        resolution=resolution,
+    )
+    prepare_paper_workspace_path(draft.parent)
     return draft
 
 
@@ -477,7 +576,7 @@ def _task_source_is_current(db: Session, report: dict) -> bool:
 def _run_root(db: Session, task: models.Task) -> Path:
     """Locate actual execution files using the existing task workspace convention."""
     project = db.get(models.Project, task.project_id)
-    return Path(settings.DOCKER_PROJECT_HOME) / f"code_user-{project.user_id}" / str(task.id)
+    return settings.project_home_path / f"code_user-{project.user_id}" / str(task.id)
 
 
 def get_context(db: Session, current_user: models.User, workspace_id: uuid.UUID, task_id: uuid.UUID | None = None) -> schemas.AutoDesignTaskContext:
@@ -503,7 +602,9 @@ def get_context(db: Session, current_user: models.User, workspace_id: uuid.UUID,
     selected_config = next((project.config for project in projects if project.path == selected), {})
     running = _running_family_task(db, task)
     report = _validation_report(session, workspace)
+    studio, revision = autodesign_studio.current(workspace) if session.task_id == (task.id if task else None) else ({}, "")
     return schemas.AutoDesignTaskContext(
+        studio=studio, studio_revision=revision,
         title=workspace.title,
         task=_task_response(task) if task else None, root_task_id=root_id,
         family=[_task_response(item) for item in family],
@@ -519,8 +620,10 @@ def get_context(db: Session, current_user: models.User, workspace_id: uuid.UUID,
 
 def _visible(name: str) -> bool:
     """Omit environments, VCS internals and local secret files from file discovery."""
-    parts = PurePosixPath(name).parts
-    return not any(part in _EXCLUDED or part.startswith(".env") or part in {".npmrc", ".pypirc"} for part in parts)
+    path = PurePosixPath(name)
+    return path.suffix.lower() not in {".pyc", ".pyo"} and not any(
+        part in _EXCLUDED or part.startswith(".env") or part in {".npmrc", ".pypirc", ".app_config.json", ".netrc", ".ssh", ".aws"} for part in path.parts
+    )
 
 
 def _local_root(
@@ -639,10 +742,13 @@ def _redact_text(text: str) -> str:
     """Mask credential values while retaining source layout for file citations."""
     keys = "|".join(sorted(_SECRET_KEYS, key=len, reverse=True))
     text = re.sub(rf'(?im)(["\']?(?:{keys})["\']?\s*[:=]\s*)([^\n,}}]+)', r'\1"[redacted]"', text)
-    text = re.sub(r"(?i)(Bearer\s+)[A-Za-z0-9._-]+", r"\1[redacted]", text)
+    text = re.sub(r"(?i)(Bearer\s+)[A-Za-z0-9._+/=-]+", r"\1[redacted]", text)
+    text = re.sub(r"(?i)(Basic\s+)[A-Za-z0-9+/]{16,}={0,2}", r"\1[redacted]", text)
     text = re.sub(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b", "[redacted-token]", text)
     text = re.sub(r"(https?://)[^\s/@:]+:[^\s/@]+@", r"\1[redacted]@", text)
     text = re.sub(r"(?i)([?&](?:token|api_key|access_token|key)=)[^\s&\"']+", r"\1[redacted]", text)
+    text = re.sub(r"(?i)(\btoken\s*[:=]\s*)[A-Za-z0-9._+/=-]{12,}", r"\1[redacted]", text)
+    text = re.sub(r"\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{16,}", "[redacted-key]", text)
     return re.sub(r"\bsk-[A-Za-z0-9_-]{12,}", "[redacted-key]", text)
 
 
@@ -733,6 +839,11 @@ def update_draft_file(db: Session, current_user: models.User, workspace_id: uuid
         raise HTTPException(status_code=400, detail="This file cannot be edited as plain text")
     path = _inside(_source_root(workspace) / "draft", request.path)
     _save_draft(db, current_user, session, workspace, path, request.revision, request.content.encode("utf-8"))
+    project = _source_root(workspace) / "draft" / request.path.split("/")[0]
+    if project.is_dir():
+        target = _project_task(db, current_user, session, workspace, project)
+        autodesign_studio.journal(db, current_user, workspace_id, "edit", task_id=target.id if target else None,
+                                  project=project, path=request.path)
     return read_file(db, current_user, workspace_id, "draft", request.path)
 
 
@@ -788,31 +899,56 @@ def create_child(db: Session, current_user: models.User, workspace_id: uuid.UUID
         best = _run_root(db, parent) / "llm4ad" / "run" / "best" / "code"
         if not best.is_dir():
             raise HTTPException(status_code=409, detail="This run has no best-code snapshot yet")
-        candidate = str((updated.get("version_control") or {}).get("local_path") or "")
-        _relative(candidate)
+        candidate = _relative(str((updated.get("version_control") or {}).get("local_path") or ""))
         entries = _input_entries(parent)
-        entries = {key: value for key, value in entries.items() if not key.startswith(candidate.rstrip("/") + "/")}
+        entries = {key: value for key, value in entries.items() if not PurePosixPath(key).is_relative_to(candidate)}
+        home = settings.project_home_path
         copied = 0
         for file in best.rglob("*"):
             if file.is_symlink():
                 raise HTTPException(status_code=409, detail="Best snapshot contains a link; select a regular candidate")
             if file.is_file() and _visible(file.relative_to(best).as_posix()):
-                entries[f"{candidate}/{file.relative_to(best).as_posix()}"] = file.read_bytes()
+                try:
+                    entries[f"{candidate}/{file.relative_to(best).as_posix()}"] = read_owned_file(file, home)
+                except (OSError, ValueError) as exc:
+                    raise HTTPException(status_code=409, detail="Best snapshot is no longer readable") from exc
                 copied += 1
         if not copied:
             raise HTTPException(status_code=409, detail="The best-code snapshot is empty")
     elif seed != "input":
         raise HTTPException(status_code=422, detail="Seed must be input or best")
-    child = task_service.copy_task(db, parent.id, current_user, is_child=True, activate_child=False, copy_logs=False, inherit_reports=False)
+    child = task_service.copy_task(
+        db, parent.id, current_user, is_child=True, activate_child=False, copy_inputs=entries is None, commit=False,
+    )
     child.input_args = updated
     if name:
         child.name = name
-    if entries is not None:
-        _replace_input_entries(child, entries)
-    db.add(child)
-    db.commit()
+    child_id = child.id
+    prefix = child.input_data_path
+    draft_path = _source_root(workspace) / "draft" / str(child_id)
+    state_path = _draft_state_path(workspace, child)
+    draft = None
+    try:
+        if entries is not None:
+            _replace_input_entries(child, entries)
+            prefix = child.input_data_path
+        db.flush()
+        draft = _ensure_draft(workspace, child)
+        db.commit()
+    except Exception:
+        db.rollback()
+        # A lost commit acknowledgement must not erase a successfully published child.
+        if draft is None or db.get(models.Task, child_id) is None:
+            shutil.rmtree(draft_path, ignore_errors=True)
+            with suppress(OSError):
+                state_path.unlink(missing_ok=True)
+                state_path.with_suffix(".lock").unlink(missing_ok=True)
+            if prefix:
+                storage.delete_many(storage.list_objects(prefix + "/"))
+            raise
     db.refresh(child)
-    draft = _ensure_draft(workspace, child)
+    autodesign_studio.journal(db, current_user, workspace_id, "child", task_id=child.id,
+                              project=draft, seed=seed, parent_id=str(parent.id), changes=changes)
     return {"task_id": str(child.id), "task": _task_response(child).model_dump(mode="json"), "changes": changes, "seed": seed, "draft_path": "/workspace/source/" + draft.relative_to(_source_root(workspace)).as_posix()}
 
 
@@ -837,6 +973,7 @@ def patch_child(db: Session, current_user: models.User, workspace_id: uuid.UUID,
     db.commit()
     (draft / "config.yaml").write_text(yaml.safe_dump(merged_draft, allow_unicode=True), encoding="utf-8")
     _ensure_draft(workspace, task, session)
+    autodesign_studio.journal(db, current_user, workspace_id, "parameters", task_id=task.id, project=draft, changes=changes)
     return {"task_id": str(task.id), "task": _task_response(task).model_dump(mode="json"), "changes": changes}
 
 
@@ -935,6 +1072,7 @@ def validate_project(db: Session, current_user: models.User, workspace_id: uuid.
     db.add(session)
     db.commit()
     ready = _validation_current(db, session, workspace)
+    autodesign_studio.journal(db, current_user, workspace_id, "validate", task_id=source_task.id if source_task else None, project=project)
     return {"validation_report": report, "project_ready": ready, "project_revision": _project_revision(report)}
 
 
@@ -944,13 +1082,17 @@ def validate_package(db: Session, current_user: models.User, workspace_id: uuid.
 
 
 def _inherit_bindings(imported: dict, parent: models.Task | None) -> dict:
-    """Retain the selected task's server-owned model bindings."""
+    """Retain bindings from the selected local task after stripping draft bindings."""
     if parent is not None:
         for key in ("planner", "coder", "evaluator"):
             current = (parent.input_args or {}).get(key) or {}
             for field in ("provider", "provider_model"):
                 if field in current:
                     imported.setdefault(key, {})[field] = current[field]
+            if key == "evaluator" and current.get("type") == imported[key].get("type") == "remote":
+                # Ambiguous or unbound legacy targets need a fresh selection at setup.
+                with suppress(HTTPException):
+                    imported[key]["gateway_id"] = str(target_id(current))
     return imported
 
 
@@ -997,8 +1139,11 @@ def prepare_task(db: Session, current_user: models.User, workspace_id: uuid.UUID
     inherited = target or parent
     inherited_memory = ((inherited.input_args or {}).get("memory") or {}) if inherited else {}
     memory["enabled"] = request.enable_memory if request.enable_memory is not None else bool(inherited_memory.get("enabled", True))
-    if "pinned_card_ids" in inherited_memory:
-        memory["pinned_card_ids"] = copy.deepcopy(inherited_memory["pinned_card_ids"])
+    # Portable settings cannot reference another account's cards. For a local
+    # publication, keep the selected task's own retrieval mode and cards together.
+    for field in ("retrieval_mode", "pinned_card_ids"):
+        if field in inherited_memory:
+            memory[field] = copy.deepcopy(inherited_memory[field])
     config["memory"] = memory
     name = request.name or (workspace.title if workspace.title != "AutoDesign" else str(config["project_name"]))
     project_id = target.project_id if target else parent.project_id if parent else request.project_id or session.project_id
@@ -1047,6 +1192,7 @@ def prepare_task(db: Session, current_user: models.User, workspace_id: uuid.UUID
     db.add(session)
     db.commit()
     autodesign_drafts.synchronize_draft(project, _draft_state_path(workspace, task), _portable_config(task), _task_source_revision(task), lambda: _input_entries(task), initialize=True)
+    autodesign_studio.journal(db, current_user, workspace_id, "publish", task_id=task.id, project=project, title=task.name)
     return schemas.AutoDesignPublishResponse(session=_response(db, session, workspace), task=_task_response(task))
 
 
@@ -1120,6 +1266,8 @@ def sync_task_draft(db: Session, current_user: models.User, workspace_id: uuid.U
     ensure_session_editable(db, current_user, workspace_id)
     task = _scoped_task(db, current_user, session, task_id)
     draft = _ensure_draft(workspace, task, session, resolution=resolution)
+    if resolution:
+        autodesign_studio.journal(db, current_user, workspace_id, "sync", task_id=task.id, project=draft, resolution=resolution)
     return {"task_id": str(task.id), "draft_path": "/workspace/source/" + draft.relative_to(_source_root(workspace)).as_posix(),
             "conflicts": autodesign_drafts.draft_state(_draft_state_path(workspace, task)).get("conflicts", [])}
 
@@ -1130,6 +1278,12 @@ def operate(db: Session, current_user: models.User, workspace_id: uuid.UUID, req
     if request.operation in {"start", "stop", "create_child", "patch_child", "sync_draft"} and request.task_id is None:
         _owned(db, current_user, workspace_id)
         raise HTTPException(status_code=422, detail="Pass the explicit task ID returned by current task context")
+    if request.operation in {"record_artifact", "optimize"}:
+        return autodesign_studio.operate(db, current_user, workspace_id, request)
+    if request.operation == "results":
+        from app.services.autodesign_results import get_results
+
+        return get_results(db, current_user, workspace_id, request.task_id)
     if request.operation == "sync_draft":
         return sync_task_draft(db, current_user, workspace_id, request.task_id, args.get("resolution"))
     if request.operation in {"memory_context", "memory_list", "memory_save"}:

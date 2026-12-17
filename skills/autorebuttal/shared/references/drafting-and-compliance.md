@@ -21,7 +21,9 @@ Apply the research checks relevant to the request:
 5. A placeholder is never presented as verified evidence.
 6. The response does not claim the read-only submitted paper was changed.
 7. Remaining author actions are explicit and useful.
-8. The agent-produced `rendered_text` represents the intended final response.
+8. In a combined `rebuttal`, `rendered_text` faithfully represents the final
+   response. For a `reviewer_response`, supply only the requested opening and
+   report UUID. The server preserves each confirmed answer verbatim.
 
 A targeted correction does not require reconstructing a full baseline or
 publishing a new strategy/draft/review bundle. Keep findings and author actions

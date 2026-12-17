@@ -5,7 +5,7 @@
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlmodel import Session, select
 
@@ -17,11 +17,7 @@ from .auth import get_task_with_auth
 
 def has_persisted_logs(db: Session, task_id: uuid.UUID) -> bool:
     """检查任务在 task_log 表中是否存在已持久化的日志条目。"""
-    from sqlalchemy import func as sa_func
-
-    from app.models import TaskLog
-
-    return db.exec(select(sa_func.count()).where(TaskLog.task_id == task_id)).one() > 0
+    return db.exec(select(models.TaskLog.id).where(models.TaskLog.task_id == task_id).limit(1)).first() is not None
 
 
 def get_task_logs(
@@ -53,29 +49,9 @@ def get_task_logs(
     Returns:
         任务日志游标分页响应。
     """
-    from sqlalchemy import func as sa_func
-
-    from app.models import TaskLog
-
     task = get_task_with_auth(db, task_id, current_user)
-
-    db_count = db.exec(select(sa_func.count()).where(TaskLog.task_id == task.id)).one()
-
-    if db_count > 0:
-        if limit == 0:
-            return _get_all_task_logs_from_db(db, task, log_type, level, message_query)
-        return _get_task_logs_from_db(
-            db,
-            task,
-            cursor,
-            limit,
-            log_type,
-            level,
-            message_query,
-        )
-
-    if limit == 0:
-        return _get_all_task_logs_from_redis(task, log_type, level, message_query)
+    if task.uses_archive_logs_only or has_persisted_logs(db, task.id):
+        return _get_task_logs_from_db(db, task, cursor, limit, log_type, level, message_query)
     return _get_task_logs_from_redis(task, cursor, limit, log_type, level, message_query)
 
 
@@ -97,40 +73,80 @@ def _encode_cursor(timestamp: datetime, log_id: uuid.UUID) -> str:
     return base64.urlsafe_b64encode(raw.encode()).decode()
 
 
-def _get_all_task_logs_from_db(
+def _with_archive_nodes(
     db: Session,
     task: models.Task,
+    rows: list[models.TaskLog],
     log_type: list[str] | None,
     level: list[str] | None,
     message_query: str | None,
-) -> schemas.TaskLogsResponse:
-    """Return all logs from DB without pagination."""
+    before: tuple[datetime, uuid.UUID] | None = None,
+) -> list[models.TaskLog]:
+    """Merge legacy archive nodes using the same timestamp and ID order as SQL."""
+    if (
+        not task.uses_archive_logs_only
+        or (task.archive_origin or {}).get("graph_indexed")
+        or (log_type and "generated" not in log_type)
+    ):
+        return rows
+    from app.services.evolution_archive_history import legacy_graph_row, legacy_graph_rows
+
+    rows = [legacy_graph_row(row) for row in rows]
+    if level or message_query:
+        return rows
+    recovered = legacy_graph_rows(db, task, rows)
+    if not recovered:
+        return rows
+
+    def key(row: models.TaskLog) -> tuple[datetime, uuid.UUID]:
+        stamp = row.timestamp or row.created_time
+        return (stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC), row.id)
+
+    if before:
+        stamp, identifier = before
+        boundary = (stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC), identifier)
+        recovered = [row for row in recovered if key(row) < boundary]
+    return sorted([*rows, *recovered], key=key)
+
+
+def persisted_log_rows(
+    db: Session,
+    task: models.Task,
+    *,
+    log_type: list[str] | None = None,
+    level: list[str] | None = None,
+    message_query: str | None = None,
+    before: tuple[datetime, uuid.UUID] | None = None,
+    limit: int = 0,
+) -> list[models.TaskLog]:
+    """Read persisted logs in chronological order for an already authorized task.
+
+    The graph, reports and cursor pages must agree on the ordering of older
+    workers' records, which sometimes have no event timestamp.
+    """
+    from sqlalchemy import func, tuple_
+
     from app.models import TaskLog
-    from app.utils.log_persist import strip_generated_fields_for_list, task_log_to_dict
 
+    stamp = func.coalesce(TaskLog.timestamp, TaskLog.created_time)
     query = select(TaskLog).where(TaskLog.task_id == task.id)
-
     if log_type:
         query = query.where(TaskLog.type.in_(log_type))
     if level:
         query = query.where(TaskLog.level.in_(level))
     if message_query:
         query = query.where(TaskLog.message.contains(message_query))
-
-    query = query.order_by(TaskLog.timestamp.asc(), TaskLog.id.asc())
+    if before:
+        query = query.where(tuple_(stamp, TaskLog.id) < tuple_(*before))
+    if limit:
+        query = query.order_by(stamp.desc(), TaskLog.id.desc()).limit(limit)
+    else:
+        query = query.order_by(stamp, TaskLog.id)
     rows = list(db.exec(query).all())
-
-    entries = [task_log_to_dict(row) for row in rows]
-    for entry in entries:
-        strip_generated_fields_for_list(entry)
-
-    return schemas.TaskLogsResponse(
-        task_id=task.id,
-        source="db",
-        entries=entries,
-        next_cursor=None,
-        has_more=False,
-    )
+    if limit:
+        rows.reverse()
+    rows = _with_archive_nodes(db, task, rows, log_type, level, message_query, before)
+    return rows[-limit:] if limit else rows
 
 
 def _filter_redis_entries(
@@ -161,30 +177,6 @@ def _filter_redis_entries(
     return result
 
 
-def _get_all_task_logs_from_redis(
-    task: models.Task,
-    log_type: list[str] | None = None,
-    level: list[str] | None = None,
-    message_query: str | None = None,
-) -> schemas.TaskLogsResponse:
-    """Return all logs from Redis without pagination."""
-    from app.core.redis import read_all_logs
-    from app.utils.log_persist import strip_generated_fields_for_list
-
-    all_entries = read_all_logs(task.id)
-    filtered = _filter_redis_entries(all_entries or [], log_type, level, message_query)
-    for entry in filtered:
-        strip_generated_fields_for_list(entry)
-
-    return schemas.TaskLogsResponse(
-        task_id=task.id,
-        source="redis",
-        entries=filtered,
-        next_cursor=None,
-        has_more=False,
-    )
-
-
 def _get_task_logs_from_db(
     db: Session,
     task: models.Task,
@@ -194,38 +186,24 @@ def _get_task_logs_from_db(
     level: list[str] | None,
     message_query: str | None,
 ) -> schemas.TaskLogsResponse:
-    """Cursor-paginated log retrieval from DB, reverse chronological."""
-    from sqlalchemy import tuple_
-
-    from app.models import TaskLog
+    """Return the full graph or a page with one lookahead row for the cursor."""
     from app.utils.log_persist import strip_generated_fields_for_list, task_log_to_dict
 
-    query = select(TaskLog).where(TaskLog.task_id == task.id)
-
-    if log_type:
-        query = query.where(TaskLog.type.in_(log_type))
-    if level:
-        query = query.where(TaskLog.level.in_(level))
-    if message_query:
-        query = query.where(TaskLog.message.contains(message_query))
-
-    if cursor:
-        cursor_ts, cursor_id = _decode_cursor(cursor)
-        query = query.where(tuple_(TaskLog.timestamp, TaskLog.id) < tuple_(cursor_ts, cursor_id))
-
-    query = query.order_by(TaskLog.timestamp.desc(), TaskLog.id.desc()).limit(limit + 1)
-    rows = list(db.exec(query).all())
-
-    has_more = len(rows) > limit
-    if has_more:
-        rows = rows[:limit]
-
-    rows.reverse()
-
+    rows = persisted_log_rows(
+        db,
+        task,
+        log_type=log_type,
+        level=level,
+        message_query=message_query,
+        before=_decode_cursor(cursor) if cursor and limit else None,
+        limit=limit + 1 if limit else 0,
+    )
+    has_more = limit > 0 and len(rows) > limit
     next_cursor = None
-    if has_more and rows:
+    if has_more:
+        rows = rows[-limit:]
         oldest = rows[0]
-        next_cursor = _encode_cursor(oldest.timestamp, oldest.id)
+        next_cursor = _encode_cursor(oldest.timestamp or oldest.created_time, oldest.id)
 
     entries = [task_log_to_dict(row) for row in rows]
     for entry in entries:
@@ -266,12 +244,12 @@ def _get_task_logs_from_redis(
             has_more=False,
         )
 
-    if cursor:
+    if cursor and limit:
         cursor_idx = int(base64.urlsafe_b64decode(cursor).decode())
     else:
         cursor_idx = len(all_entries)
 
-    start = max(cursor_idx - limit, 0)
+    start = max(cursor_idx - limit, 0) if limit else 0
     end = cursor_idx
     page = all_entries[start:end]
 

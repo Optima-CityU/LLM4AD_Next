@@ -1,6 +1,13 @@
 import * as d3 from "d3"
 import { Check, Gauge, Minus, Network, Plus } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 import {
   DropdownMenu,
@@ -35,10 +42,13 @@ import {
 // Layout constants
 const MARGIN = { top: 60, right: 40, bottom: 40, left: 120 }
 const GEN_WIDTH = 160
+const MIN_COLUMN_WIDTH = 40 // Keep neighboring selection rings separate
 const NODE_SPACING = 26 // minimum vertical spacing between nodes
 const ISLAND_PADDING = 24 // vertical padding top+bottom inside each island lane
 const NODE_RADIUS = 6
 const NODE_RADIUS_HOVER = 9
+// Fit the smallest (unscored) dot at four CSS pixels when the pane permits it.
+const MIN_NODE_SCALE = 4 / (2 * (NODE_RADIUS - 1))
 
 /** Render quality tiers. Higher tiers trade visual fidelity for performance. */
 export type RenderQuality = "high" | "balanced" | "performance"
@@ -126,6 +136,7 @@ function computeLayout(
   data: IslandGAData,
   heights: number[],
   yOffsets: number[],
+  columnWidth: number,
 ): NodePosition[] {
   const positions: NodePosition[] = []
   const groups = new Map<string, GANode[]>()
@@ -143,7 +154,7 @@ function computeLayout(
   for (const [, groupNodes] of groups) {
     const gen = groupNodes[0].generation
     const island = groupNodes[0].island
-    const x0 = MARGIN.left + gen * GEN_WIDTH + GEN_WIDTH / 2
+    const x0 = MARGIN.left + (gen + 0.5) * columnWidth
     const laneY = MARGIN.top + yOffsets[island]
     const laneH = heights[island]
     const usableH = laneH - ISLAND_PADDING
@@ -680,6 +691,8 @@ export type ClassificationFilter =
   | "isGlobalBest"
 
 interface DrawOptions {
+  columnWidth: number
+  labelScale: number
   currentGeneration: number
   selectedNodeIds: Set<string>
   classifications: Map<string, NodeClassification>
@@ -705,6 +718,8 @@ function drawVisualization(
   options: DrawOptions,
 ) {
   const {
+    columnWidth,
+    labelScale,
     currentGeneration,
     selectedNodeIds,
     classifications,
@@ -729,8 +744,8 @@ function drawVisualization(
     yOffsets.length > 0
       ? yOffsets[yOffsets.length - 1] + heights[heights.length - 1]
       : 0
-  const totalW =
-    MARGIN.left + (data.maxGeneration + 1) * GEN_WIDTH + MARGIN.right
+  const gridWidth = (data.maxGeneration + 1) * columnWidth
+  const totalW = MARGIN.left + gridWidth + MARGIN.right
   const totalH = MARGIN.top + totalH_content + MARGIN.bottom
 
   svg.attr("viewBox", `0 0 ${totalW} ${totalH}`)
@@ -790,6 +805,7 @@ function drawVisualization(
   for (let i = 0; i < data.islandCount; i++) {
     const y = MARGIN.top + yOffsets[i]
     const h = heights[i]
+    const islandScale = Math.min(labelScale, h / 90)
     const color = ISLAND_COLORS[i % ISLAND_COLORS.length]
 
     // Lane background
@@ -797,7 +813,7 @@ function drawVisualization(
       .append("rect")
       .attr("x", MARGIN.left - 10)
       .attr("y", y)
-      .attr("width", (data.maxGeneration + 1) * GEN_WIDTH + 20)
+      .attr("width", gridWidth + 20)
       .attr("height", h)
       .attr(
         "fill",
@@ -815,7 +831,7 @@ function drawVisualization(
         .append("line")
         .attr("x1", MARGIN.left - 10)
         .attr("y1", y)
-        .attr("x2", MARGIN.left + (data.maxGeneration + 1) * GEN_WIDTH + 10)
+        .attr("x2", MARGIN.left + gridWidth + 10)
         .attr("y2", y)
         .attr("stroke", `rgba(${primaryRGB},0.08)`)
         .attr("stroke-width", 1)
@@ -824,16 +840,19 @@ function drawVisualization(
     // Island icon (left of label)
     const iconG = gridG
       .append("g")
-      .attr("transform", `translate(${MARGIN.left - 70},${y + h / 2})`)
+      .attr(
+        "transform",
+        `translate(${MARGIN.left - 70},${y + h / 2}) scale(${islandScale})`,
+      )
     drawIslandIcon(iconG, i, color)
 
     // "island" tag below icon — clarifies the visual is an island marker
     gridG
       .append("text")
       .attr("x", MARGIN.left - 70)
-      .attr("y", y + h / 2 + 26)
+      .attr("y", y + h / 2 + 26 * islandScale)
       .attr("text-anchor", "middle")
-      .attr("font-size", 9)
+      .attr("font-size", 9 * islandScale)
       .attr("font-weight", 500)
       .attr("fill", color)
       .attr("opacity", 0.55)
@@ -844,9 +863,9 @@ function drawVisualization(
     gridG
       .append("text")
       .attr("x", MARGIN.left - 70)
-      .attr("y", y + h / 2 + 40)
+      .attr("y", y + h / 2 + 40 * islandScale)
       .attr("text-anchor", "middle")
-      .attr("font-size", 10)
+      .attr("font-size", 10 * islandScale)
       .attr("font-weight", 600)
       .attr("fill", color)
       .attr("opacity", 0.8)
@@ -855,8 +874,12 @@ function drawVisualization(
 
   // Generation column lines and labels
   const totalIslandH = totalH_content
+  // Keep every column labelled, including when zooming a narrow split pane.
+  const digits = String(data.maxGeneration).length
+  const fontSize = 10 * labelScale
+  const stacked = (2.4 + 0.7 * digits) * fontSize > columnWidth - 6
   for (let g = 0; g <= data.maxGeneration; g++) {
-    const x = MARGIN.left + g * GEN_WIDTH + GEN_WIDTH / 2
+    const x = MARGIN.left + (g + 0.5) * columnWidth
 
     gridG
       .append("line")
@@ -868,16 +891,31 @@ function drawVisualization(
       .attr("stroke-width", 1)
       .attr("stroke-dasharray", "4,4")
 
-    gridG
+    const label = gridG
       .append("text")
       .attr("x", x)
       .attr("y", MARGIN.top - 20)
       .attr("text-anchor", "middle")
-      .attr("font-size", 10)
+      .attr("font-size", fontSize)
       .attr("font-weight", 500)
       .attr("fill", g <= currentGeneration ? primaryColor : mutedColor)
       .attr("opacity", g <= currentGeneration ? 0.9 : 0.4)
-      .text(`Gen ${g}`)
+    if (stacked) {
+      label
+        .append("tspan")
+        .attr("x", x)
+        .attr("y", MARGIN.top - 38)
+        .attr("font-size", Math.min(fontSize, (columnWidth - 6) / 2.1))
+        .text("Gen ")
+      label
+        .append("tspan")
+        .attr("x", x)
+        .attr("y", MARGIN.top - 12)
+        .attr("font-size", Math.min(24, (columnWidth - 6) / (0.7 * digits)))
+        .text(g)
+    } else {
+      label.text(`Gen ${g}`)
+    }
   }
 
   // --- Connections ---
@@ -989,7 +1027,7 @@ function drawVisualization(
       allEdges.push({
         d: path,
         stroke: edgeStroke(isHighlighted, isActive, isCrossIsland),
-        width: isHighlighted ? 2 : 1.2,
+        width: (isHighlighted ? 2 : 1.2) * Math.sqrt(labelScale),
         dash: isCrossIsland ? "6,4" : "none",
         opacity: involvesUnscored ? 0.25 : isActive ? 1 : 0.35,
         islandA: child.island,
@@ -1542,13 +1580,35 @@ export default function IslandGAVisualization() {
     classifications: Map<string, NodeClassification>
   }>({ positions: [], heights: [], yOffsets: [], classifications: new Map() })
 
-  // Compute layout once
+  // Use the same coordinates during playback, after completion and after import.
+  // Retain the original spacing unless fitting the width would hide the dots.
+  const [paneWidth, setPaneWidth] = useState(0)
+  useLayoutEffect(() => {
+    const pane = containerRef.current
+    if (!pane) return
+    const measure = () => setPaneWidth(pane.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(pane)
+    return () => observer.disconnect()
+  }, [])
+  const available = paneWidth / MIN_NODE_SCALE - MARGIN.left - MARGIN.right
+  const columnWidth = Math.max(
+    MIN_COLUMN_WIDTH,
+    Math.min(GEN_WIDTH, Math.floor(available / (data.maxGeneration + 1))),
+  )
+  const viewWidth =
+    MARGIN.left + (data.maxGeneration + 1) * columnWidth + MARGIN.right
+  const labelScale = Math.min(
+    2,
+    Math.max(1, viewWidth / Math.max(1, paneWidth)),
+  )
   useEffect(() => {
     const { heights, yOffsets } = computeIslandHeights(data)
-    const positions = computeLayout(data, heights, yOffsets)
+    const positions = computeLayout(data, heights, yOffsets, columnWidth)
     const classifications = computeNodeClassifications(data)
     layoutRef.current = { positions, heights, yOffsets, classifications }
-  }, [data])
+  }, [data, columnWidth])
 
   const selectedNodeIds = useMemo(
     () => new Set(selectedNodes.map((n) => n.id)),
@@ -1627,6 +1687,8 @@ export default function IslandGAVisualization() {
     }
   }, [])
 
+  const drawnColumnWidth = useRef(columnWidth)
+
   // Redraw when state changes
   useEffect(() => {
     if (!svgRef.current) return
@@ -1640,7 +1702,12 @@ export default function IslandGAVisualization() {
       return
     }
 
+    const previousWidth = svgRef.current.viewBox.baseVal.width
+    const previousColumn = drawnColumnWidth.current
+    drawnColumnWidth.current = columnWidth
     drawVisualization(svgRef.current, data, positions, heights, yOffsets, {
+      columnWidth,
+      labelScale,
       currentGeneration,
       selectedNodeIds,
       classifications,
@@ -1657,14 +1724,31 @@ export default function IslandGAVisualization() {
       },
     })
 
-    // Re-apply zoom transform
     if (zoomRef.current) {
-      const currentTransform = d3.zoomTransform(svgRef.current)
-      d3.select(svgRef.current)
-        .select("g.canvas")
-        .attr("transform", currentTransform.toString())
+      const svg = d3.select(svgRef.current)
+      const transform = d3.zoomTransform(svgRef.current)
+      if (
+        previousWidth > 0 &&
+        previousColumn !== columnWidth &&
+        (transform.k !== 1 || transform.x !== 0)
+      ) {
+        // Keep the same generation centered when a split pane changes column spacing.
+        const center = transform.invertX(previousWidth / 2)
+        const generation = (center - MARGIN.left) / previousColumn
+        const x =
+          viewWidth / 2 - (MARGIN.left + generation * columnWidth) * transform.k
+        zoomRef.current.transform(
+          svg.interrupt(),
+          d3.zoomIdentity.translate(x, transform.y).scale(transform.k),
+        )
+      } else {
+        svg.select("g.canvas").attr("transform", transform.toString())
+      }
     }
   }, [
+    columnWidth,
+    viewWidth,
+    labelScale,
     currentGeneration,
     selectedNodeIds,
     handleNodeClick,

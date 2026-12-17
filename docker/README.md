@@ -59,7 +59,25 @@ Copy-Item .env.develop.local.example .env
 - `HOST_PROJECT_HOME`：宿主机上的项目工作目录，必须使用绝对路径，例如 `/srv/llm4ad/app-data` 或 `D:\data\project_home`，不能使用 `./app-data`。
 - `DOCKER_PROJECT_HOME`：容器内项目工作目录，默认 `/data/project_home/`；Compose 会把 `HOST_PROJECT_HOME` 挂载到该路径。
 
-其余变量（端口、镜像名、SMTP、APT/PyPI 镜像源等）可沿用示例文件中的默认值，完整说明见 `.env.develop.local.example`。
+**后端运行位置**
+
+`.env.develop.local.example` 适用于 `dev.sh infra` 和宿主机后端。运行 `dev.sh full` 或部署镜像前，请按最后一列调整本地服务地址。使用外部服务时保留自己的地址。
+
+| 变量 | 宿主机后端 | Compose 内的后端 |
+| --- | --- | --- |
+| `POSTGRES_SERVER` | `localhost` | `db` |
+| `REDIS_HOST` | `localhost` | `redis` |
+| `RUSTFS_ENDPOINT` | `http://localhost:9000` | `http://rustfs:9000` |
+| `SMTP_HOST` | `localhost` | `mailcatcher` |
+| `AUTH_BACKEND_URL` | `http://host.docker.internal:8000` | `http://backend:8000` |
+| `CHAT_TUNE_CONTAINER_NETWORK` | `false` | `true` |
+| `LLM_PROXY_BASE_URL` | `http://host.docker.internal:8000/api/v1/llm4ad/llmproxy` | `http://backend:8000/api/v1/llm4ad/llmproxy` |
+
+工作区容器通过 `LLM_PROXY_BASE_URL` 访问模型代理。即使演化任务的 `LLM_PROXY_ENABLE=false`，研究助手仍需能访问该地址。如果 Docker 无法解析 `host.docker.internal`，请在两个回连地址中填写容器能访问的宿主机地址，并检查后端监听地址。请将 `FRONTEND_HOST` 设为用户浏览器实际访问的前端地址。
+
+Compose 默认让任务、研究和知识解析容器使用同一发布版本的任务镜像。仅在单独部署专用镜像时设置 `TASK_RUNNER_IMAGE`、`RESEARCH_RUNNER_IMAGE` 或 `KNOWLEDGE_PARSER_IMAGE`。显式设置的镜像名优先。
+
+模型代理默认最多重试 4 次，设置 `PAPER_MODEL_MAX_RETRIES=0` 可关闭重试。原生助手和旧通道分别使用 `PAPER_MODEL_NATIVE_RETRY_DELAY_SECONDS=5` 和 `PAPER_MODEL_RETRY_DELAY_SECONDS=1`。重试等待预算由 `PAPER_MODEL_MAX_RETRY_WAIT_SECONDS` 控制，默认 60 秒。`PAPER_MODEL_WRITE_TIMEOUT_SECONDS` 仅限制上传请求的等待时间，默认 30 秒。
 
 本地构建默认使用 Docker Hub、GitHub 和 PyPI 官方来源。需要加速时，可在 `.env` 中设置 `DOCKERHUB_REGISTRY`（镜像站前缀，必须以 `/` 结尾）、`APT_MIRROR`、`UV_INDEX_URL` / `UV_DEFAULT_INDEX`、`GITHUB_PROXY_URL`、`CC_SWITCH_RELEASE_BASE` 和 `OPENCODE_RELEASE_BASE`。`DOCKERHUB_REGISTRY` 控制 Compose 中的基础镜像和基础设施镜像；它不修改 Docker daemon 的 `/etc/docker/daemon.json`。如果 daemon 仍配置了不可用的 `registry-mirrors`，留空的官方镜像引用仍可能被 daemon 转发到该镜像站。
 
@@ -67,7 +85,7 @@ Copy-Item .env.develop.local.example .env
 
 知识库解析、AutoProposal 和 AutoRebuttal 共用任务镜像内固定版本的 `cc-switch-cli`：Claude Code 与 Skill 始终使用 Anthropic Messages 协议；选择 OpenAI/OpenAI-compatible 供应商时，由每个任务或工作区独立的本地适配器转换为 OpenAI Chat Completions。适配器只接收短期网关令牌，不会把供应商真实密钥写入任务工作区，并统一禁用 Claude 的全局 `WebSearch` / `WebFetch` 工具。
 
-AutoRebuttal 的审稿意见可直接粘贴到左侧对话，由 Agent 整理问题基准；也可在右侧按审稿人手工录入 Markdown 或纯文本。OpenReview 页面不会由系统自动抓取，请粘贴其中的评审原文，而非仅提供链接。
+在 AutoRebuttal 右侧点击“添加审稿意见”，逐位粘贴或输入 Markdown 或纯文本。保存后可让助手分析并逐点起草回复。OpenReview 页面不会由系统自动抓取，请粘贴评审原文。
 
 页脚备案信息可通过 `VITE_FOOTER_BEIAN` 配置；留空时不会显示。前端镜像的页脚版本在构建时固定读取仓库根目录的 `VERSION` 文件。
 

@@ -1,0 +1,19 @@
+--- upstream/iclr.typ
++++ iclr.typ
+@@ -2,7 +2,7 @@
+  * iclr.typ
+  */
+ 
+-#import "/iclr2025.typ": default-header-title, iclr2025
++#import "iclr2025.typ": default-header-title, iclr2025
+ 
+ /**
+  * iclr - Template for International Conference on Learning Representations
+
+--- iclr2025.typ (local dependencies and fonts)
++++ iclr2025.typ
+@@ -410 +410,3 @@
+-  make-abstract(abstract)
++  if abstract != none and abstract != [] {
++    make-abstract(abstract)
++  }

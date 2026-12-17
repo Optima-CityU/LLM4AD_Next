@@ -1,6 +1,30 @@
 import type { PaperRegion, PaperRegionRequest } from "@/client"
 
-export type PaperRegionAgentRequest = { id: string; prompt: string }
+export type PaperRegionAgentRequest = {
+  id: string
+  prompt: string
+  kind?: "annotation_batch"
+}
+
+/** Recover queued native commands without dropping their acceptance route. */
+export function queuedPaperRegionAgentRequests(snapshot: {
+  requests: readonly { id: string; prompt: string; state: string }[]
+  batches?: readonly { id: string; prompt: string; state: string }[]
+}): PaperRegionAgentRequest[] {
+  return [
+    ...snapshot.requests
+      .filter((request) => request.state === "queued")
+      .map((request) => ({ id: request.id, prompt: request.prompt })),
+    ...(snapshot.batches ?? [])
+      .filter((batch) => batch.state === "queued")
+      .map((batch) => ({
+        id: batch.id,
+        prompt: batch.prompt,
+        kind: "annotation_batch" as const,
+      })),
+  ]
+}
+
 export type PaperRegionSelection = {
   start: number
   end: number

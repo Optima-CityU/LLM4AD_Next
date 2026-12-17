@@ -220,6 +220,7 @@ class Task(TaskBase, TimeMixin, table=True):
     """任务数据库模型，包含 Celery 异步任务的关联信息。"""
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    archive_origin: dict | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 
     version_time: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
@@ -248,6 +249,26 @@ class Task(TaskBase, TimeMixin, table=True):
     project_id: uuid.UUID = Field(foreign_key="project.id", ondelete="CASCADE")
     project: Project = Relationship(back_populates="tasks")
     task_logs: list["TaskLog"] = Relationship(back_populates="task", cascade_delete=True)
+
+    @property
+    def uses_archive_logs_only(self) -> bool:
+        """Keep imported snapshots and unstarted inputs independent of live workers."""
+        return bool(
+            self.archive_origin
+            and (self.archive_origin.get("has_evidence") or self.status == TaskStatus.UNINITIALIZED)
+        )
+
+
+class EvolutionImportReceipt(SQLModel, table=True):
+    """Keep the outcome of an import together with its new active task."""
+
+    __tablename__ = "evolution_import_receipt"
+
+    id: uuid.UUID = Field(primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="user.id", ondelete="CASCADE")
+    task_id: uuid.UUID = Field(foreign_key="task.id", ondelete="CASCADE", index=True)
+    fingerprint: str = Field(max_length=64)
+    response: dict = Field(sa_column=Column(JSON, nullable=False))
 
 
 # ---- 用户默认模型配置 ----

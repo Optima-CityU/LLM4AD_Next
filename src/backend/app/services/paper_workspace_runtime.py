@@ -20,7 +20,7 @@ from app.core.config import settings
 from app.core.constants import DOCKER_NETWORK_NAME
 from app.core.db import get_db_session
 from app.core.docker import get_docker_client
-from app.core.redis import pop_idle_paper_workspaces, touch_paper_workspace_active
+from app.core.redis import get_sync_redis, pop_idle_paper_workspaces, touch_paper_workspace_active
 from app.services.container_service import resolve_host_path
 
 _CONTAINER_WORKSPACE = "/workspace"
@@ -29,7 +29,7 @@ _PAPER_WORKSPACE_OWNER_LABEL = "llm4ad.paper-workspace-owner"
 _PAPER_WORKSPACE_NAME_PREFIX = "llm4ad-paper-workspace-"
 _PAPER_PROTOCOL_ADAPTER_LABEL = "llm4ad.paper-protocol-adapter"
 _PAPER_PROTOCOL_ADAPTER_NAME_PREFIX = "llm4ad-paper-protocol-adapter-"
-_CLOUDCLI_PORT = 3001
+_AGENT_BRIDGE_PORT = 3001
 PAPER_PROTOCOL_ADAPTER_PORT = 17821
 
 # Container paths that a research stage reads besides its own source tree.
@@ -38,8 +38,9 @@ PAPER_PROTOCOL_ADAPTER_PORT = 17821
 # and the environment decides where those things actually live. If the two
 # drift, the stage is denied the very files it was given.
 CONTAINER_SOURCE_ROOT = f"{_CONTAINER_WORKSPACE}/source"
-CONTAINER_RUNTIME_HOME = f"{_CONTAINER_WORKSPACE}/.cloudcli"
-CONTAINER_CLAUDE_CONFIG_DIR = f"{CONTAINER_RUNTIME_HOME}/.claude"
+CONTAINER_RUNTIME_HOME = f"{_CONTAINER_WORKSPACE}/.agent-bridge"
+# Preserve the native SDK data location for existing conversation resumes.
+CONTAINER_CLAUDE_CONFIG_DIR = f"{_CONTAINER_WORKSPACE}/.cloudcli/.claude"
 CONTAINER_RESEARCH_ROOT = f"{_CONTAINER_WORKSPACE}/.research"
 CONTAINER_SKILLS_ROOT = "/app/skills"
 
@@ -48,7 +49,9 @@ CONTAINER_SKILLS_ROOT = "/app/skills"
 # output, follow its own skill files, and consult the documents the runtime
 # hands it — none of which live under the source tree it was assigned.
 READABLE_ROOTS = (
+    _CONTAINER_WORKSPACE,
     CONTAINER_RUNTIME_HOME,
+    CONTAINER_CLAUDE_CONFIG_DIR,
     CONTAINER_RESEARCH_ROOT,
     CONTAINER_SKILLS_ROOT,
 )
@@ -132,8 +135,8 @@ def _container_mount_matches(container, host_workspace: str) -> bool:
 
 def _create_workspace_container(spec: PaperWorkspaceExecSpec, client, image):
     health_command = (
-        "node -e \"fetch('http://127.0.0.1:3001/health')"
-        '.then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"'
+        'python -c "import urllib.request; '
+        "urllib.request.urlopen('http://127.0.0.1:3001/health', timeout=2)\""
     )
     # `spec.host_workspace` is a path in this container's namespace, but the bind
     # source is resolved by the host daemon, so it has to be translated when
@@ -156,17 +159,12 @@ def _create_workspace_container(spec: PaperWorkspaceExecSpec, client, image):
         nano_cpus=int(settings.KNOWLEDGE_PARSER_CPU_LIMIT * 1e9),
         environment={
             "CLAUDE_CONFIG_DIR": CONTAINER_CLAUDE_CONFIG_DIR,
-            "DATABASE_PATH": f"{CONTAINER_RUNTIME_HOME}/auth.db",
             "HOME": CONTAINER_RUNTIME_HOME,
             "LLM4AD_CLAUDE_CONFIG_DIR": CONTAINER_CLAUDE_CONFIG_DIR,
-            "LLM4AD_EMBEDDED_MODE": "true",
             "LLM4AD_RUNTIME_TOKEN": paper_workspace_runtime_token(spec.workspace_id),
             "LLM4AD_SKILLS_ROOT": CONTAINER_SKILLS_ROOT,
-            "LLM4AD_WORKSPACE_NAME": "Research workspace",
             "LLM4AD_WORKSPACE_ROOT": CONTAINER_SOURCE_ROOT,
-            "SERVER_PORT": str(_CLOUDCLI_PORT),
-            "VITE_IS_PLATFORM": "true",
-            "WORKSPACES_ROOT": CONTAINER_SOURCE_ROOT,
+            "SERVER_PORT": str(_AGENT_BRIDGE_PORT),
         },
         healthcheck={
             "test": ["CMD-SHELL", health_command],
@@ -234,15 +232,7 @@ def _create_protocol_adapter_container(
         security_opt=["no-new-privileges"],
         mem_limit="256m",
         nano_cpus=250_000_000,
-        environment={
-            "CC_SWITCH_CONFIG_DIR": "/tmp/llm4ad-paper-protocol-adapter",
-            "HOME": "/tmp/llm4ad-paper-protocol-adapter/home",
-            "LLM4AD_PROTOCOL_PROXY_PORT": str(PAPER_PROTOCOL_ADAPTER_PORT),
-            "LLM4AD_UPSTREAM_API_FORMAT": spec.upstream_api_format,
-            "LLM4AD_UPSTREAM_API_KEY": spec.upstream_api_key,
-            "LLM4AD_UPSTREAM_BASE_URL": spec.upstream_base_url,
-            "LLM4AD_UPSTREAM_MODEL": spec.upstream_model,
-        },
+        environment=_protocol_adapter_environment(spec),
         healthcheck={
             "test": ["CMD-SHELL", health_command],
             "interval": 2_000_000_000,
@@ -257,11 +247,51 @@ def _create_protocol_adapter_container(
     )
 
 
+def _protocol_adapter_environment(spec: PaperProtocolAdapterSpec) -> dict[str, str]:
+    """Describe the private adapter binding without publishing it in labels."""
+    return {
+        "CC_SWITCH_CONFIG_DIR": "/tmp/llm4ad-paper-protocol-adapter",
+        "HOME": "/tmp/llm4ad-paper-protocol-adapter/home",
+        "LLM4AD_PROTOCOL_PROXY_PORT": str(PAPER_PROTOCOL_ADAPTER_PORT),
+        "LLM4AD_UPSTREAM_API_FORMAT": spec.upstream_api_format,
+        "LLM4AD_UPSTREAM_API_KEY": spec.upstream_api_key,
+        "LLM4AD_UPSTREAM_BASE_URL": spec.upstream_base_url,
+        "LLM4AD_UPSTREAM_MODEL": spec.upstream_model,
+    }
+
+
+def _protocol_adapter_matches(adapter, spec, image, workspace_container) -> bool:
+    """Recognize the exact owned binding that another viewer may already use."""
+    attrs = adapter.attrs
+    config = attrs.get("Config", {})
+    labels = config.get("Labels", {}) or {}
+    environment = dict(item.split("=", 1) for item in config.get("Env", []) if "=" in item)
+    return (
+        attrs.get("Image") == image.id
+        and labels.get(_PAPER_PROTOCOL_ADAPTER_LABEL) == str(spec.workspace_id)
+        and labels.get(_PAPER_WORKSPACE_OWNER_LABEL) == str(spec.user_id)
+        and attrs.get("HostConfig", {}).get("NetworkMode") == f"container:{workspace_container.id}"
+        and attrs.get("State", {}).get("Health", {}).get("Status") != "unhealthy"
+        and all(
+            environment.get(key) == value
+            for key, value in _protocol_adapter_environment(spec).items()
+        )
+    )
+
+
 def ensure_paper_protocol_adapter(
     spec: PaperProtocolAdapterSpec,
     workspace_container,
 ):
-    """Recreate the short-lived protocol adapter for the current model binding."""
+    """Reuse a matching proxy so another viewer cannot interrupt its requests.
+
+    Args:
+        spec: Owned model binding; credentials remain private container state.
+        workspace_container: Workspace whose loopback network hosts the proxy.
+
+    Returns:
+        The matching running adapter, restarted adapter, or a new replacement.
+    """
     if spec.upstream_api_format not in {"anthropic", "openai_chat"}:
         raise ValueError("Unsupported paper protocol adapter format")
     client = get_docker_client()
@@ -271,8 +301,28 @@ def ensure_paper_protocol_adapter(
         raise ImageNotFound(
             f"Paper adapter image {settings.KNOWLEDGE_PARSER_IMAGE} is not available"
         ) from exc
-    _remove_protocol_adapter(client, spec.workspace_id)
-    return _create_protocol_adapter_container(spec, client, image, workspace_container)
+    # Redis owns the cross-worker lease; a page-open race must not create or
+    # delete another viewer's container between inspection and creation.
+    with get_sync_redis().lock(
+        f"llm4ad:paper-runtime:adapter-lock:{spec.workspace_id}",
+        timeout=60,
+        blocking_timeout=30,
+    ):
+        try:
+            adapter = client.containers.get(
+                paper_protocol_adapter_container_name(spec.workspace_id)
+            )
+            adapter.reload()
+        except NotFound:
+            adapter = None
+        if adapter is not None and _protocol_adapter_matches(
+            adapter, spec, image, workspace_container
+        ):
+            if adapter.attrs.get("State", {}).get("Status") != "running":
+                adapter.start()
+            return adapter
+        _remove_protocol_adapter(client, spec.workspace_id)
+        return _create_protocol_adapter_container(spec, client, image, workspace_container)
 
 
 def wait_paper_protocol_adapter_ready(container, *, timeout: float = 30.0) -> None:
@@ -291,28 +341,14 @@ def wait_paper_protocol_adapter_ready(container, *, timeout: float = 30.0) -> No
 
 
 def reconcile_paper_workspace_containers() -> int:
-    """Remove workspace containers left running a superseded image.
+    """Replace workspace services left on a superseded runtime image.
 
-    Called once at backend startup. Every one of these containers serves the
-    embedded research UI, whose client and server bundles are baked into the
-    image rather than mounted, so a container that outlives its image keeps
-    serving the code it was created from — a rebuild alone changes nothing for
-    a workspace the user already opened.
-
-    `ensure_paper_workspace_container` already recreates a workspace when the
-    image id changes, but it only runs when a session is opened. Deploying a new
-    image while nobody happens to open a session leaves stale containers around
-    indefinitely, and the next person to open one gets the old bundles with no
-    indication anything is out of date. Reconciling here makes the rebuild take
-    effect at deploy time instead of depending on that timing.
-
-    Containers whose image still matches are left untouched, so a routine
-    restart does not interrupt work in progress. Runs are therefore only
-    discarded when the code they are running has actually been replaced, which
-    is the case where they could not have finished correctly anyway.
+    Deployment checks for active runs before switching images. Persistent source,
+    journal and native Claude history are bind-mounted and survive replacement.
+    Routine backend restarts keep containers whose image still matches.
 
     Returns:
-        How many containers were removed.
+        Number of superseded containers removed.
     """
     try:
         client = get_docker_client()
@@ -371,29 +407,51 @@ def ensure_paper_workspace_container(spec: PaperWorkspaceExecSpec):
             f"Paper workspace image {settings.KNOWLEDGE_PARSER_IMAGE} is not available"
         ) from exc
 
-    name = paper_workspace_container_name(spec.workspace_id)
-    try:
-        container = client.containers.get(name)
-        container.reload()
-        labels = container.attrs.get("Config", {}).get("Labels", {}) or {}
-        valid_identity = labels.get(_PAPER_WORKSPACE_LABEL) == str(
-            spec.workspace_id
-        ) and labels.get(_PAPER_WORKSPACE_OWNER_LABEL) == str(spec.user_id)
-        current_image_id = container.attrs.get("Image")
-        if (
-            not valid_identity
-            or current_image_id != image.id
-            or not _container_mount_matches(container, spec.host_workspace)
-        ):
-            _remove_protocol_adapter(client, spec.workspace_id)
-            container.remove(force=True, v=True)
-            container = _create_workspace_container(spec, client, image)
-        elif container.status != "running":
-            container.start()
+    with get_sync_redis().lock(
+        f"llm4ad:paper-runtime:workspace-lock:{spec.workspace_id}",
+        timeout=60,
+        blocking_timeout=30,
+    ):
+        name = paper_workspace_container_name(spec.workspace_id)
+        try:
+            container = client.containers.get(name)
             container.reload()
-    except NotFound:
-        container = _create_workspace_container(spec, client, image)
-    return container
+            labels = container.attrs.get("Config", {}).get("Labels", {}) or {}
+            valid_identity = labels.get(_PAPER_WORKSPACE_LABEL) == str(
+                spec.workspace_id
+            ) and labels.get(_PAPER_WORKSPACE_OWNER_LABEL) == str(spec.user_id)
+            current_image_id = container.attrs.get("Image")
+            if (
+                not valid_identity
+                or current_image_id != image.id
+                or not _container_mount_matches(container, spec.host_workspace)
+            ):
+                _remove_protocol_adapter(client, spec.workspace_id)
+                container.remove(force=True, v=True)
+                container = _create_workspace_container(spec, client, image)
+            elif container.status != "running":
+                container.start()
+                container.reload()
+        except NotFound:
+            container = _create_workspace_container(spec, client, image)
+        return container
+
+
+def paper_workspace_runtime_needs_restart(workspace_id: uuid.UUID | str) -> bool:
+    """Check whether a workspace or its model protocol adapter has stopped."""
+    client = get_docker_client()
+    for name in (
+        paper_workspace_container_name(workspace_id),
+        paper_protocol_adapter_container_name(workspace_id),
+    ):
+        try:
+            container = client.containers.get(name)
+        except NotFound:
+            return True
+        state = container.attrs.get("State", {})
+        if container.status != "running" or state.get("Health", {}).get("Status") == "unhealthy":
+            return True
+    return False
 
 
 def stop_paper_workspace_container(

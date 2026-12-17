@@ -85,6 +85,7 @@ import {
   taskKeys,
 } from "@/lib/task-queries"
 import { cn, formatDateTime, formatScore } from "@/lib/utils"
+import ArchiveOriginBadge from "./ArchiveOriginBadge"
 import NodeEvaluationData from "./NodeEvaluationData"
 import { type GANode, ISLAND_COLORS } from "./TaskDetail/island-ga-mock-data"
 import {
@@ -126,6 +127,7 @@ function SectionHeader({
     <button
       type="button"
       onClick={onToggle}
+      aria-expanded={isOpen}
       className="flex items-center gap-2 w-full h-10 px-4 text-left shrink-0
         border-b border-border/60 hover:bg-accent/40 transition-colors"
     >
@@ -292,7 +294,8 @@ function useTaskActions(task: TaskResponse) {
   // Edit unstarted versions directly; executed versions use a clean child.
   const showAdjust = (isUninitialized || canRerun) && !isConfiguring
   const showViewParams = !isConfiguring
-  const showAiBuildHistory = !!displayTask.ai_built && !isConfiguring
+  const showAiBuildHistory =
+    displayTask.has_autodesign_history || !!displayTask.ai_build_history_task_id
 
   const viewParams = () => {
     setTaskView("workbench")
@@ -312,8 +315,6 @@ function useTaskActions(task: TaskResponse) {
   }
   const openAiBuildHistory = () => {
     setTaskView("workbench")
-    setIsConfiguring(false)
-    setIsViewingParams(false)
     setIsViewingAiBuildHistory(true)
   }
 
@@ -384,6 +385,31 @@ function TaskActionDialogs({ actions }: { actions: TaskActions }) {
   )
 }
 
+function AiBuildHistoryButton({
+  compact = false,
+  onClick,
+}: {
+  compact?: boolean
+  onClick: () => void
+}) {
+  const { t } = useTranslation()
+  const label = t("evolution.aiBuildHistory")
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="h-8 shrink-0 gap-1.5 text-xs text-primary"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      <History aria-hidden="true" className="size-3.5" />
+      <span className={compact ? "hidden lg:inline" : undefined}>{label}</span>
+    </Button>
+  )
+}
+
 function TaskInfoSection({
   task,
   isOpen,
@@ -417,33 +443,43 @@ function TaskInfoSection({
     adjustParams,
     openAiBuildHistory,
   } = actions
+  const parameterActionCount = Number(showAdjust) + Number(showViewParams)
 
   return (
     <div className="flex flex-col min-h-0 shrink-0">
-      <SectionHeader
-        icon={Info}
-        title={t("evolution.taskInfo")}
-        isOpen={isOpen}
-        onToggle={onToggle}
-        summary={
-          <span
-            className="inline-flex items-center gap-1 text-[10px] font-medium"
-            style={{ color: status.color }}
-          >
-            <span
-              className="size-1.5 rounded-full shrink-0"
-              style={{ backgroundColor: status.color }}
-            />
-            <span className="truncate">{status.label}</span>
-          </span>
-        }
-      />
+      <div className="flex">
+        <div className="min-w-0 flex-1">
+          <SectionHeader
+            icon={Info}
+            title={t("evolution.taskInfo")}
+            isOpen={isOpen}
+            onToggle={onToggle}
+            summary={
+              <span
+                className="inline-flex items-center gap-1 text-[10px] font-medium"
+                style={{ color: status.color }}
+              >
+                <span
+                  className="size-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: status.color }}
+                />
+                <span className="truncate">{status.label}</span>
+              </span>
+            }
+          />
+        </div>
+        {showAiBuildHistory && (
+          <div className="flex items-center border-b border-border/60 pr-2">
+            <AiBuildHistoryButton onClick={openAiBuildHistory} />
+          </div>
+        )}
+      </div>
       {isOpen && (
         <div className="px-4 py-3 space-y-3 border-b border-border/30 overflow-y-auto max-h-[60vh]">
           {/* Status — first thing user wants to know */}
           <div className="flex items-center gap-2">
             <span
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium border"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 py-0.5 rounded text-xs font-medium border"
               style={{
                 color: status.color,
                 borderColor: `${status.color}40`,
@@ -456,6 +492,14 @@ function TaskInfoSection({
               />
               {status.label}
             </span>
+            {displayTask.archive_origin && (
+              <ArchiveOriginBadge
+                key={displayTask.id}
+                taskId={displayTask.id}
+                origin={displayTask.archive_origin}
+                status={displayTask.status}
+              />
+            )}
             {displayTask.ai_built && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -495,62 +539,42 @@ function TaskInfoSection({
           {/* Action buttons */}
           <div data-tour="task-actions" className="flex flex-col gap-2 pt-1">
             {/* Secondary config-access actions (placed first for quick access) */}
-            {(() => {
-              const count = Number(showAdjust) + Number(showViewParams)
-              if (count === 0 && !showAiBuildHistory) return null
-              return (
-                <>
-                  {count > 0 && (
-                    <div
-                      className={cn(
-                        "grid gap-2",
-                        count === 1 ? "grid-cols-1" : "grid-cols-2",
-                      )}
-                    >
-                      {showViewParams && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-1.5 text-xs"
-                          onClick={viewParams}
-                        >
-                          <Eye className="size-3.5" />
-                          {t("evolution.viewParams")}
-                        </Button>
-                      )}
-                      {showAdjust && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="gap-1.5 text-xs"
-                          disabled={isActionPending}
-                          onClick={adjustParams}
-                        >
-                          {copyAndConfigMutation.isPending ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : (
-                            <Settings2 className="size-3.5" />
-                          )}
-                          {t("evolution.adjustParams")}
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                  {showAiBuildHistory && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full gap-1.5 text-xs border-primary/30 text-primary bg-primary/5
-                        hover:bg-primary/10 hover:border-primary/50"
-                      onClick={openAiBuildHistory}
-                    >
-                      <History className="size-3.5" />
-                      {t("evolution.aiBuildHistory")}
-                    </Button>
-                  )}
-                </>
-              )
-            })()}
+            {parameterActionCount > 0 && (
+              <div
+                className={cn(
+                  "grid gap-2",
+                  parameterActionCount === 1 ? "grid-cols-1" : "grid-cols-2",
+                )}
+              >
+                {showViewParams && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-xs"
+                    onClick={viewParams}
+                  >
+                    <Eye className="size-3.5" />
+                    {t("evolution.viewParams")}
+                  </Button>
+                )}
+                {showAdjust && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-xs"
+                    disabled={isActionPending}
+                    onClick={adjustParams}
+                  >
+                    {copyAndConfigMutation.isPending ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Settings2 className="size-3.5" />
+                    )}
+                    {t("evolution.adjustParams")}
+                  </Button>
+                )}
+              </div>
+            )}
 
             {/* Primary action (full width, prominent) */}
             {isRunning && (
@@ -625,6 +649,7 @@ function TaskMemorySection({
     projectId,
     taskMemoryCreatedSignal,
     taskMemoryInjectedSignal,
+    isViewingAiBuildHistory,
   } = useEvolution()
   const [memoryCount, setMemoryCount] = useState<number | null>(null)
   const [pendingCount, setPendingCount] = useState(0)
@@ -941,7 +966,7 @@ function TaskMemorySection({
             <>
               <OnboardingTour
                 tourId="task-memory-promotion"
-                enabled={isOpen && canLoadCards && Boolean(task.project_id)}
+                enabled={!isViewingAiBuildHistory && canLoadCards && Boolean(task.project_id)}
                 stepIndex={promotionTourStep ?? 0}
                 onStepIndexChange={setPromotionTourStep}
                 onStepChange={setPromotionTourStep}
@@ -1350,7 +1375,7 @@ function CollapsedTaskActionButtons({
     openAiBuildHistory,
   } = actions
 
-  const hasMore = showViewParams || showAdjust || showAiBuildHistory
+  const hasMore = showViewParams || showAdjust
 
   return (
     <div className="flex items-center gap-1.5">
@@ -1406,6 +1431,10 @@ function CollapsedTaskActionButtons({
         </Button>
       )}
 
+      {showAiBuildHistory && (
+        <AiBuildHistoryButton compact onClick={openAiBuildHistory} />
+      )}
+
       {/* Overflow menu — secondary actions + expand */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -1431,12 +1460,6 @@ function CollapsedTaskActionButtons({
             <DropdownMenuItem onClick={adjustParams} disabled={isActionPending}>
               <Settings2 className="size-3.5" />
               {t("evolution.adjustParams")}
-            </DropdownMenuItem>
-          )}
-          {showAiBuildHistory && (
-            <DropdownMenuItem onClick={openAiBuildHistory}>
-              <History className="size-3.5" />
-              {t("evolution.aiBuildHistory")}
             </DropdownMenuItem>
           )}
           {hasMore && <DropdownMenuSeparator />}

@@ -20,15 +20,19 @@ from app.api.base_routes import (
     users,
     utils,
 )
+from app.api.llm4ad import agent_bridge as llm4ad_agent_bridge
 from app.api.llm4ad import arl_ws as llm4ad_arl_ws
 from app.api.llm4ad import autodesign as llm4ad_autodesign
 from app.api.llm4ad import chat_tune as llm4ad_chat_tune
 from app.api.llm4ad import embedding_providers as llm4ad_embedding_providers
 from app.api.llm4ad import evaluation_gateways, evaluations
+from app.api.llm4ad import evolution_archives as llm4ad_evolution_archives
 from app.api.llm4ad import knowledge as llm4ad_knowledge
 from app.api.llm4ad import llm_proxy as llm4ad_llm_proxy
 from app.api.llm4ad import memory as llm4ad_memory
+from app.api.llm4ad import paper_finalization as llm4ad_paper_finalization
 from app.api.llm4ad import paper_history as llm4ad_paper_history
+from app.api.llm4ad import paper_layout as llm4ad_paper_layout
 from app.api.llm4ad import paper_regions as llm4ad_paper_regions
 from app.api.llm4ad import paper_rendering as llm4ad_paper_rendering
 from app.api.llm4ad import paper_runtime as llm4ad_paper_runtime
@@ -58,6 +62,7 @@ api_router.include_router(news.router)
 # ---- LLM4AD 业务路由 ----
 api_router.include_router(llm4ad_projects.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_tasks.router, prefix="/llm4ad")
+api_router.include_router(llm4ad_evolution_archives.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_providers.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_embedding_providers.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_reports.router, prefix="/llm4ad")
@@ -68,9 +73,12 @@ api_router.include_router(llm4ad_knowledge.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_memory.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_papers.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_paper_history.router, prefix="/llm4ad")
+api_router.include_router(llm4ad_paper_finalization.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_paper_regions.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_paper_rendering.router, prefix="/llm4ad")
+api_router.include_router(llm4ad_paper_layout.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_paper_runtime.router, prefix="/llm4ad")
+api_router.include_router(llm4ad_agent_bridge.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_research.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_arl_ws.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_autodesign.router, prefix="/llm4ad")

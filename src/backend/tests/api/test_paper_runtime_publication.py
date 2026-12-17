@@ -708,15 +708,11 @@ def test_algorithm_discovery_replaces_drafts_and_marks_result_ready(
     with Session(engine) as db:
         proposals = list(
             db.exec(
-                select(models.PaperAlgorithmProposal).where(
-                    models.PaperAlgorithmProposal.workspace_id == workspace_id
-                )
+                select(models.PaperAlgorithmProposal).where(models.PaperAlgorithmProposal.workspace_id == workspace_id)
             ).all()
         )
         persisted_workspace = db.get(models.PaperWorkspace, workspace_id)
-        assert [proposal.title for proposal in proposals] == [
-            "Evolvable graph constructor"
-        ]
+        assert [proposal.title for proposal in proposals] == ["Evolvable graph constructor"]
         assert proposals[0].validation_report["status"] == "passed"
         assert "config.yaml" in proposals[0].package_manifest
         assert proposals[0].package_object_prefix
@@ -861,6 +857,8 @@ def test_blocking_final_review_is_persisted_as_needs_revision(
         )
         source = db.get(models.PaperSourceVersion, workspace.active_source_version_id)
         assert source is not None
+        entry_path = workspace.proposal_entry_path
+        assert entry_path and entry_path in source.manifest
         workspace.proposal_foundation = {
             "blocks": [
                 {
@@ -876,7 +874,7 @@ def test_blocking_final_review_is_persisted_as_needs_revision(
             source_version_id=source.id,
             run_kind=models.PaperAgentRunKind.PROPOSAL_FINAL_REVIEW.value,
             status=models.PaperAgentRunStatus.RUNNING.value,
-            request_payload={"writable_paths": ["proposal.typ"]},
+            request_payload={"writable_paths": [entry_path]},
         )
         db.add(workspace)
         db.add(run)
@@ -888,11 +886,11 @@ def test_blocking_final_review_is_persisted_as_needs_revision(
     work_dir = tmp_path / "publication"
     output_dir = work_dir / "output"
     output_dir.mkdir(parents=True)
-    finding = "blocking | methods | sections/05-methods.typ | Define the missing evaluation criterion."
+    finding = f"blocking | methods | {entry_path} | Define the missing evaluation criterion."
     (output_dir / "result.json").write_text(
         json.dumps(
             {
-                "entry_path": "proposal.typ",
+                "entry_path": entry_path,
                 "summary": "The proposal is assembled but one blocking method issue remains.",
                 "findings": [finding],
                 "ready_for_export": False,
@@ -909,6 +907,10 @@ def test_blocking_final_review_is_persisted_as_needs_revision(
         persisted_run = db.get(models.PaperAgentRun, run_id)
         assert persisted_workspace is not None
         assert persisted_run is not None
+        persisted_source = db.get(models.PaperSourceVersion, persisted_workspace.active_source_version_id)
+        assert persisted_source is not None
+        assert persisted_source.workspace_id == workspace_id
+        assert entry_path in persisted_source.manifest
         final_state = persisted_workspace.proposal_stage_states["final_review"]
         assert final_state["status"] == "needs_revision"
         assert final_state["findings"] == [finding]

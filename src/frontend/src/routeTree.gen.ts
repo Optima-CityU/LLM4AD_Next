@@ -37,6 +37,8 @@ import { Route as LayoutChangelogRouteImport } from './routes/_layout/changelog'
 import { Route as LayoutAutodesignRouteImport } from './routes/_layout/autodesign'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as Layout_paperPapersWorkspaceIdRouteImport } from './routes/_layout_paper/papers.$workspaceId'
+import { Route as Layout_paperDemoAutorebuttalRouteImport } from './routes/_layout_paper/demo.autorebuttal'
+import { Route as Layout_paperDemoAutoproposalRouteImport } from './routes/_layout_paper/demo.autoproposal'
 
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
   id: '/verify-email',
@@ -176,6 +178,18 @@ const Layout_paperPapersWorkspaceIdRoute =
     path: '/papers/$workspaceId',
     getParentRoute: () => Layout_paperRoute,
   } as any)
+const Layout_paperDemoAutorebuttalRoute =
+  Layout_paperDemoAutorebuttalRouteImport.update({
+    id: '/demo/autorebuttal',
+    path: '/demo/autorebuttal',
+    getParentRoute: () => Layout_paperRoute,
+  } as any)
+const Layout_paperDemoAutoproposalRoute =
+  Layout_paperDemoAutoproposalRouteImport.update({
+    id: '/demo/autoproposal',
+    path: '/demo/autoproposal',
+    getParentRoute: () => Layout_paperRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -200,6 +214,8 @@ export interface FileRoutesByFullPath {
   '/autoresearch': typeof Layout_autoresearchAutoresearchRoute
   '/demo': typeof Layout_demoDemoRoute
   '/evolution': typeof Layout_evolutionEvolutionRoute
+  '/demo/autoproposal': typeof Layout_paperDemoAutoproposalRoute
+  '/demo/autorebuttal': typeof Layout_paperDemoAutorebuttalRoute
   '/papers/$workspaceId': typeof Layout_paperPapersWorkspaceIdRoute
 }
 export interface FileRoutesByTo {
@@ -225,6 +241,8 @@ export interface FileRoutesByTo {
   '/autoresearch': typeof Layout_autoresearchAutoresearchRoute
   '/demo': typeof Layout_demoDemoRoute
   '/evolution': typeof Layout_evolutionEvolutionRoute
+  '/demo/autoproposal': typeof Layout_paperDemoAutoproposalRoute
+  '/demo/autorebuttal': typeof Layout_paperDemoAutorebuttalRoute
   '/papers/$workspaceId': typeof Layout_paperPapersWorkspaceIdRoute
 }
 export interface FileRoutesById {
@@ -256,6 +274,8 @@ export interface FileRoutesById {
   '/_layout_autoresearch/autoresearch': typeof Layout_autoresearchAutoresearchRoute
   '/_layout_demo/demo': typeof Layout_demoDemoRoute
   '/_layout_evolution/evolution': typeof Layout_evolutionEvolutionRoute
+  '/_layout_paper/demo/autoproposal': typeof Layout_paperDemoAutoproposalRoute
+  '/_layout_paper/demo/autorebuttal': typeof Layout_paperDemoAutorebuttalRoute
   '/_layout_paper/papers/$workspaceId': typeof Layout_paperPapersWorkspaceIdRoute
 }
 export interface FileRouteTypes {
@@ -283,6 +303,8 @@ export interface FileRouteTypes {
     | '/autoresearch'
     | '/demo'
     | '/evolution'
+    | '/demo/autoproposal'
+    | '/demo/autorebuttal'
     | '/papers/$workspaceId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -308,6 +330,8 @@ export interface FileRouteTypes {
     | '/autoresearch'
     | '/demo'
     | '/evolution'
+    | '/demo/autoproposal'
+    | '/demo/autorebuttal'
     | '/papers/$workspaceId'
   id:
     | '__root__'
@@ -338,6 +362,8 @@ export interface FileRouteTypes {
     | '/_layout_autoresearch/autoresearch'
     | '/_layout_demo/demo'
     | '/_layout_evolution/evolution'
+    | '/_layout_paper/demo/autoproposal'
+    | '/_layout_paper/demo/autorebuttal'
     | '/_layout_paper/papers/$workspaceId'
   fileRoutesById: FileRoutesById
 }
@@ -553,6 +579,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Layout_paperPapersWorkspaceIdRouteImport
       parentRoute: typeof Layout_paperRoute
     }
+    '/_layout_paper/demo/autorebuttal': {
+      id: '/_layout_paper/demo/autorebuttal'
+      path: '/demo/autorebuttal'
+      fullPath: '/demo/autorebuttal'
+      preLoaderRoute: typeof Layout_paperDemoAutorebuttalRouteImport
+      parentRoute: typeof Layout_paperRoute
+    }
+    '/_layout_paper/demo/autoproposal': {
+      id: '/_layout_paper/demo/autoproposal'
+      path: '/demo/autoproposal'
+      fullPath: '/demo/autoproposal'
+      preLoaderRoute: typeof Layout_paperDemoAutoproposalRouteImport
+      parentRoute: typeof Layout_paperRoute
+    }
   }
 }
 
@@ -626,10 +666,14 @@ const Layout_evolutionRouteWithChildren =
   Layout_evolutionRoute._addFileChildren(Layout_evolutionRouteChildren)
 
 interface Layout_paperRouteChildren {
+  Layout_paperDemoAutoproposalRoute: typeof Layout_paperDemoAutoproposalRoute
+  Layout_paperDemoAutorebuttalRoute: typeof Layout_paperDemoAutorebuttalRoute
   Layout_paperPapersWorkspaceIdRoute: typeof Layout_paperPapersWorkspaceIdRoute
 }
 
 const Layout_paperRouteChildren: Layout_paperRouteChildren = {
+  Layout_paperDemoAutoproposalRoute: Layout_paperDemoAutoproposalRoute,
+  Layout_paperDemoAutorebuttalRoute: Layout_paperDemoAutorebuttalRoute,
   Layout_paperPapersWorkspaceIdRoute: Layout_paperPapersWorkspaceIdRoute,
 }
 

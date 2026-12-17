@@ -327,7 +327,6 @@ LLM4AD_Next/
 │   └── typst-author/    # Typst 文档编写
 ├── docker/               # Compose 配置与运行时支持
 ├── third_party/          # 集成的上游子模块
-│   ├── CloudCLI/         # 云端开发工作区
 │   └── MindMemOS/        # 记忆服务与 SDK
 ├── examples/             # 示例任务与基准测试
 │   ├── applications/    # 可运行任务与基准测试（下列为部分示例）

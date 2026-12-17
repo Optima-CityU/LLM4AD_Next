@@ -45,8 +45,10 @@ export function useAutoDesignFiles(
   sessionId: string,
   area: AutoDesignFileArea,
   taskId?: string,
+  enabled = true,
 ) {
   return useQuery({
+    enabled,
     queryKey: autoDesignKeys.files(sessionId, area, taskId),
     queryFn: () =>
       Llm4AdAutodesignService.listFiles({ sessionId, area, taskId }),

@@ -49,13 +49,16 @@ def get_task_for_edit(db: Session, task_id: uuid.UUID, current_user: models.User
     return task
 
 
-def get_active_status(db: Session, task: models.Task) -> TaskStatus:
-    """返回任务当前活跃版本的状态。
-
-    ``active_child_id`` 为空或指向自身时返回 ``task.status``；
-    否则按 id 取出目标任务的状态。若目标任务异常缺失，回退到自身状态。
-    """
+def get_active_version(db: Session, task: models.Task) -> models.Task:
+    """Resolve a saved selection only within the authorized project and family."""
     if task.active_child_id is None or task.active_child_id == task.id:
-        return task.status
+        return task
     active = db.get(models.Task, task.active_child_id)
-    return active.status if active is not None else task.status
+    if active is None or active.project_id != task.project_id or active.group_id != task.id:
+        return task
+    return active
+
+
+def get_active_status(db: Session, task: models.Task) -> TaskStatus:
+    """Return the active version's status, falling back to the root itself."""
+    return get_active_version(db, task).status

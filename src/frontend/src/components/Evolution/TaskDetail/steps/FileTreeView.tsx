@@ -61,6 +61,7 @@ interface FileTreeViewProps {
   canDeletePath?: (path: string, isDirectory: boolean) => boolean
   /** 文件相对路径 -> 字节数，用于在文件节点后显示大小 */
   sizeMap?: Record<string, number>
+  keyboardNavigation?: boolean
   /** Optional read-only status decoration used by workspace history comparisons. */
   fileStatuses?: Record<
     string,
@@ -85,6 +86,7 @@ export default function FileTreeView({
   canDeletePath,
   sizeMap,
   fileStatuses,
+  keyboardNavigation,
 }: FileTreeViewProps) {
   const { t } = useTranslation()
   const [deleteTarget, setDeleteTarget] = useState<{
@@ -149,6 +151,7 @@ export default function FileTreeView({
           canDeletePath={canDeletePath}
           sizeMap={sizeMap}
           fileStatuses={fileStatuses}
+          keyboardNavigation={keyboardNavigation}
         />
       ))}
 
@@ -216,6 +219,7 @@ function TreeNode({
   canDeletePath,
   sizeMap,
   fileStatuses,
+  keyboardNavigation,
 }: {
   node: FileTreeNode
   depth: number
@@ -231,7 +235,9 @@ function TreeNode({
   canDeletePath?: (path: string, isDirectory: boolean) => boolean
   sizeMap?: Record<string, number>
   fileStatuses?: FileTreeViewProps["fileStatuses"]
+  keyboardNavigation?: boolean
 }) {
+  const focusable = keyboardNavigation || Boolean(fileStatuses)
   const [expanded, setExpanded] = useState(depth < 2)
   const isDir = node.type === "directory"
   const status = !isDir ? fileStatuses?.[node.path] : undefined
@@ -293,11 +299,11 @@ function TreeNode({
           isSelected &&
             "bg-primary/10 text-primary font-medium hover:bg-primary/15 before:absolute before:inset-y-0.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary",
         )}
-        role={fileStatuses ? "button" : undefined}
-        tabIndex={fileStatuses ? 0 : undefined}
-        aria-label={fileStatuses ? node.path : undefined}
-        aria-expanded={fileStatuses && isDir ? expanded : undefined}
-        aria-pressed={fileStatuses && !isDir ? isSelected : undefined}
+        role={focusable ? "button" : undefined}
+        tabIndex={focusable ? 0 : undefined}
+        aria-label={focusable ? node.path : undefined}
+        aria-expanded={focusable && isDir ? expanded : undefined}
+        aria-pressed={focusable && !isDir ? isSelected : undefined}
         data-history-status={status?.label}
         onKeyDown={(event) => {
           if (
@@ -427,6 +433,7 @@ function TreeNode({
               canDeletePath={canDeletePath}
               sizeMap={sizeMap}
               fileStatuses={fileStatuses}
+              keyboardNavigation={keyboardNavigation}
             />
           ))}
         </div>

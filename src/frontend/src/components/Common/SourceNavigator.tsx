@@ -37,6 +37,8 @@ const CREATABLE_PAPER_FILE_SUFFIXES = [
   ".json",
   ".yaml",
   ".yml",
+  ".toml",
+  ".csl",
 ]
 
 export const EDITABLE_SUFFIXES = [
@@ -53,6 +55,8 @@ export const EDITABLE_SUFFIXES = [
   ".json",
   ".yaml",
   ".yml",
+  ".toml",
+  ".csl",
 ]
 
 function errorMessage(error: unknown, fallback: string) {

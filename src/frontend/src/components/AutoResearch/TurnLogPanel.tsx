@@ -361,6 +361,7 @@ function TurnLogBody({
 }) {
   const { t } = useTranslation()
   const containerRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   const isNearBottomRef = useRef(true)
   // 内容是否真的溢出（可滚动）：只有溢出时才显示到顶/到底悬浮按钮，短日志不显。
   const [canScroll, setCanScroll] = useState(false)
@@ -382,6 +383,26 @@ function TurnLogBody({
   useEffect(() => {
     virtualizer.measure()
   }, [wrap])
+
+  const refreshGeometry = useCallback(() => {
+    const el = containerRef.current
+    if (!el) return
+    const overflow = el.scrollHeight - el.clientHeight > 1
+    setCanScroll(overflow)
+    // Resizing must preserve the reader's follow intent while content overflows.
+    if (!overflow) isNearBottomRef.current = true
+  }, [])
+
+  useEffect(() => {
+    const viewport = containerRef.current
+    const content = contentRef.current
+    if (!viewport || !content) return
+    refreshGeometry()
+    const observer = new ResizeObserver(refreshGeometry)
+    observer.observe(viewport)
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [refreshGeometry])
 
   const handleScroll = useCallback(() => {
     const el = containerRef.current
@@ -495,6 +516,7 @@ function TurnLogBody({
         </div>
       )}
       <div
+        ref={contentRef}
         style={{
           height: virtualizer.getTotalSize(),
           width: "100%",

@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next"
 import { z } from "zod"
 import type { ReportType, TaskResponse, TaskStatus } from "@/client"
 import { Llm4AdProjectsService, Llm4AdTasksService } from "@/client"
+import { AutoResearchHelpMenu } from "@/components/AutoResearch/HelpMenu"
 import LanguageToggle from "@/components/Common/LanguageToggle"
 import ThemeToggle from "@/components/Common/ThemeToggle"
 import ConnectionStatus from "@/components/Evolution/ConnectionStatus"
@@ -44,6 +45,7 @@ import ProjectMemoryDialog from "@/components/Memory/ProjectMemoryDialog"
 import DemoEvolutionTour from "@/components/Onboarding/DemoEvolutionTour"
 import { getProjectIcon } from "@/components/Projects/ProjectIcons"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -95,7 +97,6 @@ const searchSchema = z.object({
 })
 
 const LEFT_PANEL_WIDTH = 256
-const AUTO_COLLAPSE_WIDTH = 1600
 
 const TASK_STATUS_DOT: Record<string, string> = {
   uninitialized: "#6b7280",
@@ -112,14 +113,12 @@ function CollapsedTaskSelector({
   selectedTask,
   setSelectedTask,
   setSelectedChildTaskId,
-  setLeftCollapsed,
 }: {
   projectId: string
   projectValid: boolean
   selectedTask: TaskResponse | null
   setSelectedTask: (task: TaskResponse | null) => void
   setSelectedChildTaskId: (taskId: string | null) => void
-  setLeftCollapsed: (v: boolean) => void
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -302,11 +301,7 @@ function CollapsedTaskSelector({
         <div className="hidden sm:block">
           <CreateTaskDialog
             projectId={projectId}
-            onCreated={(task) => {
-              setSelectedTask(task)
-              if (window.innerWidth < AUTO_COLLAPSE_WIDTH)
-                setLeftCollapsed(true)
-            }}
+            onCreated={setSelectedTask}
             variant="iconOnly"
           />
         </div>
@@ -398,10 +393,27 @@ function Layout() {
   const queryClient = useQueryClient()
   const isDemo = isDemoProjectId(projectId)
   const demoState = useDemoState()
-  const [selectedTask, setSelectedTaskRaw] = useState<TaskResponse | null>(null)
+  const [selection, setSelectedTaskRaw] = useState<TaskResponse | null>(null)
   const [selectedChildTaskId, setSelectedChildTaskId] = useState<string | null>(
     null,
   )
+  const hasTaskLink = Boolean(
+    projectId && linkedTaskId && !isDemo && !designSessionId,
+  )
+  const linkedTask = useQuery({
+    queryKey: ["getTask", linkedTaskId],
+    queryFn: () => Llm4AdTasksService.getTask({ taskId: linkedTaskId! }),
+    enabled: hasTaskLink,
+  })
+  const linkedTarget =
+    hasTaskLink &&
+    linkedTask.data?.id === linkedTaskId &&
+    linkedTask.data?.project_id === projectId
+      ? linkedTask.data
+      : undefined
+  // A failed or cross-project link must not expose the previous task's actions.
+  const missingLinkedTask = hasTaskLink && !linkedTarget
+  const selectedTask = missingLinkedTask ? null : selection
 
   // Sync demo session: entering /evolution with the demo project id activates
   // demo mode (covers the case where the user visits the URL directly).
@@ -473,7 +485,8 @@ function Layout() {
   selectedTaskRefForSetter.current = selectedTask
   const setSelectedTask = useCallback(
     (task: TaskResponse | null) => {
-      if (designSessionId && task) {
+      // A newly created or copied task can also replace a broken link.
+      if ((designSessionId || missingLinkedTask) && task) {
         void navigate({
           to: "/evolution",
           search: { projectId: task.project_id, taskId: task.id },
@@ -485,13 +498,22 @@ function Layout() {
       setSelectedTaskRaw(task)
       if (prevRoot !== nextRoot) setSelectedChildTaskId(null)
     },
-    [designSessionId, navigate],
+    [designSessionId, missingLinkedTask, navigate],
   )
   const [selectedNodes, setSelectedNodes] = useState<SelectedNodeInfo[]>([])
-  const [leftCollapsed, setLeftCollapsed] = usePersistentState(
+  const isMobile = useIsMobile()
+  const [desktopLeftCollapsed, setDesktopLeftCollapsed] = usePersistentState(
     "evo:leftCollapsed",
     false,
   )
+  const [mobileLeftCollapsed, setMobileLeftCollapsed] = usePersistentState(
+    "evo:mobileLeftCollapsed",
+    false,
+  )
+  const leftCollapsed = isMobile ? mobileLeftCollapsed : desktopLeftCollapsed
+  const setLeftCollapsed = isMobile
+    ? setMobileLeftCollapsed
+    : setDesktopLeftCollapsed
   // Always show the left task panel in demo mode regardless of the user's
   // persisted preference — the walkthrough relies on the side-by-side layout.
   // The persisted preference is preserved for when the user returns to a real
@@ -578,25 +600,38 @@ function Layout() {
     return selectedTask.active_child_id ?? selectedTask.id
   }, [selectedChildTaskId, selectedTask, designSessionId])
 
-  const linkedTask = useQuery({
-    queryKey: ["getTask", linkedTaskId],
-    queryFn: () => Llm4AdTasksService.getTask({ taskId: linkedTaskId! }),
-    enabled: Boolean(linkedTaskId && projectId && !isDemo),
-  })
   const linkedSelectionRef = useRef<string | null>(null)
   useEffect(() => {
-    const selection = `${projectId}:${linkedTaskId}`
-    if (
-      !linkedTask.data ||
-      linkedTask.data.id !== linkedTaskId ||
-      linkedTask.data.project_id !== projectId ||
-      linkedSelectionRef.current === selection
-    )
+    if (!linkedTarget) {
+      linkedSelectionRef.current = null
+      // Discard the previous family so Retry cannot briefly restart its logs.
+      if (missingLinkedTask) setSelectedTaskRaw(null)
       return
-    linkedSelectionRef.current = selection
-    setSelectedTask(linkedTask.data)
-    setSelectedChildTaskId(linkedTaskVersionOverride(linkedTask.data))
-  }, [linkedTask.data, linkedTaskId, projectId, setSelectedTask])
+    }
+    const key = `${linkedTarget.project_id}:${linkedTarget.id}`
+    if (linkedSelectionRef.current === key) return
+    linkedSelectionRef.current = key
+    setSelectedTask(linkedTarget)
+    setSelectedChildTaskId(linkedTaskVersionOverride(linkedTarget))
+  }, [linkedTarget, missingLinkedTask, setSelectedTask])
+
+  // Only explicit version choices and successful branches update a deep link.
+  // Clearing an override in the task list and background refreshes stay local.
+  const selectVersion = useCallback(
+    (id: string | null) => {
+      const current = selectedTaskRefForSetter.current
+      const rootId = current?.group_id || current?.id
+      setSelectedChildTaskId(id === rootId ? null : id)
+      if (id && hasTaskLink && id !== linkedTaskId) {
+        void navigate({
+          to: "/evolution",
+          search: { projectId, taskId: id },
+          replace: true,
+        })
+      }
+    },
+    [hasTaskLink, linkedTaskId, navigate, projectId],
+  )
 
   // Visualization state
   const [currentGeneration, setCurrentGeneration] = useState(0)
@@ -611,19 +646,19 @@ function Layout() {
       ? taskViewSelection.view
       : "workbench"
   const setTaskView = useCallback(
-    (view: TaskWorkbenchView) => {
-      setTaskViewSelection({ taskId: effectiveTaskId, view })
+    (view: TaskWorkbenchView, targetId?:string) => {
+      setTaskViewSelection({ taskId: targetId??effectiveTaskId, view })
     },
     [effectiveTaskId],
   )
-  const compactTaskHeader = Boolean(
-    effectiveTaskId && !isDemo && !isDemoTaskId(effectiveTaskId),
-  )
-  const isMobile = useIsMobile()
+  const designActive = !isDemo && Boolean(designSessionId || taskView === "agent")
+  const compactTaskHeader =
+    designActive || Boolean(effectiveTaskId && !isDemo && !isDemoTaskId(effectiveTaskId))
   useEffect(() => {
-    if (isMobile && (designSessionId || taskView === "agent"))
-      setLeftCollapsed(true)
-  }, [isMobile, designSessionId, taskView, setLeftCollapsed])
+    if (isMobile && (designSessionId || taskView === "agent")) {
+      setMobileLeftCollapsed(true)
+    }
+  }, [isMobile, designSessionId, taskView, setMobileLeftCollapsed])
   const [isConfiguring, setIsConfiguring] = useState(false)
   const [isViewingParams, setIsViewingParams] = useState(false)
   const [isViewingAiBuildHistory, setIsViewingAiBuildHistory] = useState(false)
@@ -932,7 +967,7 @@ function Layout() {
         selectedTask,
         setSelectedTask,
         selectedChildTaskId,
-        setSelectedChildTaskId,
+        setSelectedChildTaskId: selectVersion,
         effectiveTaskId,
         effectiveStatus,
         currentGeneration,
@@ -1037,7 +1072,6 @@ function Layout() {
                 selectedTask={selectedTask}
                 setSelectedTask={setSelectedTask}
                 setSelectedChildTaskId={setSelectedChildTaskId}
-                setLeftCollapsed={setLeftCollapsed}
               />
             )}
           </div>
@@ -1127,6 +1161,11 @@ function Layout() {
                 compact={compactTaskHeader}
               />
             )}
+            {designActive && (
+              <div data-design-help="">
+                <AutoResearchHelpMenu />
+              </div>
+            )}
             <ConnectionStatus />
             <div className="hidden sm:block">
               <ShortcutsHelp />
@@ -1151,7 +1190,9 @@ function Layout() {
             {...(effectiveLeftCollapsed ? { inert: true } : {})}
           >
             <TechPanel className="h-full flex flex-col w-64">
-              <EvolutionTaskList />
+              <EvolutionTaskList
+                waitingForLinkedTask={hasTaskLink && !selectedTask}
+              />
             </TechPanel>
           </aside>
 
@@ -1185,7 +1226,31 @@ function Layout() {
             <TechCorner position="bottom-left" size={20} />
             <TechCorner position="bottom-right" size={20} />
             <div className="flex-1 min-h-0 overflow-hidden p-4">
-              <Outlet />
+              {missingLinkedTask ? (
+                <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
+                  {linkedTask.isPending ? (
+                    <Loader2
+                      className="size-6 animate-spin"
+                      role="status"
+                      aria-label={t("common.loading")}
+                    />
+                  ) : (
+                    <>
+                      <p role="alert">{t("evolution.cannotLoadTask")}</p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={linkedTask.isFetching}
+                        onClick={() => void linkedTask.refetch()}
+                      >
+                        {t("common.retry")}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <Outlet />
+              )}
             </div>
           </main>
 

@@ -1,0 +1,34 @@
+{
+  "status": "passed",
+  "typst_python_version": "0.13.7",
+  "worker_sha256": "454063431a556e75c136a8e97f20c3777a28143337a6cd5454cb4432280abfb0",
+  "actual_application_worker": true,
+  "network_isolated": true,
+  "ignore_system_fonts": true,
+  "sample": {
+    "pages": 1,
+    "text_markers": [
+      "Research document",
+      "研究文档",
+      "Author A",
+      "作者乙",
+      "一、Authored label",
+      "1.1 Authored subsection"
+    ],
+    "embedded_fonts": [
+      "name                                 type              encoding         emb sub uni object ID",
+      "------------------------------------ ----------------- ---------------- --- --- --- ---------",
+      "VCETAK+TeXGyreTermes-Bold-Identity-H CID Type 0C       Identity-H       yes yes yes      4  0",
+      "HJLWKM+NotoSerifCJKsc-Bold-Identity-H CID Type 0C       Identity-H       yes yes yes      9  0",
+      "JKYSUH+TeXGyreTermes-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     14  0",
+      "LNWUVU+NotoSerifCJKsc-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     19  0",
+      "BQQRZI+NewCMMath-Book-Identity-H     CID Type 0C       Identity-H       yes yes yes     24  0"
+    ]
+  },
+  "warnings": [],
+  "fixture_sha256": {
+    "research-document.typ": "17e83a911dc7b3a8c61526c49cfbec09040b23b43dc1263ee34b3f674abd654d",
+    "markdown.typ": "2b420bdf14662578d89d1808301a2fc424ac9a3830106a97a8ec5f90964ba89e",
+    "sample.typ": "8015e74c212e1730599386a9b72a1c9e42efc945b12ef2bcd9158dd99651a162"
+  }
+}

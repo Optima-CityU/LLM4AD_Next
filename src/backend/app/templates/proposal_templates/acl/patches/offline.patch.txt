@@ -1,0 +1,17 @@
+--- upstream/lib.typ
++++ lib.typ
+@@ -12,11 +12,11 @@
+ // v0.3, adjusted some formatting to the ACL style rules
+ // v0.2, adapted to Typst 0.12
+ 
+-#import "@preview/oxifmt:0.2.1": strfmt
++#import "vendor/oxifmt/oxifmt.typ": strfmt
+ 
+ // "Times" in Tex Live is actually Nimbus Roman
+-#let tracl-serif = ("Nimbus Roman No9 L", "Libertinus Serif")  
+-#let tracl-sans = ("Nimbus Sans L", "Helvetica")
++#let tracl-serif = ("TeX Gyre Termes", "Libertinus Serif")  
++#let tracl-sans = ("TeX Gyre Heros")
+ #let tracl-mono = ("Inconsolata", "DejaVu Sans Mono")
+ 
+ #let linespacing = 0.55em

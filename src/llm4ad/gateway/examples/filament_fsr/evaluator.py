@@ -1,4 +1,4 @@
-"""Evaluate Filament's mobile single-pass EASU on an Android Mali GPU."""
+"""Evaluate Filament's mobile EASU on the device's native Android Vulkan path."""
 
 import asyncio
 import hashlib
@@ -14,11 +14,20 @@ import tempfile
 from pathlib import Path
 from typing import TypedDict
 
-from llm4ad.gateway.examples.filament_fsr import TASK_TEMPLATE
+from llm4ad.gateway.examples.filament_fsr.source import (
+    CONTRACT_VERSION,
+    DATA_VERSION,
+    EVALUATOR_ID,
+    PERFORMANCE_EVALUATOR_ID,
+    SEED,
+    SOURCE_NAME,
+    CandidateShaderError,
+    reference_source,
+    validate_candidate,
+)
 from llm4ad.gateway.sdk import (
     EvaluationConfigurationError,
     EvaluationContract,
-    EvaluationError,
     EvaluationResult,
     EvaluationUnavailableError,
     GatewayEvaluator,
@@ -31,11 +40,17 @@ from llm4ad.gateway.sdk.check import check_evaluator
 from llm4ad.gateway.sdk.runtime import GatewayBinding, GatewayRuntime
 
 HERE = Path(__file__).resolve().parent
-SEED = TASK_TEMPLATE / "algorithm"
-SOURCE_NAME = "ffx_fsr1_mobile.glsl"
 SHADER_NAME = "ffx_fsr1_mobile.fs"
 MATERIAL_NAME = "fsr_easu_mobile.mat"
-START, END = "    // EVOLVE_START\n", "    // EVOLVE_END\n"
+MATERIAL_VARIANTS = {
+    "single": (MATERIAL_NAME, "FILAMENT_STOCK_MATERIAL", "candidate.filamat", "stock.filamat"),
+    "split": (
+        "fsr_easu_mobileF.mat",
+        "FILAMENT_STOCK_SPLIT_MATERIAL",
+        "candidate-split.filamat",
+        "stock-split.filamat",
+    ),
+}
 REMOTE_DIRECTORY = re.compile(r"/data/local/tmp/llm4ad-filament\.[a-zA-Z0-9]+")
 DEVICE_FIXTURES = "/data/local/tmp/llm4ad-filament-fsr1-fixtures"
 FRAME_TIMING = re.compile(r"GPU_FRAME_NS (\d+) (\d+)", re.MULTILINE)
@@ -80,7 +95,7 @@ def run(*arguments: str, timeout: int = 30, candidate: bool = False) -> str:
     if completed.returncode:
         detail = (completed.stdout + "\n" + completed.stderr).strip()
         if candidate and completed.returncode == 1 and not detail.startswith("bwrap:"):
-            raise EvaluationError(f"Candidate material failed to compile: {detail[-3000:]}")
+            raise CandidateShaderError(f"Candidate material failed to compile: {detail[-3000:]}")
         raise EvaluationUnavailableError(detail[-4000:] or f"Process exited with {completed.returncode}")
     return completed.stdout
 
@@ -139,22 +154,6 @@ def prepare_device_fixtures(device: tuple[str, ...], remote: str, work: Path) ->
     )
 
 
-def split_source(source: str) -> tuple[str, str, str]:
-    """Split the shader into its fixed context and its single editable body."""
-    if source.count(START) != 1 or source.count(END) != 1:
-        raise EvaluationError("Keep the original EVOLVE_START and EVOLVE_END markers")
-    before, rest = source.split(START)
-    body, after = rest.split(END)
-    return before, body, after
-
-
-def directives(source: str) -> list[str]:
-    """Read preprocessor directives after normalizing line splicing and comments."""
-    source = re.sub(r"\\\n", "", source)
-    source = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.DOTALL)
-    return [" ".join(line.split()) for line in source.splitlines() if line.lstrip().startswith("#")]
-
-
 def material_tool(tool: Path, workspace: Path, *arguments: str, candidate: bool = False) -> str:
     """Run the host material tool without network access or host project files."""
     sandbox = shutil.which("bwrap")
@@ -193,50 +192,69 @@ def material_tool(tool: Path, workspace: Path, *arguments: str, candidate: bool 
     )
 
 
-def compile_material(source: Path, workspace: Path) -> bool:
-    """Build the candidate against release templates and detect identical Vulkan code."""
+def compile_material(source: Path, workspace: Path) -> dict[str, bool]:
+    """Build both native EASU variants and compare their compiled Vulkan programs.
+
+    Args:
+        source: Candidate shader with the fixed interface and editable function body.
+        workspace: Isolated compiler workspace.
+
+    Returns:
+        Whether the candidate Vulkan programs match the baseline for each variant.
+    """
+    reference = reference_source()
+    shader = validate_candidate(source, reference)
     source_dir = local_path("FILAMENT_FSR_SOURCE", directory=True)
     tools = local_path("FILAMENT_HOST_TOOLS", directory=True)
     stock = source_dir / SHADER_NAME
-    if not source.is_file() or source.stat().st_size > 64 * 1024:
-        raise EvaluationError(f"Provide {SOURCE_NAME} in the candidate worktree (maximum 64 KiB)")
-    try:
-        before, body, after = split_source(source.read_text(encoding="utf-8"))
-    except UnicodeError as error:
-        raise EvaluationError("The candidate shader must be UTF-8") from error
-    prefix, original, suffix = split_source((SEED / SOURCE_NAME).read_text(encoding="utf-8"))
-    if stock.read_text(encoding="utf-8") != prefix + original + suffix:
-        raise EvaluationConfigurationError("The bundled seed does not match the official Filament source")
-    if (before, after) != (prefix, suffix) or directives(body) != directives(original):
-        raise EvaluationError("Only edit the marked function body and preserve the original preprocessor directives")
+    if stock.read_text(encoding="utf-8") != "".join(reference):
+        raise EvaluationConfigurationError(
+            "The bundled seed does not match the official Filament source"
+        )
 
-    for name in (MATERIAL_NAME, "ffx_a.h", "ffx_fsr1.h"):
+    for name in ("ffx_a.h", "ffx_fsr1.h"):
         shutil.copyfile(source_dir / name, workspace / name)
-    (workspace / SHADER_NAME).write_text(before + body + after, encoding="utf-8")
-    material_tool(
-        tools / "matc",
-        workspace,
-        "-a",
-        "opengl",
-        "-a",
-        "vulkan",
-        "-p",
-        "mobile",
-        "-o",
-        "candidate.filamat",
-        MATERIAL_NAME,
-        candidate=True,
-    )
-    shutil.copyfile(local_path("FILAMENT_STOCK_MATERIAL"), workspace / "stock.filamat")
-    compiled = workspace / "candidate.filamat"
-    if compiled.read_bytes() == (workspace / "stock.filamat").read_bytes():
-        return True
-    # The pinned material has opaque and translucent vertex/fragment variants.
-    return all(
-        material_tool(tools / "matinfo", workspace, "-s", str(index), "candidate.filamat")
-        == material_tool(tools / "matinfo", workspace, "-s", str(index), "stock.filamat")
-        for index in range(4)
-    )
+    (workspace / SHADER_NAME).write_text(shader, encoding="utf-8")
+    identical = {}
+    for variant, (material, variable, candidate_name, stock_name) in MATERIAL_VARIANTS.items():
+        shutil.copyfile(source_dir / material, workspace / material)
+        material_tool(
+            tools / "matc",
+            workspace,
+            "-a",
+            "opengl",
+            "-a",
+            "vulkan",
+            "-p",
+            "mobile",
+            "-o",
+            candidate_name,
+            material,
+            candidate=True,
+        )
+        shutil.copyfile(local_path(variable), workspace / stock_name)
+        # The pinned materials have opaque and translucent vertex/fragment variants.
+        identical[variant] = (workspace / candidate_name).read_bytes() == (
+            workspace / stock_name
+        ).read_bytes() or all(
+            material_tool(tools / "matinfo", workspace, "-s", str(index), candidate_name)
+            == material_tool(tools / "matinfo", workspace, "-s", str(index), stock_name)
+            for index in range(4)
+        )
+    return identical
+
+
+def easu_path(log: str) -> str:
+    """Read the material path actually selected by the native renderer."""
+    paths: list[str] = re.findall(r"^EASU_PATH (single|split)$", log, re.MULTILINE)
+    if len(paths) != 1:
+        raise EvaluationUnavailableError("Filament did not verify its native EASU material path")
+    return paths[0]
+
+
+def active_shaders_identical(materials: dict[str, bool], path: str) -> bool:
+    """Ignore changes to a material the measured render path does not execute."""
+    return materials["single"] and (path == "single" or materials["split"])
 
 
 def gpu_timings(log: str, scene: str, variant: str) -> list[float]:
@@ -244,7 +262,10 @@ def gpu_timings(log: str, scene: str, variant: str) -> list[float]:
     samples = FRAME_TIMING.findall(log)
     expected = {"BACKEND Vulkan", "MODE fsr", f"SCENE {scene}", f"EASU_PACKAGE {variant}"}
     if not expected.issubset(log.splitlines()):
-        raise EvaluationUnavailableError(f"Filament did not report Vulkan mobile EASU for {scene} ({variant})")
+        raise EvaluationUnavailableError(
+            f"Filament did not report Vulkan mobile EASU for {scene} ({variant})"
+        )
+    easu_path(log)
     if [int(frame) for frame, _ in samples] != list(range(32, 32 + FRAME_COUNT)):
         raise EvaluationUnavailableError(f"Expected {FRAME_COUNT} ordered GPU frame timings")
     if any(int(ns) <= 0 for _, ns in samples):
@@ -264,15 +285,19 @@ def timing_summary(frames: list[float]) -> dict[str, float]:
 def summarize(evidence: Path) -> dict:
     """Summarize paired GPU timings and ImageDiff results per scene."""
     scenes = {}
+    paths = set()
     for scene in SCENES:
         rounds: list[_TimingPair] = []
         for pair in range(1, PAIR_COUNT + 1):
-            timings = {
-                variant: timing_summary(
-                    gpu_timings((evidence / "timings" / f"{scene}-{pair}-{variant}.txt").read_text(), scene, variant)
-                )
-                for variant in ("stock", "candidate")
-            }
+            timings = {}
+            for variant in ("stock", "candidate"):
+                log = (evidence / "timings" / f"{scene}-{pair}-{variant}.txt").read_text()
+                paths.add(easu_path(log))
+                if len(paths) != 1:
+                    raise EvaluationUnavailableError(
+                        "Baseline and candidate used different EASU render paths"
+                    )
+                timings[variant] = timing_summary(gpu_timings(log, scene, variant))
             stock, candidate = timings["stock"]["p50_ms"], timings["candidate"]["p50_ms"]
             rounds.append(
                 {
@@ -284,6 +309,7 @@ def summarize(evidence: Path) -> dict:
         scenes[scene] = {
             "pairs": rounds,
             "improvement_pct": statistics.median(pair["improvement_pct"] for pair in rounds),
+            "render_path": next(iter(paths)),
         }
         frames = []
         for name in CAPTURED_FRAMES:
@@ -426,13 +452,13 @@ class FilamentRuntime(GatewayRuntime):
 
 
 class Evaluator(GatewayEvaluator):
-    """Compare one candidate's single-pass shader with the stock shader."""
+    """Compare one candidate with the stock shader on the native Vulkan render path."""
 
     relaxed_quality = False
     contract = EvaluationContract(
-        evaluator_id="filament-fsr1-android",
-        version="1",
-        data_version="filament-v1.75.0-mali-helmet-orbit-fox-walk",
+        evaluator_id=EVALUATOR_ID,
+        version=CONTRACT_VERSION,
+        data_version=DATA_VERSION,
         metrics=[
             Metric(name="improvement_pct", type=MetricType.MAXIMIZE),
             Metric(name="frames_passed", type=MetricType.MAXIMIZE),
@@ -454,42 +480,77 @@ class Evaluator(GatewayEvaluator):
 
     async def evaluate(self, job: RemoteJob, reporter: Reporter) -> EvaluationResult:
         """Run matched GPU timings and compare the rendered frames."""
-        quality_mode = "flip" if self.relaxed_quality else job.parameters.get("quality_mode", "pixel_exact")
+        quality_mode = (
+            "flip" if self.relaxed_quality else job.parameters.get("quality_mode", "pixel_exact")
+        )
         if quality_mode not in ("pixel_exact", "flip"):
             raise EvaluationConfigurationError("quality_mode must be pixel_exact or flip")
         if quality_mode == "flip":
             try:
-                from llm4ad.gateway.examples.filament_fsr.comparison_sheet import write_comparison_sheet
+                from llm4ad.gateway.examples.filament_fsr.comparison_sheet import (
+                    write_comparison_sheet,
+                )
             except ModuleNotFoundError as error:
                 if error.name != "PIL":
                     raise
-                raise EvaluationConfigurationError("Install Pillow from the Filament evaluator requirements.txt") from error
+                raise EvaluationConfigurationError(
+                    "Install Pillow from the Filament evaluator requirements.txt"
+                ) from error
         serial = os.environ.get("FILAMENT_DEVICE")
         if not serial:
             raise EvaluationConfigurationError("Set FILAMENT_DEVICE to an authorized ADB device")
-        device = connect_device(serial)
-        vulkan = run(*device, "shell", "cmd", "gpu", "vkjson", timeout=10)
-        gpu = re.search(r'"deviceName"\s*:\s*"(Mali[^"]*)"', vulkan)
-        if not gpu:
-            raise EvaluationConfigurationError("This contract requires a Mali Vulkan GPU")
-
         output = Path(job.artifact_dir)
         output.mkdir(parents=True, exist_ok=True)
         reporter.progress("Compiling the candidate with Filament matc", completed=0, total=3)
         with tempfile.TemporaryDirectory(prefix="filament-", dir=output) as directory:
             work = Path(directory)
-            identical = compile_material(Path(job.project_root) / SOURCE_NAME, work)
-            remote = run(*device, "shell", "mktemp", "-d", "/data/local/tmp/llm4ad-filament.XXXXXXXX", timeout=10).strip()
+            compiled_materials = compile_material(Path(job.project_root) / SOURCE_NAME, work)
+            device = connect_device(serial)
+            vulkan = run(*device, "shell", "cmd", "gpu", "vkjson", timeout=10)
+            gpu = re.search(r'"deviceName"\s*:\s*"([^"]+)"', vulkan)
+            if not gpu:
+                raise EvaluationConfigurationError(
+                    "The selected Android device must expose a Vulkan GPU"
+                )
+            remote = run(
+                *device,
+                "shell",
+                "mktemp",
+                "-d",
+                "/data/local/tmp/llm4ad-filament.XXXXXXXX",
+                timeout=10,
+            ).strip()
             if not REMOTE_DIRECTORY.fullmatch(remote):
-                raise EvaluationUnavailableError("ADB did not create the expected temporary directory")
+                raise EvaluationUnavailableError(
+                    "ADB did not create the expected temporary directory"
+                )
             state = {"serial": serial, "remote": remote}
             reporter.save_state(state)
             try:
                 prepare_device_fixtures(device, remote, work)
-                run(*device, "push", str(work / "candidate.filamat"), f"{remote}/candidate.filamat", timeout=20)
+                run(
+                    *device,
+                    "push",
+                    str(work / "candidate.filamat"),
+                    f"{remote}/candidate.filamat",
+                    timeout=20,
+                )
+                run(
+                    *device,
+                    "push",
+                    str(work / "candidate-split.filamat"),
+                    f"{remote}/candidate-split.filamat",
+                    timeout=20,
+                )
                 run(*device, "push", str(HERE / "measure.sh"), f"{remote}/measure.sh", timeout=20)
-                reporter.progress("Running paired Vulkan timings and frame comparisons", completed=1, total=3)
-                wake = "wake-screen" if os.environ.get("FILAMENT_WAKE_SCREEN") == "1" else "keep-display"
+                reporter.progress(
+                    "Running paired Vulkan timings and frame comparisons", completed=1, total=3
+                )
+                wake = (
+                    "wake-screen"
+                    if os.environ.get("FILAMENT_WAKE_SCREEN") == "1"
+                    else "keep-display"
+                )
                 run(
                     *device,
                     "shell",
@@ -511,44 +572,75 @@ class Evaluator(GatewayEvaluator):
 
             evidence = work / "evidence"
             scenes = summarize(evidence)
+            render_path = next(iter(scenes.values()))["render_path"]
+            identical = active_shaders_identical(compiled_materials, render_path)
             measured = statistics.mean(scene["improvement_pct"] for scene in scenes.values())
             improvement = 0.0 if identical else measured
             metadata = {
                 "backend": "Android Vulkan",
                 "gpu": gpu.group(1),
+                "render_path": render_path,
                 "soc": (evidence / "soc.txt").read_text().strip(),
                 "identical_vulkan_shader": identical,
                 "measured_improvement_pct": measured,
                 "quality_mode": "relaxed_flip" if self.relaxed_quality else quality_mode,
                 "scenes": {
-                    name: {key: value for key, value in scene.items() if key != "frames"} for name, scene in scenes.items()
+                    name: {key: value for key, value in scene.items() if key != "frames"}
+                    for name, scene in scenes.items()
                 },
             }
             trace = output / "gpu-frame-timings.tgz"
             with tarfile.open(trace, "w:gz") as timings:
                 timings.add(evidence / "timings", arcname="timings")
-            reporter.artifact(trace.name, trace, "application/gzip", description="Raw Filament GPU frame durations")
+            reporter.artifact(
+                trace.name,
+                trace,
+                "application/gzip",
+                description="Raw Filament GPU frame durations",
+            )
             passed = sum(scene["frames_passed"] for scene in scenes.values())
             total = len(CAPTURED_FRAMES) * len(SCENES)
-            flip = summarize_flip(evidence, relaxed=self.relaxed_quality) if quality_mode == "flip" else None
+            flip = (
+                summarize_flip(evidence, relaxed=self.relaxed_quality)
+                if quality_mode == "flip"
+                else None
+            )
             metrics = {"improvement_pct": improvement}
             if not self.relaxed_quality:
                 metrics.update(
                     frames_passed=passed,
                     worst_frame_failing_pixels=max(
-                        frame["failingPixelCount"] for scene in scenes.values() for frame in scene["frames"]
+                        frame["failingPixelCount"]
+                        for scene in scenes.values()
+                        for frame in scene["frames"]
                     ),
                 )
             score, quality = score_candidate(improvement, flip, passed, total)
-            metadata.update(frames_compared=total, quality_passed=not quality["penalized"], quality_assessment=quality)
+            metadata.update(
+                frames_compared=total,
+                quality_passed=not quality["penalized"],
+                quality_assessment=quality,
+            )
             report = output / "imagediff.json"
-            report.write_text(json.dumps({"passed": passed == total, "scenes": scenes}, indent=2) + "\n", encoding="utf-8")
-            reporter.artifact(report.name, report, "application/json", description="Official ImageDiff and paired GPU timings")
+            report.write_text(
+                json.dumps({"passed": passed == total, "scenes": scenes}, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            reporter.artifact(
+                report.name,
+                report,
+                "application/json",
+                description="Official ImageDiff and paired GPU timings",
+            )
             monitor_metrics = {}
             if flip:
                 monitor_metrics = {
-                    "flip_baseline_mean": statistics.mean(scene["stock_mean_error"] for scene in flip["scenes"].values()),
-                    "flip_candidate_mean": statistics.mean(scene["candidate_mean_error"] for scene in flip["scenes"].values()),
+                    "flip_baseline_mean": statistics.mean(
+                        scene["stock_mean_error"] for scene in flip["scenes"].values()
+                    ),
+                    "flip_candidate_mean": statistics.mean(
+                        scene["candidate_mean_error"] for scene in flip["scenes"].values()
+                    ),
                     "flip_improvement": flip["mean_improvement"],
                 }
                 flip_report = output / "flip.json"
@@ -578,9 +670,16 @@ class Evaluator(GatewayEvaluator):
                 for image in sorted((evidence / "previews").glob("*.png")):
                     preview = output / image.name
                     shutil.move(image, preview)
-                    reporter.artifact(preview.name, preview, "image/png", description="Matching timeline frame 060")
+                    reporter.artifact(
+                        preview.name,
+                        preview,
+                        "image/png",
+                        description="Matching timeline frame 060",
+                    )
             summary = (
-                f"Native-reference LDR-FLIP: {flip['status']}" if flip else f"Filament ImageDiff passed {passed}/{total} frames"
+                f"Native-reference LDR-FLIP: {flip['status']}"
+                if flip
+                else f"Filament ImageDiff passed {passed}/{total} frames"
             )
             if quality["penalized"]:
                 summary += f" (quality penalty, score {score:.3f})"
@@ -590,7 +689,11 @@ class Evaluator(GatewayEvaluator):
                 metrics=metrics,
                 monitor_metrics=monitor_metrics,
                 metadata=metadata,
-                evolution_feedback={"quality_assessment": quality, "metrics": metrics} if quality["penalized"] else {},
+                evolution_feedback=(
+                    {"quality_assessment": quality, "metrics": metrics}
+                    if quality["penalized"]
+                    else {}
+                ),
             )
 
 
@@ -599,7 +702,7 @@ class PerformanceEvaluator(Evaluator):
 
     relaxed_quality = True
     contract = EvaluationContract(
-        evaluator_id="filament-fsr1-android-performance",
+        evaluator_id=PERFORMANCE_EVALUATOR_ID,
         version=Evaluator.contract.version,
         data_version=Evaluator.contract.data_version,
         metrics=[Evaluator.contract.metrics[0]],

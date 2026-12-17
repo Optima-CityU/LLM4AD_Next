@@ -11,7 +11,13 @@ import {
   FolderTree,
   RefreshCw,
 } from "lucide-react"
-import { type ReactNode, useCallback, useEffect, useState } from "react"
+import {
+  type ComponentProps,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useState,
+} from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
@@ -133,25 +139,28 @@ export function ArtifactIconButton({
   icon: Icon,
   title,
   busy = false,
-  disabled = false,
-  onClick,
-}: {
+  className,
+  ...props
+}: ComponentProps<"button"> & {
   icon: typeof RefreshCw
   title: string
   busy?: boolean
-  disabled?: boolean
-  onClick: () => void
 }) {
   return (
     <button
       type="button"
-      onClick={onClick}
-      disabled={disabled}
       title={title}
       aria-label={title}
-      className="grid place-items-center size-6 rounded text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
+      {...props}
+      className={cn(
+        "grid size-6 shrink-0 place-items-center rounded text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-primary/10 data-[state=open]:text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
+        className,
+      )}
     >
-      <Icon className={cn("size-3.5", busy && "animate-spin")} />
+      <Icon
+        aria-hidden="true"
+        className={cn("size-3.5", busy && "animate-spin")}
+      />
     </button>
   )
 }
@@ -174,7 +183,7 @@ export function ArtifactLabelButton({
   title: string
   busy?: boolean
   disabled?: boolean
-  onClick: () => void
+  onClick: ComponentProps<"button">["onClick"]
 }) {
   return (
     <button

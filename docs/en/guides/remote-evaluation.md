@@ -22,6 +22,27 @@ llm4ad evaluator-gateway start --no-ui --name lab --allow-user YOUR_USER_UUID --
 
 ### Docker startup
 
+Use the shared CLI to prepare, build and start the selected Docker gateway:
+
+```bash
+llm4ad evaluator-gateway start --adapter example --docker \
+  --name lab --allow-user YOUR_USER_UUID --state-dir ~/.llm4ad/example-gateway
+```
+
+`--docker` reuses the common scaffold and the example's existing deployment recipe.
+For Filament, select `--adapter filament` and set `FILAMENT_DEVICE` to an authorized
+phone. Its image prepares the compiler tools and evaluation resources without a
+host Android NDK or CMake installation. See each example for its resource and device requirements.
+
+Export a built-in example with its instructions through the same `init` command:
+
+```bash
+llm4ad evaluator-gateway init ./filament-example --adapter filament
+```
+
+Open `filament-example/README.md`. Its task configuration and initial shader are
+under `task/`, and its container recipe is under `deployment/`.
+
 Generate an editable example and Docker workspace when needed:
 
 ```bash

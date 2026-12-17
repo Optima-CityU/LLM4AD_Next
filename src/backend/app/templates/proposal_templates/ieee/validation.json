@@ -1,0 +1,50 @@
+{
+  "status": "passed",
+  "typst_python_version": "0.13.7",
+  "worker_sha256": "6f897f241e71a3a5f2de3a9c9e2f0f8d21e44058dcf614b5b5b5f68c3638b6fa",
+  "adapter_sha256": "14887ba6df13b21ca9f72e290337ae7c6bf1939983f2c37d1dc1a3710b68aaf9",
+  "isolation": {
+    "actual_application_worker": true,
+    "fresh_root_and_empty_cache": true,
+    "ignore_system_fonts": true,
+    "network_blocked": true
+  },
+  "native": {
+    "pages": 1,
+    "text_markers": [],
+    "embedded_fonts": [
+      "name                                 type              encoding         emb sub uni object ID",
+      "------------------------------------ ----------------- ---------------- --- --- --- ---------",
+      "LLQSSP+TeXGyreTermes-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes      4  0",
+      "FTRTQI+TeXGyreTermes-Italic-Identity-H CID Type 0C       Identity-H       yes yes yes      9  0",
+      "SSVVSR+TeXGyreTermes-BoldItalic-Identity-H CID Type 0C       Identity-H       yes yes yes     14  0",
+      "PELYQS+TeXGyreTermes-Bold-Identity-H CID Type 0C       Identity-H       yes yes yes     19  0",
+      "JREFGN+NotoSerifCJKsc-Bold-Identity-H CID Type 0C       Identity-H       yes yes yes     24  0",
+      "QGKKLN+NotoSerifCJKtc-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     29  0",
+      "EJBBJB+NotoSerifCJKsc-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     34  0",
+      "IWNZOH+NewCMMath-Book-Identity-H     CID Type 0C       Identity-H       yes yes yes     39  0",
+      "FTYWGQ+TeXGyreTermes-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     45  0"
+    ],
+    "warnings": []
+  },
+  "markdown": {
+    "pages": 1,
+    "text_markers": [
+      "Offline Markdown acceptance",
+      "中文正文",
+      "作者乙",
+      "/etc/passwd"
+    ],
+    "embedded_fonts": [
+      "name                                 type              encoding         emb sub uni object ID",
+      "------------------------------------ ----------------- ---------------- --- --- --- ---------",
+      "HHBDWQ+TeXGyreTermes-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes      6  0",
+      "ARZZLT+NotoSerifCJKtc-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     11  0",
+      "OVMKEJ+NotoSerifCJKsc-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     16  0",
+      "MTQCFP+TeXGyreTermes-Italic-Identity-H CID Type 0C       Identity-H       yes yes yes     21  0",
+      "IXLBZU+NewCMMath-Book-Identity-H     CID Type 0C       Identity-H       yes yes yes     26  0",
+      "FTYWGQ+TeXGyreTermes-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     32  0"
+    ],
+    "warnings": []
+  }
+}

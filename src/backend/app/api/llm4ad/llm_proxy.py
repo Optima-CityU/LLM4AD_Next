@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 
 import httpx
 from fastapi import APIRouter, Request, Response
@@ -28,7 +29,18 @@ from starlette.responses import JSONResponse, StreamingResponse
 
 from app.core.config import settings
 from app.services import credential_broker
-from app.services.research_llm_transport import ResearchRequestCancelled, iter_research_response, open_research_response
+from app.services.native_retry import (
+    NativeRetryWaitExceeded,
+    native_retry_key,
+    record_native_retry_cooldown,
+    wait_native_retry_cooldown,
+)
+from app.services.research_llm_transport import (
+    ResearchRequestCancelled,
+    ResearchTransfer,
+    iter_research_response,
+    open_research_response,
+)
 from app.services.runtime_health import (
     classify_upstream_error,
     record_runtime_failure,
@@ -38,7 +50,17 @@ from app.services.runtime_health import (
 router = APIRouter(prefix="/llmproxy", tags=["llm4ad.llmproxy"])
 
 # 转发请求时需丢弃的请求头（逐跳头、由 httpx 重算的头、以及原鉴权头）。
-_DROP_REQUEST_HEADERS = {
+_HOP_BY_HOP_HEADERS = {
+    "connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+}
+_DROP_REQUEST_HEADERS = _HOP_BY_HOP_HEADERS | {
     "host",
     "content-length",
     "connection",
@@ -46,12 +68,36 @@ _DROP_REQUEST_HEADERS = {
     "x-api-key",
 }
 # 回传响应时需丢弃的响应头（逐跳 / 由 Starlette 重算的头）。
-_DROP_RESPONSE_HEADERS = {
+_DROP_RESPONSE_HEADERS = _HOP_BY_HOP_HEADERS | {
     "content-length",
     "content-encoding",
     "transfer-encoding",
     "connection",
 }
+
+
+def _forward_headers(headers: Mapping[str, str], excluded: set[str]) -> dict[str, str]:
+    """Retain end-to-end headers while discarding connection-nominated fields.
+
+    Args:
+        headers: Incoming HTTP headers before forwarding.
+        excluded: Framing, credential or hop-by-hop names owned by this proxy.
+
+    Returns:
+        Headers independent of the incoming connection and its transfer framing.
+    """
+    nominated = {
+        name.strip().lower()
+        for key, value in headers.items()
+        if key.lower() == "connection"
+        for name in value.split(",")
+    }
+    return {
+        key: value
+        for key, value in headers.items()
+        if key.lower() not in excluded and key.lower() not in nominated
+    }
+
 
 # 各 provider 类型在 base_url 缺省时的默认上游地址（兜底）。
 _DEFAULT_BASE_URL = {
@@ -146,9 +192,7 @@ async def proxy_llm(path: str, request: Request) -> Response:
     upstream_url = _join_upstream_url(base_url, path)
 
     # 组装转发请求头：保留原头，剔除逐跳/鉴权头，再注入真实凭据。
-    fwd_headers = {
-        k: v for k, v in request.headers.items() if k.lower() not in _DROP_REQUEST_HEADERS
-    }
+    fwd_headers = _forward_headers(request.headers, _DROP_REQUEST_HEADERS)
     fwd_headers.update(
         _build_auth_headers(provider_type, creds.get("api_key", ""), creds.get("auth_token", ""))
     )
@@ -156,9 +200,19 @@ async def proxy_llm(path: str, request: Request) -> Response:
     body = await request.body()
 
     runtime = bool(runtime_workspace_id and runtime_session_id)
-    timeout = httpx.Timeout(
-        settings.PAPER_MODEL_STREAM_IDLE_TIMEOUT_SECONDS if runtime else creds.get("timeout") or 60.0,
-        connect=10.0 if runtime else 30.0,
+    native_retry = runtime and creds.get("retry_owner") == "client"
+    transfer = ResearchTransfer(len(body), native=native_retry) if runtime else None
+    cooldown_key = native_retry_key(creds) if native_retry else None
+    # Claude Code owns response deadlines; stalled writes must still release the socket.
+    timeout = (
+        httpx.Timeout(
+            connect=10.0,
+            read=None,
+            write=settings.PAPER_MODEL_WRITE_TIMEOUT_SECONDS,
+            pool=10.0,
+        )
+        if runtime
+        else httpx.Timeout(creds.get("timeout") or 60.0, connect=30.0)
     )
     client = httpx.AsyncClient(timeout=timeout)
     request_started_at = time.time()
@@ -166,7 +220,9 @@ async def proxy_llm(path: str, request: Request) -> Response:
     async def cancelled() -> bool:
         """Stop old requests even when a protocol adapter keeps its socket open."""
         return await request.is_disconnected() or await runtime_request_cancelled(
-            runtime_workspace_id, runtime_session_id, request_started_at,
+            runtime_workspace_id,
+            runtime_session_id,
+            request_started_at,
         )
 
     def build_request() -> httpx.Request:
@@ -179,34 +235,82 @@ async def proxy_llm(path: str, request: Request) -> Response:
             params=list(request.query_params.multi_items()),
             content=body,
         )
+
     try:
+        if cooldown_key is not None:
+            await wait_native_retry_cooldown(cooldown_key, cancelled)
         if runtime:
             upstream_resp, iterator, first_chunk = await open_research_response(
-                client, build_request, workspace_id=runtime_workspace_id, session_id=runtime_session_id,
-                cancelled=cancelled, request_started_at=request_started_at,
+                client,
+                build_request,
+                workspace_id=runtime_workspace_id,
+                session_id=runtime_session_id,
+                cancelled=cancelled,
+                request_started_at=request_started_at,
+                retry=not native_retry,
+                transfer=transfer,
             )
+            if (
+                cooldown_key is not None
+                and upstream_resp.status_code == 504
+                and upstream_resp.headers.get("x-should-retry", "").strip().lower() != "false"
+            ):
+                try:
+                    upstream_resp.headers["retry-after"] = await record_native_retry_cooldown(
+                        cooldown_key, upstream_resp.headers.get("retry-after"), cancelled
+                    )
+                except BaseException:
+                    await upstream_resp.aclose()
+                    raise
         else:
             upstream_resp = await client.send(build_request(), stream=True)
             iterator, first_chunk = upstream_resp.aiter_bytes(), None
     except ResearchRequestCancelled:
         await client.aclose()
         return Response(status_code=499, headers={"x-should-retry": "false"})
-    except httpx.HTTPError as exc:
+    except NativeRetryWaitExceeded as exc:
+        if transfer:
+            transfer.record("cooldown", None, exc)
         await client.aclose()
         return JSONResponse(
-            {"error": f"upstream request failed: {str(exc) or type(exc).__name__}"},
+            {"error": str(exc)},
+            status_code=504,
+            headers={"x-should-retry": "false", "retry-after": exc.retry_after},
+        )
+    except httpx.HTTPError as exc:
+        await client.aclose()
+        retry_headers = {}
+        if cooldown_key is not None and isinstance(exc, httpx.TimeoutException):
+            try:
+                retry_headers["retry-after"] = await record_native_retry_cooldown(
+                    cooldown_key, None, cancelled
+                )
+            except ResearchRequestCancelled:
+                return Response(status_code=499, headers={"x-should-retry": "false"})
+        reason = type(exc).__name__ if runtime else str(exc) or type(exc).__name__
+        return JSONResponse(
+            {
+                "error": f"upstream request failed: {reason}",
+                **({"request_id": transfer.request_id} if transfer else {}),
+            },
             status_code=504 if runtime and isinstance(exc, httpx.TimeoutException) else 502,
-            headers={"x-should-retry": "false"} if runtime else {},
+            headers=(
+                {"x-should-retry": "false"}
+                if runtime
+                and not (
+                    native_retry
+                    and isinstance(
+                        exc, (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError)
+                    )
+                )
+                else retry_headers
+            ),
         )
     except BaseException:
         await client.aclose()
         raise
 
-    resp_headers = {
-        k: v
-        for k, v in upstream_resp.headers.items()
-        if k.lower() not in _DROP_RESPONSE_HEADERS
-    }
+    resp_headers = _forward_headers(upstream_resp.headers, _DROP_RESPONSE_HEADERS)
 
     async def _stream():
         try:
@@ -222,13 +326,15 @@ async def proxy_llm(path: str, request: Request) -> Response:
         except Exception as exc:  # noqa: BLE001
             # 上游在流式响应中途断连/超时：记录失败（不投递通知），并让异常
             # 正常终止本流——客户端会看到截断并重试。
+            if transfer:
+                transfer.record("stream", upstream_resp.status_code, exc)
             if runtime_workspace_id and runtime_session_id:
                 record_runtime_failure(
                     runtime_workspace_id,
                     runtime_session_id,
                     reason=classify_upstream_error(exc, None),
                     status_code=None,
-                    message=str(exc),
+                    message=type(exc).__name__,
                     notify=False,
                     request_started_at=request_started_at,
                 )
@@ -241,6 +347,6 @@ async def proxy_llm(path: str, request: Request) -> Response:
         _stream(),
         status_code=upstream_resp.status_code,
         headers=resp_headers,
-        media_type=upstream_resp.headers.get("content-type"),
+        media_type=resp_headers.get("content-type"),
         background=BackgroundTask(client.aclose),
     )

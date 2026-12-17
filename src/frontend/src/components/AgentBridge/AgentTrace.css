@@ -1,0 +1,220 @@
+.agent-trace {
+  min-width: 0;
+  font-size: 0.8125rem;
+}
+
+.agent-trace .agent-activity {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.agent-trace [data-agent-disclosure] {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2rem;
+  padding: 0.25rem 0.375rem;
+  border-radius: 0.5rem;
+}
+
+.agent-trace .agent-execution-heading {
+  display: flex;
+  inline-size: 100%;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.agent-execution-heading > [data-slot="trace-line"] {
+  flex: 1 1 auto;
+  inline-size: auto;
+}
+
+.agent-execution-heading [data-slot="trace-title"] {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.agent-execution-heading [data-slot="trace-description"] {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  max-inline-size: 70%;
+  margin-inline-start: auto;
+}
+
+.agent-execution-chevron-space {
+  flex: 0 0 1rem;
+  block-size: 1rem;
+}
+
+.agent-trace .agent-activity-body,
+.agent-trace .agent-trace-run-content {
+  max-height: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0.25rem 0 0.5rem;
+  border: 0;
+}
+
+.agent-trace-list {
+  width: auto;
+  gap: 0.25rem;
+  margin-inline-start: 0.875rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--agent-soft-border, var(--border));
+}
+
+.agent-trace-list .agent-failure-group,
+.agent-trace-list .agent-trace-call,
+.agent-trace-list .agent-trace-task,
+.agent-trace-list .agent-trace-thought {
+  position: relative;
+}
+
+.agent-trace-list .agent-failure-group::before,
+.agent-trace-list .agent-trace-call::before,
+.agent-trace-list .agent-trace-task::before,
+.agent-trace-list .agent-trace-thought::before {
+  position: absolute;
+  inset-inline-start: -1rem;
+  top: 1rem;
+  width: 0.75rem;
+  border-top: 1px solid var(--border);
+  content: "";
+  pointer-events: none;
+}
+
+.agent-trace .agent-trace-call-content {
+  margin-inline-start: 0.875rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--border);
+}
+
+.agent-trace
+  .agent-trace-thought
+  > [data-slot="trace-collapsible-content"]
+  > .agent-activity-body {
+  margin-inline-start: 0.875rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid var(--border);
+}
+
+.agent-trace-metadata {
+  display: grid;
+  gap: 0.25rem 0.75rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding-block: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.agent-trace-interaction {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.agent-trace-owner {
+  max-width: 100%;
+  align-self: flex-start;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.agent-trace .agent-subagent-card {
+  gap: 0.375rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--agent-soft-border, var(--border));
+  border-radius: 0.875rem;
+  background: color-mix(in oklab, var(--muted) 25%, transparent);
+}
+
+.agent-subagent-card .agent-subagent-heading {
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0;
+}
+
+.agent-subagent-brief {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.agent-subagent-brief .agent-markdown {
+  flex: 1;
+}
+
+.agent-subagent-step-count,
+.agent-subagent-section-label,
+.agent-subagent-result-source {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.agent-subagent-unavailable {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.agent-subagent-card .agent-subagent-body {
+  display: grid;
+  min-height: 0;
+  gap: 0.75rem;
+  padding: 0.375rem 0 0;
+}
+
+.agent-subagent-execution,
+.agent-trace-task-result {
+  min-width: 0;
+}
+
+.agent-subagent-card .agent-trace-list {
+  max-width: 100%;
+  margin-top: 0.375rem;
+}
+
+.agent-subagent-result-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.agent-subagent-result-heading > button {
+  margin-inline-start: auto;
+}
+
+.agent-trace .agent-failure-group [data-slot="trace-title"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.agent-trace .agent-failure-explanation {
+  margin: 0;
+  padding-inline: 0.375rem;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.agent-trace .agent-failure-details > summary {
+  width: fit-content;
+  cursor: pointer;
+  padding-inline: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.agent-trace .agent-failure-details > summary:hover {
+  color: var(--foreground);
+}

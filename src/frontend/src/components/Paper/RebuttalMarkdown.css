@@ -1,0 +1,405 @@
+.ar-md-reader,
+.ar-md-editor,
+.ar-md-prose,
+.ar-md-page,
+.ar-md-split > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ar-md-reader {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.85rem;
+}
+
+.ar-md-switch {
+  display: inline-flex;
+  align-self: flex-start;
+  min-inline-size: 0;
+  max-width: 100%;
+  padding: 3px;
+  border: 0;
+  border-radius: 0.45rem;
+  color: var(--muted-foreground);
+  background: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.ar-md-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.32rem;
+  overflow-wrap: anywhere;
+}
+
+.ar-md-switch button:hover {
+  color: var(--foreground);
+}
+
+.ar-md-switch button[aria-pressed="true"] {
+  color: var(--foreground);
+  font-weight: 550;
+  background: var(--card);
+  box-shadow: 0 1px 3px #2034351c;
+}
+
+.ar-md-switch button:focus-visible,
+.ar-md-files :is(button, select):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.ar-md-switch svg,
+.ar-md-image svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  flex: none;
+}
+
+.ar-md-prose {
+  color: color-mix(in srgb, var(--foreground) 70%, var(--muted-foreground));
+  font-size: calc(var(--workspace-reading-body, 0.875rem) + 0.0625rem);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.ar-md-prose[data-compact] {
+  font-size: var(--workspace-reading-body, 0.875rem);
+  line-height: 1.6;
+}
+
+.ar-md-prose :is(p, ol, ul, blockquote, pre, .ar-md-table, hr) {
+  margin: 0 0 0.9em;
+}
+
+.ar-md-prose :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1em 0 0.62em;
+  color: var(--foreground);
+  font-size: 1em;
+  font-weight: 650;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.ar-md-prose h1 {
+  font-size: 1.6em;
+  letter-spacing: -0.02em;
+}
+
+.ar-md-prose h2 {
+  font-size: 1.25em;
+}
+
+.ar-md-prose h3 {
+  font-size: 1.08em;
+}
+
+.ar-md-prose strong {
+  color: var(--foreground);
+  font-weight: 650;
+}
+
+.ar-md-prose a {
+  color: var(--rb-teal, #087268);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.dark .ar-md-prose a {
+  color: #68dcd0;
+}
+
+.ar-md-prose :is(ul, ol) {
+  padding-inline-start: 1.55em;
+  list-style: revert;
+}
+
+.ar-md-prose li + li {
+  margin-top: 0.25em;
+}
+
+.ar-md-prose .task-list-item {
+  list-style: none;
+}
+
+.ar-md-prose input[type="checkbox"] {
+  margin-inline-start: -1.45em;
+  margin-inline-end: 0.25em;
+  vertical-align: middle;
+}
+
+.ar-md-prose blockquote {
+  padding: 0.65em 0.9em;
+  border-inline-start: 3px solid #ae9ad3;
+  border-radius: 0 0.45rem 0.45rem 0;
+  background: color-mix(in srgb, #9076c4 7%, var(--card));
+  color: color-mix(in srgb, #9076c4 25%, var(--foreground));
+}
+
+.ar-md-prose :not(pre) > code {
+  padding: 0.1em 0.3em;
+  border-radius: 0.25rem;
+  background: var(--muted);
+  font-size: 0.9em;
+}
+
+.ar-md-prose pre:not(.ar-md-plain),
+.ar-md-raw {
+  margin: 0 0 0.9em;
+  padding: 0.875rem;
+  max-width: 100%;
+  border: 1px solid var(--input);
+  border-radius: 0.55rem;
+  background: var(--code-block-bg);
+  color: var(--foreground);
+  overflow: auto;
+  white-space: pre;
+  font: 0.875em / 1.65 var(--font-mono, monospace);
+  tab-size: 2;
+}
+
+.ar-md-prose .ar-md-plain,
+.ar-md-page .ar-md-raw {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ar-md-prose .ar-md-plain {
+  font: inherit;
+}
+
+.ar-md-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 0.45rem;
+  border: 1px solid var(--input);
+}
+
+.ar-md-table table {
+  width: 100%;
+  font-size: 0.88em;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+}
+
+.ar-md-table :is(td, th) {
+  padding: 0.4em 0.66em;
+  text-align: start;
+}
+
+.ar-md-table :is(td, th):last-child:not(:first-child) {
+  text-align: end;
+}
+
+.ar-md-table th {
+  background: color-mix(in srgb, var(--muted) 75%, var(--card));
+  font-weight: 650;
+}
+
+.ar-md-table td {
+  border-top: 1px solid var(--input);
+}
+
+.ar-md-prose .katex {
+  font-size: 1.08em;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* An unbreakable formula must not wrap inside a positioned KaTeX fraction. */
+.ar-md-prose :not(.katex-display) > .katex {
+  display: inline-block;
+  max-width: 100%;
+  overflow: auto hidden;
+  vertical-align: middle;
+  padding-block: 0.15em;
+}
+
+.ar-md-prose .katex-display {
+  padding: 0.35em;
+  overflow: auto hidden;
+}
+
+.ar-md-prose img {
+  display: block;
+  margin: 0.75em auto;
+  max-width: 100%;
+  height: auto;
+}
+
+.ar-md-image {
+  display: inline-flex;
+  gap: 0.35em;
+  align-items: center;
+  max-width: 100%;
+  color: var(--muted-foreground);
+  font-size: 0.9em;
+}
+
+.ar-md-prose > :first-child {
+  margin-top: 0;
+}
+
+.ar-md-prose > :last-child,
+.ar-md-prose :is(blockquote, li) > :last-child {
+  margin-bottom: 0;
+}
+
+/* Fit the editing surface to its actual inspector or dialog width. */
+.ar-md-editor {
+  container: ar-md-edit / inline-size;
+}
+
+.ar-md-editor > .ar-md-switch {
+  display: none;
+}
+
+.ar-md-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.ar-md-split > * {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.ar-md-split > * > strong {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ar-md-split .ar-md-input textarea {
+  min-height: clamp(11rem, 32dvh, 20rem);
+  font: 0.875rem / 1.65 var(--font-mono, monospace);
+}
+
+.ar-md-preview {
+  flex: 1;
+  contain: size;
+  overflow: auto;
+}
+
+@container ar-md-edit (max-width: 34rem) {
+  .ar-md-editor > .ar-md-switch {
+    display: inline-flex;
+    margin-bottom: 0.65rem;
+  }
+
+  .ar-md-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ar-md-split > * > strong,
+  .ar-md-editor[data-preview="false"] .ar-md-output,
+  .ar-md-editor[data-preview="true"] .ar-md-input {
+    display: none;
+  }
+
+  .ar-md-preview {
+    contain: none;
+    flex: auto;
+    min-height: 11rem;
+    max-height: max(11rem, 46dvh);
+  }
+}
+
+.ar-md-dialog {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9rem;
+  max-width: min(57.5rem, 100% - 1.5rem);
+  height: min(50rem, 92dvh);
+  padding: clamp(0.85rem, 3vw, 1.5rem);
+  overflow: hidden;
+  background: var(--card);
+}
+
+.ar-md-files {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--input);
+  padding-bottom: 0.85rem;
+}
+
+.ar-md-files select {
+  flex: 1;
+  min-width: 0;
+  height: 2.1rem;
+  border: 1px solid var(--input);
+  border-radius: 0.4rem;
+  padding-inline: 0.45rem;
+  background: var(--card);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+}
+
+.ar-md-files button {
+  display: grid;
+  place-items: center;
+  height: 2rem;
+  width: 2rem;
+  color: var(--muted-foreground);
+  border-radius: 0.4rem;
+  padding: 0;
+}
+
+.ar-md-files button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ar-md-files button:hover:enabled {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.ar-md-files button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.ar-md-source .workspace-reading-content > :is(section, .ar-md-reader) {
+  min-height: 0;
+  height: 100%;
+}
+
+.ar-md-source .ar-md-page {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.ar-md-source .ar-md-prose {
+  max-width: 45.625rem;
+  margin-inline: auto;
+  padding: 1rem clamp(0.2rem, 3vw, 1.625rem) 1.5rem;
+  font-size: calc(var(--workspace-reading-body) + 0.125rem);
+  line-height: 1.76;
+}
+
+.ar-md-source .ar-md-prose h1 {
+  font-size: 1.75em;
+}
+
+@media (max-width: 30rem) {
+  .ar-md-source .ar-md-prose {
+    padding-inline: 0.2rem;
+  }
+
+  .ar-md-source .ar-md-prose h1 {
+    font-size: 1.375em;
+  }
+}

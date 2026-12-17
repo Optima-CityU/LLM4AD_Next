@@ -68,7 +68,7 @@ def test_observed_progress_survives_reload_and_rejects_wrong_sessions(continuous
     """Persist actual events while refusing unrelated sessions and future states."""
     client, _engine, _user, workspace_id, _run_id, _source_id = continuous_api
     url = f"/papers/workspaces/{workspace_id}/runtime-progress"
-    assert client.get(url).json() == {"progress": None}
+    assert client.get(url).json() == {"progress": None, "conversation": None}
     saved = client.post(url, json=snapshot())
     assert saved.status_code == 200
     assert saved.json()["progress"]["sequence"] == 1

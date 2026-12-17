@@ -1,27 +1,16 @@
 import {
-  ChevronDown,
-  ChevronRight,
-  Clock,
   Code,
   DownloadCloud,
   FileBarChart,
   FlaskConical,
   FolderTree,
-  Info,
   Loader2,
   RefreshCw,
   ScrollText,
   Upload,
   X,
 } from "lucide-react"
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
@@ -57,6 +46,10 @@ import {
 import ExperimentFullscreenDialog from "./ExperimentFullscreenDialog"
 import ExperimentPanel from "./ExperimentPanel"
 import IdeDialog from "./IdeDialog"
+import {
+  ResearchRailDisclosure as CollapsibleSection,
+  ResearchRailProjectInfo,
+} from "./ResearchRailSection"
 import ResearchLogDrawer, { type ResearchDrawerTab } from "./ResearchLogDrawer"
 import { useExperimentAlgorithm } from "./useExperimentAlgorithm"
 import { ML_VISION_PROFILE } from "./shared"
@@ -263,69 +256,49 @@ function PanelInner({
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      {/* 任务信息（面板顶部，常显不可折叠）：主题 + 状态 + 运行进度。
-          不再包在可折叠区里——它是这个会话的基本信息，应始终可见。 */}
-      <div className="shrink-0 border-b border-border/40">
-        {/* 标题行：图标 + 标题 + 状态徽标 */}
-        <div className="flex items-center h-9 px-3 gap-2">
-          <Info className="size-3.5 text-primary/80 shrink-0" />
-          <span className="flex-1 min-w-0 text-[11px] font-semibold uppercase tracking-wider text-foreground/80">
-            {t("autoResearch.state.taskInfo")}
-          </span>
-          <StatusPill status={status} />
-        </div>
-        <div className="px-3 pb-3 space-y-3">
-          {/* 研究主题：直接显示内容，无 label、无嵌套面板；最多两行，
-              超出省略并挂 title 供悬停看全文 */}
-          <p
-            className="text-[13px] font-semibold text-foreground leading-relaxed line-clamp-2"
-            title={session.topic}
+      <ResearchRailProjectInfo
+        label={t("autoResearch.state.taskInfo")}
+        subject={session.topic}
+        created={
+          session.created_time
+            ? {
+                dateTime: session.created_time,
+                label: t("autoResearch.state.createdAt"),
+                text: fmtDateTime(session.created_time) ?? "—",
+              }
+            : undefined
+        }
+        actions={<StatusPill status={status} />}
+        metadata={
+          <span
+            className={cn(
+              "ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-md bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums",
+              isRunning ? "text-primary/90" : "text-foreground/70",
+            )}
+            title={t("autoResearch.state.duration")}
           >
-            {session.topic || "—"}
-          </p>
-
-          {/* 运行元信息：创建时间 + 运行时长并排一行，不写 label——时间戳的形态
-              与等宽时长本身可辨，标签只是冗余。右侧时长用浅底 chip 与左侧时间戳
-              拉开层次（「什么时候建的」是背景信息，「跑了多久」才是要盯的值），
-              未结束时点一颗脉冲圆点表示仍在累计。悬停仍有 title 兜底说明。 */}
-          <div className="flex items-center gap-2 text-[11px]">
-            <Clock className="size-3 shrink-0 text-muted-foreground/50" />
-            <span
-              className="min-w-0 truncate font-mono tabular-nums text-muted-foreground"
-              title={t("autoResearch.state.createdAt")}
-            >
-              {fmtDateTime(session.created_time) ?? "—"}
-            </span>
-            <span
-              className={cn(
-                "ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-md bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] tabular-nums",
-                isRunning ? "text-primary/90" : "text-foreground/70",
-              )}
-              title={t("autoResearch.state.duration")}
-            >
-              {isRunning && (
-                <span className="relative flex size-1.5">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
-                  <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
-                </span>
-              )}
-              {fmtDuration(session.created_time, session.ended_time) ?? "—"}
-            </span>
+            {isRunning && (
+              <span className="relative flex size-1.5">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
+                <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
+              </span>
+            )}
+            {fmtDuration(session.created_time, session.ended_time) ?? "—"}
+          </span>
+        }
+      >
+        {/* 错误信息（仅失败时） */}
+        {session.error && (
+          <div className="rounded-lg border border-red-500/40 bg-red-500/6 p-3 space-y-1.5">
+            <SectionLabel className="block text-red-500">
+              {t("autoResearch.state.error")}
+            </SectionLabel>
+            <p className="text-xs text-red-600 dark:text-red-300/90 leading-relaxed break-words">
+              {session.error}
+            </p>
           </div>
-
-          {/* 错误信息（仅失败时） */}
-          {session.error && (
-            <div className="rounded-lg border border-red-500/40 bg-red-500/6 p-3 space-y-1.5">
-              <SectionLabel className="block text-red-500">
-                {t("autoResearch.state.error")}
-              </SectionLabel>
-              <p className="text-xs text-red-600 dark:text-red-300/90 leading-relaxed break-words">
-                {session.error}
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
+        )}
+      </ResearchRailProjectInfo>
 
       {/* 面板级操作条：报告分析 / 研究日志。这两项是对整个会话的平级入口（弹层 / 抽屉），
           故置于任务信息下方、其余区域之上。统一主色点缀（无语义的多色只会制造噪音）：
@@ -698,71 +671,4 @@ function fmtDuration(
   if (h > 0) return `${h}h ${m}m`
   if (m > 0) return `${m}m ${s}s`
   return `${s}s`
-}
-
-/**
- * 可收起区域：标题栏点击展开/收起，标题右侧可放操作控件（`right`）。
- * `grow` 的区域展开时占据剩余高度并内部滚动；其余区域按内容高度、超出才滚。
- */
-function CollapsibleSection({
-  icon: Icon,
-  title,
-  defaultOpen = true,
-  grow = false,
-  right,
-  stickyTop,
-  children,
-}: {
-  icon: typeof FlaskConical
-  title: string
-  defaultOpen?: boolean
-  grow?: boolean
-  right?: ReactNode
-  /** 固定在标题行下方、可滚动内容上方的区域（不随内容滚动）。 */
-  stickyTop?: ReactNode
-  children: ReactNode
-}) {
-  const [open, setOpen] = useState(defaultOpen)
-  return (
-    <div
-      className={cn(
-        "flex flex-col border-b border-border/40",
-        open && grow ? "flex-1 min-h-0" : "shrink-0",
-      )}
-    >
-      {/* 标题行：toggle 按钮 + 右侧操作控件（并列 sibling，避免按钮嵌套） */}
-      <div className="flex items-center h-9 pr-2 shrink-0">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="flex-1 min-w-0 flex items-center gap-2 px-3 h-full hover:bg-primary/6 transition-colors"
-        >
-          {open ? (
-            <ChevronDown className="size-3.5 text-muted-foreground shrink-0" />
-          ) : (
-            <ChevronRight className="size-3.5 text-muted-foreground shrink-0" />
-          )}
-          <Icon className="size-3.5 text-primary/80 shrink-0" />
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-foreground/80">
-            {title}
-          </span>
-        </button>
-        {open && right && <div className="shrink-0 pl-1">{right}</div>}
-      </div>
-      {/* 固定区：位于标题行与滚动内容之间，不随内容一起滚动 */}
-      {open && stickyTop && <div className="px-3 shrink-0">{stickyTop}</div>}
-      {open && (
-        <div
-          className={cn(
-            "px-3 pb-3",
-            grow
-              ? "flex-1 min-h-0 overflow-y-auto"
-              : "max-h-[40vh] overflow-y-auto",
-          )}
-        >
-          {children}
-        </div>
-      )}
-    </div>
-  )
 }

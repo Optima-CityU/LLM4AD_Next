@@ -37,6 +37,13 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 1500,
       rollupOptions: {
         output: {
+          // Serve the PDF module worker as JavaScript even on static hosts
+          // without a MIME mapping for .mjs.
+          assetFileNames(asset) {
+            return asset.names.includes("pdf.worker.min.mjs")
+              ? "assets/[name]-[hash].js"
+              : "assets/[name]-[hash][extname]"
+          },
           // Group heavy/independent libraries into their own chunks so they can
           // be cached separately and skipped on routes that don't need them.
           manualChunks(id) {

@@ -34,10 +34,10 @@ Use persona labels only as internal reasoning tools.
 | --- | --- | --- |
 | Empirical skeptic | asks for more experiments, ablations, baselines | clarify existing evidence, bound promises, use placeholders instead of invented numbers |
 | Theory skeptic | questions proof, assumptions, guarantees | restate assumptions, point to derivation, acknowledge limits explicitly |
-| Clarity reviewer | says writing is unclear or hard to follow | simplify, point to lines/sections, promise wording or structure revisions |
+| Clarity reviewer | says writing is unclear or hard to follow | simplify, point to passages, propose a specific clarification |
 | Novelty skeptic | says difference from prior work is unclear | sharpen distinction, contrast with nearest baselines, cite existing text or planned wording edits |
 | Reproducibility reviewer | asks for implementation detail or setup | point to settings, release plans, appendix detail, and what will be clarified |
-| Scope reviewer | asks for work beyond rebuttal scope | acknowledge value, explain scope boundary, promise future work only when realistic |
+| Scope reviewer | asks for work beyond rebuttal scope | explain the scope boundary and discuss only author-approved plans |
 
 ## Shared-Issue Strategy
 
@@ -55,15 +55,16 @@ Use one primary move per concern:
 
 | Concern type | Primary move | Backup move |
 | --- | --- | --- |
-| Existing misunderstanding | clarify with a line / table / section reference | promise a wording revision |
-| Genuine missing evidence | acknowledge gap and add placeholder | promise follow-up only if realistic |
+| Existing misunderstanding | clarify with a line / table / section reference | suggest a wording revision |
+| Genuine missing evidence | acknowledge gap and add placeholder | request specific author verification |
 | Excessive or out-of-scope demand | respectfully bound the scope | frame as future work |
-| Weak positioning | sharpen contrast to prior work | promise clearer framing in revision |
-| Writing complaint | simplify wording and structure | promise a clearer roadmap paragraph |
+| Weak positioning | sharpen contrast to prior work | propose clearer framing |
+| Writing complaint | simplify wording and structure | suggest a clearer roadmap paragraph |
 
 ## Tone Rules
 
-- Thank the reviewer briefly.
+- Follow the author's evidence-led stance. Keep any thanks specific and optional.
+- Check the strongest contrary evidence before agreeing or disagreeing.
 - Answer the concern directly.
 - Avoid emotional language.
 - Avoid "obviously", "clearly", and similar dismissive words.
@@ -96,5 +97,5 @@ Bad:
 - Did we answer every substantive concern exactly once?
 - Are shared issues consistent across reviewers?
 - Did we avoid inventing evidence?
-- Are promises realistic for the venue timeline?
+- Has the author authorized each commitment, and is the timeline realistic?
 - Does the tone stay polite and concrete?

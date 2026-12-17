@@ -33,10 +33,11 @@ def compiler():
     return rendering.render_proposal
 
 
-def test_default_delegates_sectioned_source_and_adds_style_without_processes():
+def test_default_delegates_sectioned_source_and_neutral_template_without_processes():
     """Import and source creation do not execute or install rendering programs."""
     title = "Gaussian-process proposal 高斯过程"
     description = "  The author's exact brief.\n\n保留空行、引文与数学 $x^2$。\n"
+    from app.services import paper_templates
     from app.services.paper_proposal import PROPOSAL_CHAPTERS, default_sectioned_proposal
 
     with (
@@ -46,16 +47,20 @@ def test_default_delegates_sectioned_source_and_adds_style_without_processes():
         importlib.reload(rendering)
         entries = dict(rendering.default_markdown_proposal(title, description))
     assert entries == dict(
-        [*default_sectioned_proposal(title, description), (rendering._STYLE_ENTRY, rendering._STYLE_PATH.read_bytes())]
+        [*default_sectioned_proposal(title, description), *paper_templates.default_template_entries(title)]
     )
-    assert len([path for path in entries if path.endswith(".md") and path != "proposal-log.md"]) == 9
+    assert (
+        len([path for path in entries if "/" not in path and path.endswith(".md") and path != "proposal-log.md"]) == 9
+    )
     state = json.loads(entries["proposal-state.json"])
     assert state["project_info"]["topic"] == title
     assert state["project_info"]["description"] == description
     for _identifier, heading, path in PROPOSAL_CHAPTERS:
         assert heading in entries[path].decode()
         assert b"#include" not in entries[path]
-    assert b"show par: set block" not in entries["styles/nsfc-proposal.typ"]
+    assert "styles/nsfc-proposal.typ" not in entries
+    resolved = paper_templates.resolve_template(entries)
+    assert resolved.id == "research-document" and resolved.parameters.title == title
 
 
 def test_default_chinese_draft_renders_without_cjk_or_deprecation_warnings(compiler):
@@ -65,7 +70,9 @@ def test_default_chinese_draft_renders_without_cjk_or_deprecation_warnings(compi
     result = compiler(entries)
     assert result.status == "ready", result.diagnostics
     assert result.pdf.startswith(b"%PDF-")
-    assert b"nsfc-proposal" in result.typst
+    assert b"research-document/markdown.typ" in result.typst
+    assert "研究计划" in result.typst.decode()
+    assert "不超过30页" not in result.typst.decode()
     assert not result.diagnostics
     assert entries == before
 
@@ -100,7 +107,8 @@ Verified citation [@checked].
         ),
     ]
     result = compiler(entries, "draft/main.md")
-    assert result.status == "ready", result.diagnostics
+    assert result.status == "ready", (result.diagnostics, result.validation)
+    assert result.validation.status == "passed", result.validation
     assert result.pdf.startswith(b"%PDF-")
     assert b"table(" in result.typst
     assert b"references.bib" in result.typst
@@ -473,7 +481,8 @@ $$
     entries = list(reversed(list(resources.items())))
     original = copy.deepcopy(entries)
     result = compiler(entries)
-    assert result.status == "ready", result.diagnostics
+    assert result.status == "ready", (result.diagnostics, result.validation)
+    assert result.validation.status == "passed", result.validation
     assert result.entry_path == paths[0]
     assert result.pdf.startswith(b"%PDF-")
     typst = result.typst.decode()
@@ -508,9 +517,6 @@ def test_ordered_chapter_cache_defaults_and_explicit_order(sectioned_render_stor
     snapshot = copy.deepcopy(storage.objects)
     context = copy.deepcopy(workspace.rebuttal_context)
     with (
-        patch.object(rendering, "_converter_version", side_effect=AssertionError("GET probed converter")),
-        patch.object(rendering, "_renderer_fingerprint", side_effect=AssertionError("GET probed renderer")),
-        patch.object(rendering, "_font_paths", side_effect=AssertionError("GET probed fonts")),
         patch.object(rendering, "render_proposal", side_effect=AssertionError("GET rendered")),
         patch.object(rendering, "_register_export", side_effect=AssertionError("GET wrote history")),
     ):
@@ -557,8 +563,6 @@ def test_get_returns_failed_diagnostics_without_building_or_capturing_history(re
     failed = rendering.render_source_version(db, user, sources[0].id)
     snapshot = copy.deepcopy(storage.objects)
     monkeypatch.setattr(rendering, "render_proposal", lambda *_args, **_kwargs: pytest.fail("GET rendered"))
-    monkeypatch.setattr(rendering, "_converter_version", lambda: pytest.fail("GET probed converter"))
-    monkeypatch.setattr(rendering, "_font_paths", lambda: pytest.fail("GET probed fonts"))
     assert rendering.get_source_version_render(db, user, sources[0].id) == failed
     assert rendering.get_source_version_render(db, user, sources[1].id) is None
     assert storage.objects == snapshot and storage.captures == [] and calls == []
@@ -627,7 +631,7 @@ def test_api_ordered_body_hash_guard_and_read_only_get(sectioned_render_store, m
         assert client.post(route, json={"entry_paths": []}).status_code == 422
         assert client.post(route, params={"entry_path": paths[-1]}, json={"entry_paths": paths}).status_code == 422
         snapshot = copy.deepcopy(storage.objects)
-        monkeypatch.setattr(rendering, "_converter_version", lambda: pytest.fail("GET probed converter"))
+        monkeypatch.setattr(rendering, "render_proposal", lambda *_args, **_kwargs: pytest.fail("GET rendered"))
         assert client.get(route).json() == response.json()
         assert client.get(route, params=[("entry_paths", path) for path in paths]).json() == response.json()
         assert client.get(route, params=[("entry_paths", path) for path in reversed(paths)]).json() is None

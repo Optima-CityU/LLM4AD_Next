@@ -1,8 +1,7 @@
 import Editor, { loader } from "@monaco-editor/react"
 import * as monaco from "monaco-editor"
-
-import { useTheme } from "@/components/theme-provider"
 import { getLanguageFromPath } from "@/components/Evolution/TaskDetail/steps/EvolveAnnotationStep/types"
+import { useTheme } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
 
 loader.config({ monaco })
@@ -11,6 +10,7 @@ interface Props {
   filePath: string
   value: string
   readOnly?: boolean
+  occurrencesHighlight?: monaco.editor.IStandaloneEditorConstructionOptions["occurrencesHighlight"]
   onChange?: (value: string) => void
   className?: string
 }
@@ -19,6 +19,7 @@ export default function ArtifactCodeEditor({
   filePath,
   value,
   readOnly,
+  occurrencesHighlight,
   onChange,
   className,
 }: Props) {
@@ -53,6 +54,7 @@ export default function ArtifactCodeEditor({
           scrollBeyondLastLine: false,
           wordWrap: "on",
           automaticLayout: true,
+          ...(occurrencesHighlight && { occurrencesHighlight }),
           tabSize: 2,
           readOnly,
         }}

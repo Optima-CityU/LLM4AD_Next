@@ -12,7 +12,6 @@ import uuid
 from datetime import UTC, datetime
 
 import celery.contrib.abortable
-from celery import signals
 from loguru import logger
 from sqlalchemy import update
 from sqlmodel import select
@@ -28,24 +27,6 @@ from app.core.redis import (
     renew_task_execution_lock,
 )
 from app.models import Task, TaskStatus
-
-
-@signals.worker_init.connect
-def _on_worker_init(**kwargs):  # noqa: ARG001
-    """Celery worker 启动时清理上次崩溃可能遗留的任务容器。
-
-    复用 :func:`container_runtime.cleanup_orphaned_containers`（与 research 同一套）：
-    演化容器经 ``ContainerJob`` 创建，天生带管理标签 + ``task_id`` 业务标签，故按
-    ``task_id`` 标签收窄即可只回收本类容器，不误伤研究/调参容器。
-    """
-    try:
-        from app.services.container_runtime import cleanup_orphaned_containers
-
-        # Other live workers may own running containers. Reap stopped jobs only.
-        cleanup_orphaned_containers(extra_filters={"label": "task_id", "status": ["exited", "dead"]})
-    except Exception as e:
-        logger.error(f"清理孤儿容器失败: {e}")
-
 
 # ---- 任务状态与终态收尾 ----
 
@@ -88,28 +69,30 @@ def _update_task_status(celery_task_id: str, status: TaskStatus) -> str | None:
     return None
 
 
-def _finalize_task(celery_task_id: str, status: TaskStatus) -> None:
-    """任务终态收尾的唯一入口：将 Redis 日志持久化到 DB、写入终态、推送 end 事件。
+def _finalize_task(
+    celery_task_id: str,
+    status: TaskStatus,
+    *,
+    recovered_logs: list[dict] | None = None,
+    finished_at: datetime | None = None,
+) -> bool:
+    """Persist a task's terminal status and logs in the same transaction.
 
-    无论任务是成功完成、还是因手动中止/容器中断/代码异常等任意原因失败，
-    都必须经过本函数收尾，避免其它代码路径重复持久化日志。
-
-    幂等性（并发安全）：API 端的停止逻辑与 worker 的 finally 可能几乎同时
-    调用本函数。通过单条原子 ``UPDATE Task SET status=... WHERE status NOT
-    IN (终态)`` 作 test-and-set：数据库保证只有一个调用者的 ``rowcount``
-    为 1，由它独占地读 Redis、写 ``TaskLog``；其余调用者 ``rowcount`` 为
-    0，直接跳过日志持久化。这样不依赖显式行锁，也不受事务隔离级别影响。
-    所有异常仅记录日志、不重新抛出，以保证 Celery 任务能正常对外传播原
-    始异常。
+    The conditional update gives one caller ownership of finalization even
+    when a worker, an API stop request and recovery race.
 
     Args:
-        celery_task_id: Celery 任务 ID，用于反查业务 Task。
-        status: 终态（COMPLETED 或 FAILED）。
+        celery_task_id: Celery execution ID associated with the task.
+        status: Terminal status to persist.
+        recovered_logs: Logs rebuilt from the exited container, if available.
+        finished_at: Actual completion time when reconciling an exited container.
+
+    Returns:
+        Whether this caller committed the terminal state.
     """
+    now = finished_at or datetime.now(UTC)
     try:
         with get_db_session() as session:
-            now = datetime.now(UTC)
-            # 原子 test-and-set：只有一个并发调用者能把状态从非终态翻为终态
             stmt = (
                 update(Task)
                 .where(Task.celery_task_id == celery_task_id)
@@ -117,73 +100,56 @@ def _finalize_task(celery_task_id: str, status: TaskStatus) -> None:
                 .values(status=status, updated_time=now)
             )
             result = session.execute(stmt)
-            session.commit()
-
-            task = session.exec(
-                select(Task).where(Task.celery_task_id == celery_task_id)
-            ).first()
-            if not task:
-                logger.warning(
-                    f"_finalize_task: 未找到 celery_task_id={celery_task_id} 对应的任务"
-                )
-                return
-
-            biz_task_id = str(task.id)
-            if (task.input_args or {}).get("evaluator", {}).get("type") == "remote":
-                from app.services.remote_evaluation import cancel_task_jobs
-
-                cancel_task_jobs(session, task.id)
-
             if result.rowcount == 0:
-                # 另一个调用者已完成 finalize，跳过日志持久化
-                logger.info(f"任务 {biz_task_id} 已被其他调用者 finalize，跳过")
-                return
+                return False
 
-            try:
-                from app.tasks.evaluation_data import recover_uploads
+            task = session.exec(select(Task).where(Task.celery_task_id == celery_task_id)).one()
+            task_id = task.id
+            remote = (task.input_args or {}).get("evaluator", {}).get("type") == "remote"
+            logs = recovered_logs
+            if logs is None:
+                try:
+                    logs = read_all_logs(task_id)
+                except Exception:
+                    logger.exception("Could not read logs for evolution task {}", task_id)
+                    logs = []
 
-                recover_uploads.delay()
-            except Exception:
-                logger.warning("Evaluation recovery could not be queued after task finalization; durable records remain")
-
-            from app.utils.log_persist import bulk_insert_task_logs, sanitize_for_json
-
-            logs = read_all_logs(task.id)
-            log_count = 0
             if logs:
-                logs = sanitize_for_json(logs)
-                bulk_insert_task_logs(session, task.id, logs)
-                session.commit()
-                log_count = len(logs)
+                from app.utils.log_persist import bulk_insert_task_logs, sanitize_for_json
 
-            push_log_entry(
-                biz_task_id,
-                {
-                    "type": "status",
-                    "status": status.value,
-                    "timestamp": now.isoformat(),
-                },
-            )
-            push_log_entry(
-                biz_task_id,
-                {"type": "end", "timestamp": now.isoformat()},
-            )
-            logger.info(
-                f"任务 {biz_task_id} 已完成 finalize: status={status.value}, 持久化日志 {log_count} 条"
-            )
+                bulk_insert_task_logs(session, task_id, sanitize_for_json(logs))
+            session.commit()
+    except Exception:
+        logger.exception("Could not finalize evolution execution {}", celery_task_id)
+        return False
 
-            # 吊销本任务发放的 LLM 代理 token，避免任务结束后仍可经代理调用大模型。
-            # TTL 也会兜底失效；此处主动吊销以尽早收紧权限。
-            try:
-                from app.services.credential_broker import revoke_task_tokens
+    if remote:
+        try:
+            from app.services.remote_evaluation import cancel_task_jobs
 
-                revoked = revoke_task_tokens(biz_task_id)
-                if revoked:
-                    logger.info(f"任务 {biz_task_id} 吊销 {revoked} 个 LLM 代理 token")
-            except Exception:
-                logger.error(f"吊销任务 {biz_task_id} 的 LLM 代理 token 失败", exc_info=True)
-    except Exception as e:
-        logger.error(f"_finalize_task 失败，celery_task_id={celery_task_id}: {e}")
+            with get_db_session() as session:
+                cancel_task_jobs(session, task_id)
+        except Exception:
+            logger.exception("Could not cancel remaining remote evaluations for task {}", task_id)
+
+    try:
+        from app.tasks.evaluation_data import recover_uploads
+
+        recover_uploads.delay()
+    except Exception:
+        logger.warning("Evaluation recovery could not be queued after task finalization; durable records remain")
+
+    push_log_entry(task_id, {"type": "status", "status": status.value, "timestamp": now.isoformat()})
+    push_log_entry(task_id, {"type": "end", "timestamp": now.isoformat()})
+    logger.info("Finalized evolution task {} as {} with {} logs", task_id, status.value, len(logs))
+
+    try:
+        from app.services.credential_broker import revoke_task_tokens
+
+        revoke_task_tokens(task_id)
+    except Exception:
+        logger.exception("Could not revoke credentials for evolution task {}", task_id)
+    return True
 
 
 # ---- 运行环境准备与任务入口 ----

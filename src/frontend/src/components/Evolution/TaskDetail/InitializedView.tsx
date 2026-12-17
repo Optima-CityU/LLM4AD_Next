@@ -1,5 +1,6 @@
 import {
   Activity,
+  ChartNoAxesCombined,
   Code,
   Download,
   Eye,
@@ -9,11 +10,12 @@ import {
 } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { toast } from "sonner"
 import type { TaskResponse } from "@/client"
 import { UtilsCodeServerService } from "@/client"
+import ArchiveExport from "@/components/Evolution/ArchiveExport"
 import OnboardingTour from "@/components/Onboarding/OnboardingTour"
 import { useTheme } from "@/components/theme-provider"
+import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Tooltip,
@@ -56,8 +58,14 @@ export default function InitializedView({ task }: InitializedViewProps) {
   const [ideError, setIdeError] = useState<string>("")
   const [iframeKey, setIframeKey] = useState(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [isDownloadingWorkspace, setIsDownloadingWorkspace] = useState(false)
-  const { activeTab, setActiveTab, selectedNodes } = useEvolution()
+  const {
+    activeTab,
+    setActiveTab,
+    selectedNodes,
+    isViewingAiBuildHistory,
+    taskAgentAvailable,
+    setTaskView,
+  } = useEvolution()
   const { resolvedTheme } = useTheme()
   const loadCodeToken = useCallback(() => {
     setIdeState("loading")
@@ -108,46 +116,40 @@ export default function InitializedView({ task }: InitializedViewProps) {
     })
   }
 
-  const handleDownloadWorkspace = async () => {
-    if (isDownloadingWorkspace || isDemoTaskId(task.id)) return
-    setIsDownloadingWorkspace(true)
-    try {
-      const baseUrl = import.meta.env.VITE_API_URL || ""
-      const response = await authFetch(
-        `${baseUrl}/api/v1/llm4ad/tasks/${task.id}/workspace/download`,
-      )
-      if (!response.ok) {
-        let message = t("evolution.ideDownload.failed")
-        try {
-          const body = await response.json()
-          message = body?.detail || message
-        } catch {
-          // Keep the localized fallback for non-JSON errors.
-        }
-        throw new Error(message)
+  const handleDownloadWorkspace = async (
+    taskId: string,
+    signal: AbortSignal,
+  ) => {
+    if (isDemoTaskId(taskId)) return
+    const baseUrl = import.meta.env.VITE_API_URL || ""
+    const response = await authFetch(
+      `${baseUrl}/api/v1/llm4ad/tasks/${taskId}/workspace/download`,
+      { signal },
+    )
+    if (!response.ok) {
+      let message = t("evolution.ideDownload.failed")
+      try {
+        const body = await response.json()
+        if (typeof body?.detail === "string") message = body.detail
+      } catch {
+        // Keep the localized fallback for non-JSON errors.
       }
-
-      const blob = await response.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement("a")
-      a.href = url
-      a.download =
-        filenameFromContentDisposition(
-          response.headers.get("Content-Disposition"),
-        ) ?? "LLM4AD-workspace.zip"
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      URL.revokeObjectURL(url)
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t("evolution.ideDownload.failed"),
-      )
-    } finally {
-      setIsDownloadingWorkspace(false)
+      throw new Error(message)
     }
+
+    const blob = await response.blob()
+    signal.throwIfAborted()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download =
+      filenameFromContentDisposition(
+        response.headers.get("Content-Disposition"),
+      ) ?? "LLM4AD-workspace.zip"
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -158,6 +160,7 @@ export default function InitializedView({ task }: InitializedViewProps) {
     >
       <OnboardingTour
         tourId="evolution-results"
+        enabled={!isViewingAiBuildHistory}
         startDelay={600}
         steps={[
           {
@@ -205,39 +208,6 @@ export default function InitializedView({ task }: InitializedViewProps) {
             <Lightbulb className="size-3.5" />
             {t("evolution.tabs.insights")}
           </TabsTrigger>
-          {!isDemoTaskId(task.id) && (
-            <TooltipProvider delayDuration={200}>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={t("evolution.ideDownload.label")}
-                    disabled={isDownloadingWorkspace}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      void handleDownloadWorkspace()
-                    }}
-                    className="inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-1 text-sm font-bold text-foreground transition-[color,box-shadow] hover:bg-primary/10 hover:text-primary disabled:pointer-events-none disabled:opacity-50 dark:text-muted-foreground"
-                  >
-                    {isDownloadingWorkspace ? (
-                      <Loader2 className="size-3.5 shrink-0 animate-spin" />
-                    ) : (
-                      <Download className="size-3.5 shrink-0" />
-                    )}
-                    <span className="truncate">
-                      {t("evolution.ideDownload.label")}
-                    </span>
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent
-                  side="bottom"
-                  className="max-w-xs leading-relaxed"
-                >
-                  {t("evolution.ideDownload.tooltip")}
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          )}
           <TabsTrigger
             value="ide"
             data-tour="demo-best-summary"
@@ -276,6 +246,47 @@ export default function InitializedView({ task }: InitializedViewProps) {
             </TooltipProvider>
           </TabsTrigger>
         </TabsList>
+        <ArchiveExport
+          projectId={task.project_id}
+          taskId={task.id}
+          onWorkspaceDownload={handleDownloadWorkspace}
+        >
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="shrink-0 gap-1.5"
+            data-testid="archive-export-task"
+            aria-label={t("evolution.exportArchive.taskTitle")}
+            title={t("evolution.exportArchive.taskTitle")}
+          >
+            <Download />
+            <span className="hidden sm:inline">
+              {t("evolution.exportArchive.open")}
+            </span>
+          </Button>
+        </ArchiveExport>
+        {!isDemoTaskId(task.id) && task.status !== "uninitialized" && (
+          <Button
+            variant="outline"
+            className="shrink-0 gap-1.5"
+            size="sm"
+            data-testid="open-design-analysis"
+            onClick={() => setTaskView("agent")}
+            disabled={!taskAgentAvailable}
+            aria-label={t("autodesign.studio.analysis")}
+            title={t(
+              taskAgentAvailable
+                ? "autodesign.studio.analysis"
+                : "autodesign.runningLockedHint",
+            )}
+          >
+            <ChartNoAxesCombined />
+            <span className="hidden sm:inline">
+              {t("autodesign.studio.analysis")}
+            </span>
+          </Button>
+        )}
       </div>
 
       <TabsContent value="overview" className="mt-0 flex-1 min-h-0">

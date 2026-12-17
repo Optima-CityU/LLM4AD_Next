@@ -1,0 +1,394 @@
+/* Use the header menu while the design workspace occupies the right edge. */
+body:has([data-design-help]) [data-feedback-fab] {
+  display: none;
+}
+.ad-workspace,
+.ad-files-popover {
+  --ad-accent: #06796b;
+  --ad-muted: #53667e;
+  --ad-line: color-mix(in srgb, var(--foreground) 13%, var(--card));
+}
+.dark :is(.ad-workspace, .ad-files-popover) {
+  --ad-accent: #69d7c6;
+  --ad-muted: #abc0d6;
+}
+.ad-conversation {
+  container: ad-chat / inline-size;
+  border-radius: 0.8rem;
+}
+.ad-conversation .agent-header {
+  min-height: 4.1rem;
+  padding: 0.5rem 1rem;
+  background: var(--background);
+}
+.ad-conversation .agent-header-actions {
+  margin: 0;
+  width: 100%;
+  gap: 0.45rem;
+}
+.ad-agent-name {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.ad-agent-name svg {
+  height: 1.9rem;
+  width: 1.9rem;
+  padding: 0.4rem;
+  color: var(--ad-accent);
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, var(--ad-accent) 11%, transparent);
+}
+.ad-conversation .agent-bridge {
+  background: color-mix(in srgb, var(--muted) 42%, var(--background));
+}
+.ad-conversation .agent-welcome {
+  max-width: 30rem;
+  margin-inline: auto;
+}
+.ad-conversation .agent-welcome-eyebrow {
+  display: none;
+}
+.ad-conversation .agent-starters button {
+  background: var(--card);
+  gap: 0.5rem;
+  line-height: 1.6;
+}
+.ad-conversation .agent-starters button:hover {
+  color: var(--ad-accent);
+  border-color: var(--ad-accent);
+}
+.ad-studio {
+  container: ad-studio / inline-size;
+}
+.ad-project {
+  display: flex;
+  align-items: center;
+  min-height: 4.1rem;
+  padding: 0.43rem 1rem;
+  gap: 0.4rem;
+  border-bottom: 1px solid var(--ad-line);
+  flex-shrink: 0;
+}
+.ad-project h2 {
+  font-size: 0.98rem;
+  line-height: 1.55;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ad-project-info {
+  display: flex;
+  align-items: center;
+  color: var(--ad-muted);
+  gap: 0.48rem;
+  min-height: 1.5rem;
+  font-size: 0.76rem;
+}
+.ad-project-info [data-slot="badge"] {
+  font-size: 0.73rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.ad-project-info > span.truncate {
+  max-width: 9rem;
+}
+.ad-project-info .ad-work-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ad-project .ad-files-button {
+  position: relative;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+}
+.ad-files-count {
+  padding: 0.02rem 0.38rem;
+  font-size: 0.76rem;
+  border-radius: 0.35rem;
+  background: var(--muted);
+}
+.ad-files-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--ad-accent);
+  display: inline-block;
+}
+.ad-files-button .ad-files-dot {
+  position: absolute;
+  right: -0.12rem;
+  top: -0.12rem;
+  box-shadow: 0 0 0 2px var(--card);
+}
+.ad-unsaved {
+  flex-shrink: 0;
+  text-align: start;
+  background: color-mix(in srgb, #e9a848 14%, var(--background));
+  color: var(--foreground);
+  padding: 0.4rem 1rem;
+  font-size: 0.82rem;
+}
+.ad-files-popover[data-slot="popover-content"] {
+  display: flex;
+  flex-direction: column;
+  width: min(25rem, calc(100vw - 24px));
+  max-height: min(76dvh, var(--radix-popover-content-available-height));
+  padding: 0.5rem 0.85rem;
+  border-radius: 0.8rem;
+}
+.ad-files-popover section {
+  border-top: 1px solid var(--ad-line);
+  padding-block: 0.4rem;
+}
+.ad-files-popover section p,
+.ad-files-heading {
+  font-size: 0.79rem;
+  color: var(--ad-muted);
+}
+.ad-files-popover section p {
+  padding: 0.25rem 0.1rem 0.5rem;
+}
+.ad-files-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+}
+.ad-files-popover .ad-files-heading button {
+  margin-left: auto;
+  font-size: 0.77rem;
+  color: var(--ad-accent);
+  padding-inline: 0.45rem;
+}
+.ad-file-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0.47rem 0.4rem;
+  gap: 0.5rem;
+  border-radius: 0.45rem;
+  font-size: 0.83rem;
+}
+.ad-file-row svg {
+  width: 0.94rem;
+  height: 0.94rem;
+  color: var(--ad-muted);
+  flex-shrink: 0;
+}
+.ad-file-row span {
+  text-align: left;
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ad-file-row small {
+  color: var(--ad-accent);
+}
+.ad-file-row:is(:hover, :focus-visible) {
+  background: var(--muted);
+}
+.ad-file-window[data-slot="dialog-content"] {
+  width: min(76rem, calc(100vw - 2rem));
+  max-width: none;
+  height: min(58rem, 90dvh);
+}
+.ad-mobile-inspector {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: var(--background);
+  pointer-events: none;
+  transform: translateX(100%);
+  transition: transform 180ms ease;
+}
+.ad-mobile-inspector.is-open {
+  transform: none;
+  pointer-events: auto;
+}
+.ad-mobile-inspector > aside {
+  height: 100%;
+}
+@container ad-chat (width < 390px) {
+  .ad-agent-name {
+    font-size: 0.82rem;
+  }
+  .ad-agent-name svg {
+    display: none;
+  }
+  .ad-conversation .agent-header-actions {
+    justify-content: flex-end;
+  }
+  .ad-conversation .agent-header {
+    min-height: 3.4rem;
+    padding: 0.45rem 0.6rem;
+  }
+  .ad-conversation .agent-header-actions > button {
+    font-size: 0.78rem;
+    padding-inline: 0.45rem;
+  }
+}
+@container ad-chat (width < 345px) {
+  .ad-agent-name {
+    display: none;
+  }
+}
+@container ad-studio (width < 590px) {
+  .ad-project {
+    gap: 0.2rem;
+    padding-inline: 0.55rem;
+  }
+  .ad-project .ad-files-button {
+    gap: 0.25rem;
+    padding-inline: 0.45rem;
+  }
+  .ad-project-info .ad-work-label:not(:only-child) {
+    display: none;
+  }
+}
+@container ad-studio (width < 445px) {
+  .ad-project {
+    padding-inline: 0.35rem;
+    gap: 0.12rem;
+  }
+  .ad-project h2 {
+    font-size: 0.9rem;
+  }
+  .ad-project .workspace-reading-toolbar,
+  .ad-project .ad-files-count {
+    display: none;
+  }
+  .ad-project-info {
+    gap: 0.24rem;
+  }
+  .ad-project-info span.truncate {
+    max-width: 3.8rem;
+  }
+}
+@media (max-width: 600px) {
+  .ad-file-window[data-slot="dialog-content"] {
+    width: calc(100vw - 10px);
+    height: 96dvh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-mobile-inspector {
+    transition: none;
+  }
+}
+
+.ad-discussion {
+  display: grid;
+  gap: 0.375rem;
+  padding: 2px;
+  margin: -2px -2px 0.5rem;
+  max-height: min(24dvh, 13rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.ad-reference {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 0.25rem;
+  padding: 0.22rem;
+  color: var(--ad-accent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--ad-accent) 7%, var(--background));
+}
+.ad-reference details {
+  min-width: 0;
+  flex: 1;
+}
+.ad-reference summary,
+.ad-discussion .ad-reference > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  padding: 0.375rem 0.5rem;
+  min-height: 2rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+.ad-reference summary::-webkit-details-marker {
+  display: none;
+}
+.ad-reference svg {
+  width: 0.98rem;
+  height: 0.98rem;
+  flex: none;
+}
+.ad-reference strong {
+  font-weight: 550;
+  flex: 1;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ad-reference details[open] svg:last-child {
+  transform: rotate(180deg);
+}
+.ad-reference :is(summary, button):hover {
+  background: color-mix(in srgb, var(--ad-accent) 10%, transparent);
+}
+.ad-discussion .ad-reference p {
+  padding: 0.25rem 0.5rem 0.55rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+}
+.ad-reference-warning {
+  color: var(--destructive);
+  overflow-wrap: anywhere;
+}
+.ad-conversation .agent-welcome {
+  width: min(100%, 27rem);
+  padding: clamp(0.5rem, 7dvh, 6rem) clamp(0rem, calc(12cqi - 2.5rem), 1.4rem)
+    1rem;
+}
+.ad-conversation .agent-welcome > svg {
+  color: var(--ad-accent);
+  width: 2.875rem;
+  height: 2.875rem;
+  padding: 0.67rem;
+  margin-bottom: 0.625rem;
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--ad-accent) 11%, transparent);
+}
+.ad-conversation .agent-starters button {
+  justify-content: space-between;
+}
+.ad-conversation .agent-starters button svg {
+  transform: rotate(45deg);
+  color: var(--ad-accent);
+}
+.ad-example {
+  display: grid;
+  gap: 0.16rem;
+}
+.ad-example small {
+  font-size: 0.75rem;
+  color: var(--ad-accent);
+}
+.ad-example strong {
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+@media (max-height: 630px) {
+  .ad-conversation .agent-welcome {
+    padding-block: 0;
+  }
+  .ad-conversation .agent-welcome > svg {
+    display: none;
+  }
+}

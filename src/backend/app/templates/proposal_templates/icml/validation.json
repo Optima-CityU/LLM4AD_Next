@@ -1,0 +1,72 @@
+{
+  "status": "passed",
+  "typst_python_version": "0.13.7",
+  "worker_sha256": "ab1717c0d2d741f6005996693751ad1244d7e6269fc73bcdca8b14c35ec14147",
+  "adapter_sha256": "29237adf6472b19f7ce5906f68e14e1fac7a474efc7dff8bfb5d50508e967d09",
+  "isolation": {
+    "actual_application_worker": true,
+    "fresh_root_and_empty_cache": true,
+    "ignore_system_fonts": true,
+    "network_blocked": true
+  },
+  "native": {
+    "pages": 1,
+    "text_markers": [
+      "ICML Template Demonstration",
+      "Alex Example",
+      "Demonstration only",
+      "Illustrative pipeline",
+      "Synthetic score",
+      "The TeXbook"
+    ],
+    "embedded_fonts": [
+      "name                                 type              encoding         emb sub uni object ID",
+      "------------------------------------ ----------------- ---------------- --- --- --- ---------",
+      "YSMQFH+TeXGyreTermes-Bold-Identity-H CID Type 0C       Identity-H       yes yes yes      5  0",
+      "KTWGQX+TeXGyreTermes-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     10  0",
+      "IQWALS+TeXGyreTermes-Italic-Identity-H CID Type 0C       Identity-H       yes yes yes     15  0",
+      "NDYRJN+NewCMMath-Book-Identity-H     CID Type 0C       Identity-H       yes yes yes     20  0",
+      "LFWYUB+TeXGyreTermes-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     26  0"
+    ],
+    "warnings": [
+      {
+        "message": "adding strings and types is deprecated",
+        "severity": "warning",
+        "path": "sample.typ"
+      },
+      {
+        "message": "this return unconditionally discards the content before it",
+        "severity": "warning",
+        "path": "sample.typ"
+      }
+    ]
+  },
+  "markdown": {
+    "pages": 1,
+    "text_markers": [
+      "Offline Markdown acceptance",
+      "中文正文",
+      "作者乙",
+      "/etc/passwd"
+    ],
+    "embedded_fonts": [
+      "name                                 type              encoding         emb sub uni object ID",
+      "------------------------------------ ----------------- ---------------- --- --- --- ---------",
+      "TESAOX+TeXGyreTermes-Bold-Identity-H CID Type 0C       Identity-H       yes yes yes      6  0",
+      "MOWHXX+NotoSerifCJKsc-Bold-Identity-H CID Type 0C       Identity-H       yes yes yes     11  0",
+      "HPDJJI+TeXGyreTermes-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     16  0",
+      "NZLIMI+TeXGyreTermes-Italic-Identity-H CID Type 0C       Identity-H       yes yes yes     21  0",
+      "UKBKRX+NotoSerifCJKtc-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     26  0",
+      "OVMKEJ+NotoSerifCJKsc-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     31  0",
+      "IXLBZU+NewCMMath-Book-Identity-H     CID Type 0C       Identity-H       yes yes yes     36  0",
+      "LFWYUB+TeXGyreTermes-Regular-Identity-H CID Type 0C       Identity-H       yes yes yes     42  0"
+    ],
+    "warnings": [
+      {
+        "message": "this return unconditionally discards the content before it",
+        "severity": "warning",
+        "path": "sample.md"
+      }
+    ]
+  }
+}

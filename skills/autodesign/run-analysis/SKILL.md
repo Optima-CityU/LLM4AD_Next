@@ -45,3 +45,25 @@ Recommendations alone do not authorize child creation, running or stopping.
 Use the installed **llm4ad-task-memory** Skill to consult relevant prior cards or
 save a finding when requested. Existing cards can suggest a diagnosis; verify it
 against this run's real artifacts before treating it as an observed result.
+
+## Present findings in the analysis pane
+
+Use `mcp__llm4ad_autodesign__publish_design_artifact` for the bound measured
+task and write in the author's language. Pass its exact `task_id` and the latest
+`studio_revision` from context as `base_revision`. Chain returned revisions.
+On conflict read context again. Use short stable ASCII IDs for updates.
+
+1. For each supported conclusion send `kind="analysis_finding"` with `content`
+   containing `id`, `title`, `detail` and one to six `evidence` objects. Each
+   source needs `area` ("input" or "run") and the exact relative `path` read.
+   Include known one-based `start_line`, `end_line`, file `revision`, or dotted
+   JSON `field`. Use `candidate_id` only on matching generated records or best
+   metadata. Label uncertainty. If evidence is missing explain the gap in chat.
+2. For recommendations publish `kind="optimization_plan"` with the complete
+   list of selectable proposals as `content`. Each has `id`, `title`, `detail`,
+   optional relative `paths` and optional nested `config_patch` compatible with
+   the current configuration. Describe tradeoffs, expected mechanism and a
+   verification plan. Include no credentials or model endpoints.
+3. Publishing does not create or execute a task. Let the author choose options
+   and the seed in the analysis pane. Avoid creating a second version after a
+   successful handoff. Never treat a comparison as permission to overwrite a run.
