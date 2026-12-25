@@ -814,6 +814,16 @@ class DyCAConfig(EvolutionConfig):
             desc_en="Maximum capacity of the specialist pool per cluster, storing algorithms optimized for that specific cluster",
         ),
     )
+    specialist_parent_selection: Literal["tournament", "epsilon_lexicase"] = Field(
+        default="tournament",
+        description="Parent selection within each specialist pool",
+        json_schema_extra=ui(
+            label_zh="专家池父代选择",
+            label_en="Specialist Parent Selection",
+            desc_zh="按聚类平均分进行锦标赛选择，或按随机实例顺序用中位绝对偏差筛选父代。",
+            desc_en="Use a tournament on cluster averages or epsilon-lexicase on shuffled instances.",
+        ),
+    )
     complementary_pool_size: int = Field(
         default=10,
         ge=1,

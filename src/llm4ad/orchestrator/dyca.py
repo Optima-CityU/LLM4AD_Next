@@ -18,6 +18,7 @@ import math
 import random
 import time
 import uuid
+from statistics import median
 from typing import Any
 
 from loguru import logger
@@ -197,11 +198,14 @@ class ClusterUnit:
             self.population = self.population[:self.max_size]
         return True
 
-    def select_parent(self, tournament_size: int = 3) -> Algorithm | None:
-        """Select a parent from this cluster using tournament selection.
+    def select_parent(
+        self, tournament_size: int = 3, *, strategy: str = "tournament"
+    ) -> Algorithm | None:
+        """Select a parent from this cluster.
 
         Args:
             tournament_size: Tournament size.
+            strategy: Use cluster averages (tournament) or individual cases (epsilon_lexicase).
 
         Returns:
             Selected parent or None if empty.
@@ -213,9 +217,32 @@ class ClusterUnit:
         if not evaluated:
             return random.choice(self.population) if self.population else None
 
+        if strategy == "epsilon_lexicase":
+            return self._epsilon_lexicase(evaluated)
+
         k = min(tournament_size, len(evaluated))
         tournament = random.sample(evaluated, k)
         return max(tournament, key=lambda a: cluster_score(a, self.instance_names))
+
+    def _epsilon_lexicase(self, candidates: list[Algorithm]) -> Algorithm:
+        """Keep parents within one median absolute deviation of each case's best score."""
+        cases = self.instance_names.copy()
+        random.shuffle(cases)
+        for case in cases:
+            if len(candidates) == 1:
+                break
+            scores = [get_instance_scores(a).get(case, -math.inf) for a in candidates]
+            finite = [s for s in scores if math.isfinite(s)]
+            if not finite:
+                continue
+            center = median(finite)
+            epsilon = median(abs(s - center) for s in finite)
+            cutoff = max(finite) - epsilon
+            candidates = [
+                a for a, s in zip(candidates, scores, strict=True)
+                if math.isfinite(s) and s >= cutoff
+            ]
+        return random.choice(candidates)
 
     def needs_sos(self) -> bool:
         """Check if this cluster needs SOS (Save Our Specialist).
@@ -912,7 +939,7 @@ class DyCAOrchestrator(BaseOrchestrator):
         if cu is None:
             return None
 
-        parent = cu.select_parent()
+        parent = cu.select_parent(strategy=self.config.specialist_parent_selection)
         if parent is None:
             # Fallback to generalist
             if self.generalist_pool:
@@ -1145,7 +1172,7 @@ class DyCAOrchestrator(BaseOrchestrator):
             )
             helper = helper_cu.archive.get_elite_best()
 
-        local_parent = cu.select_parent()
+        local_parent = cu.select_parent(strategy=self.config.specialist_parent_selection)
         if local_parent is None:
             return None
 

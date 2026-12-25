@@ -402,6 +402,36 @@ class TestClusterUnit:
         assert parent is not None
         assert parent.id in {"a1", "a2"}
 
+    def test_epsilon_lexicase_uses_cluster_cases(self, monkeypatch):
+        """A near-best candidate can win on the next case, even at a different scale."""
+        from llm4ad.orchestrator.dyca import ClusterUnit, DyCAConfig
+
+        config = DyCAConfig(max_generations=1, population_size=3)
+        assert config.specialist_parent_selection == "tournament"
+        cu = ClusterUnit(cluster_id=0, instance_names=["x", "y"], max_size=3)
+        for name, x, y in (("a", 0, -1100), ("b", -1, -1000), ("c", -9, 0)):
+            cu.add_algorithm(make_algorithm(name, score=x + y, per_instance_scores={"x": x, "y": y}))
+
+        monkeypatch.setattr("random.shuffle", lambda cases: None)
+        assert cu.select_parent(strategy="epsilon_lexicase").id == "b"
+        monkeypatch.setattr("random.shuffle", list.reverse)
+        assert cu.select_parent(strategy="epsilon_lexicase").id == "c"
+        assert cu.instance_names == ["x", "y"]
+
+    def test_epsilon_lexicase_skips_unsolved_cases(self, monkeypatch):
+        """Failures are not competitive on a solved case, including when MAD is zero."""
+        from llm4ad.orchestrator.dyca import ClusterUnit
+
+        cu = ClusterUnit(cluster_id=0, instance_names=["empty", "x"], max_size=4)
+        cu.population = [
+            make_algorithm("failed", score=-1, per_instance_scores={"empty": -np.inf, "x": np.nan}),
+            make_algorithm("missing", score=1, per_instance_scores={"other": 10}),
+            make_algorithm("valid", score=-5, per_instance_scores={"x": -5}),
+            make_algorithm("pending", per_instance_scores={"x": 0}),
+        ]
+        monkeypatch.setattr("random.shuffle", lambda cases: None)
+        assert cu.select_parent(strategy="epsilon_lexicase").id == "valid"
+
     def test_select_parent_empty_population(self):
         """Test select_parent returns None when population is empty."""
         from llm4ad.orchestrator.dyca import ClusterUnit
