@@ -2,28 +2,51 @@
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import json
 import os
+import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 from threading import Event
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-HELPER = ROOT / "src/backend/app/services/runtime_source_sync.py"
+BACKEND = ROOT / "src/backend"
+MODULE = "app.services.runtime_source_sync"
+pytestmark = pytest.mark.unit
 
 
 @pytest.fixture
 def sync_module(monkeypatch):
     """Load the real pure helper without backend settings, storage, or services."""
-    spec = importlib.util.spec_from_file_location("runtime_source_sync_test", HELPER)
-    module = importlib.util.module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, spec.name, module)
-    spec.loader.exec_module(module)
-    return module
+    monkeypatch.syspath_prepend(str(BACKEND))
+    return importlib.import_module(MODULE)
+
+
+def test_import_does_not_load_platform_locking_modules():
+    """Backend imports must succeed with either platform's locking module absent."""
+    script = """
+import builtins
+import importlib
+import sys
+
+real_import = builtins.__import__
+
+def import_without_platform_locks(name, *args, **kwargs):
+    if name in {"fcntl", "msvcrt"}:
+        raise ModuleNotFoundError(name)
+    return real_import(name, *args, **kwargs)
+
+sys.path.insert(0, sys.argv[1])
+builtins.__import__ = import_without_platform_locks
+importlib.import_module(sys.argv[2])
+"""
+    subprocess.run([sys.executable, "-c", script, str(BACKEND), MODULE], timeout=10, check=True)
 
 
 def files(root: Path) -> dict[str, bytes]:
@@ -132,8 +155,9 @@ def test_first_install_initializes_missing_or_empty_source(sync_module, tmp_path
     assert files(root) == incoming
     marker = tmp_path / ".source-sync/baseline.json"
     assert json.loads(marker.read_text())["source_id"] == "v1"
-    assert marker.stat().st_mode & 0o777 == 0o600
-    assert marker.parent.stat().st_mode & 0o777 == 0o700
+    if os.name != "nt":
+        assert marker.stat().st_mode & 0o777 == 0o600
+        assert marker.parent.stat().st_mode & 0o777 == 0o700
     assert {path.name for path in tmp_path.iterdir()} == {
         "source",
         ".source-sync",
@@ -220,9 +244,10 @@ def test_changed_baseline_retains_local_empty_directory_and_permissions(sync_mod
     install(sync_module, root, {"script.sh": b"base", "other.md": b"new"}, "v2", preserve=True)
 
     assert (root / "script.sh").read_bytes() == b"local script"
-    assert (root / "script.sh").stat().st_mode & 0o777 == 0o755
     assert (root / "new-directory/empty").is_dir()
-    assert (root / "new-directory/empty").stat().st_mode & 0o777 == 0o750
+    if os.name != "nt":
+        assert (root / "script.sh").stat().st_mode & 0o777 == 0o755
+        assert (root / "new-directory/empty").stat().st_mode & 0o777 == 0o750
 
 
 def test_clean_directory_to_file_change_is_safe(sync_module, tmp_path):
@@ -308,7 +333,16 @@ def test_deleting_all_source_files_is_not_treated_as_fresh_initialization(sync_m
 
 
 @pytest.mark.parametrize("preserve", [False, True])
-@pytest.mark.parametrize("kind", ["root", "file", "directory", "dangling", "fifo"])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "root",
+        "file",
+        "directory",
+        "dangling",
+        pytest.param("fifo", marks=pytest.mark.skipif(os.name == "nt", reason="POSIX FIFO")),
+    ],
+)
 def test_unsafe_local_paths_are_never_followed_or_replaced(sync_module, tmp_path, preserve, kind):
     """Saved synchronization cannot touch external targets or block on a pipe."""
     project = tmp_path / "project"
@@ -318,7 +352,7 @@ def test_unsafe_local_paths_are_never_followed_or_replaced(sync_module, tmp_path
     external.mkdir()
     (external / "keep.md").write_bytes(b"outside")
     if kind == "root":
-        root.symlink_to(external, target_is_directory=True)
+        make_symlink(root, external, directory=True)
     else:
         install(sync_module, root, {"keep.md": b"inside"})
         if kind == "fifo":
@@ -329,7 +363,7 @@ def test_unsafe_local_paths_are_never_followed_or_replaced(sync_module, tmp_path
                 if kind == "directory"
                 else external / ("keep.md" if kind == "file" else "absent")
             )
-            (root / "unsafe").symlink_to(target, target_is_directory=kind == "directory")
+            make_symlink(root / "unsafe", target, directory=kind == "directory")
 
     with pytest.raises(sync_module.SourceSyncConflict):
         install(sync_module, root, {"keep.md": b"new"}, "v2", preserve=preserve)
@@ -350,22 +384,102 @@ def test_symlinked_workspace_or_private_metadata_fails_closed(sync_module, tmp_p
     sentinel = external / "keep"
     sentinel.write_bytes(b"outside")
     if kind == "project":
-        project.symlink_to(external, target_is_directory=True)
+        make_symlink(project, external, directory=True)
     else:
         project.mkdir()
         if kind == "state":
-            (project / ".source-sync").symlink_to(external, target_is_directory=True)
+            make_symlink(project / ".source-sync", external, directory=True)
         elif kind == "lock":
-            (project / ".source-sync.lock").symlink_to(sentinel)
+            make_symlink(project / ".source-sync.lock", sentinel)
         else:
             state = project / ".source-sync"
             state.mkdir()
-            (state / "baseline.json").symlink_to(sentinel)
+            make_symlink(state / "baseline.json", sentinel)
 
     with pytest.raises(sync_module.SourceSyncConflict):
         install(sync_module, project / "source", {"draft.md": b"saved"}, preserve=True)
 
     assert files(external) == {"keep": b"outside"}
+
+
+def make_symlink(path, target, *, directory=False):
+    """Create a real link where the test account can create one."""
+    try:
+        path.symlink_to(target, target_is_directory=directory)
+    except OSError as exc:
+        if os.name == "nt" and exc.winerror in {50, 1314}:
+            pytest.skip("Symbolic link creation is unavailable to this Windows process")
+        raise
+    assert path.is_symlink()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory junctions")
+@pytest.mark.parametrize("location", ["source", "entry", "state", "ancestor"])
+def test_windows_junctions_are_rejected(sync_module, tmp_path, location):
+    """A real Windows junction cannot redirect either source or metadata access."""
+    project = tmp_path / "project"
+    root = project / "source"
+    external = tmp_path / "external"
+    external.mkdir()
+    (external / "keep.md").write_bytes(b"outside")
+    if location != "ancestor":
+        project.mkdir()
+    if location == "entry":
+        root.mkdir()
+    junction = {
+        "source": root,
+        "entry": root / "nested",
+        "state": project / ".source-sync",
+        "ancestor": project,
+    }[location]
+    subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(junction), str(external)], check=True)
+    assert junction.is_junction()
+
+    with pytest.raises(sync_module.SourceSyncConflict):
+        install(sync_module, root, {"keep.md": b"saved"}, preserve=True)
+
+    assert junction.is_junction()
+    assert files(external) == {"keep.md": b"outside"}
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows hard-link validation")
+def test_windows_hard_link_is_rejected(sync_module, tmp_path):
+    """A Windows file entry cannot read an inode shared with a separate path."""
+    root = tmp_path / "source"
+    install(sync_module, root, {"draft.md": b"old"})
+    external = tmp_path / "outside.md"
+    external.write_bytes(b"outside")
+    link = root / "link.md"
+    os.link(external, link)
+
+    with pytest.raises(sync_module.SourceSyncConflict) as captured:
+        install(sync_module, root, {"draft.md": b"new"}, "v2")
+
+    assert captured.value.paths == ("link.md",)
+    assert files(root) == {"draft.md": b"old", "link.md": b"outside"}
+    assert external.read_bytes() == b"outside"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows path resolution")
+@pytest.mark.parametrize(
+    "entries",
+    [
+        {"file.md:stream": b"data"},
+        {"nested/CON.txt": b"data"},
+        {"file. ": b"data"},
+        {"Docs/a.md": b"first", "docs/b.md": b"second"},
+        {"file.md": b"first", "FILE.md": b"second"},
+    ],
+)
+def test_windows_ambiguous_names_fail_before_install(sync_module, tmp_path, entries):
+    """Reject Windows device names, alternate streams, and case aliases."""
+    root = tmp_path / "source"
+    install(sync_module, root, {"keep.md": b"old"})
+
+    with pytest.raises(sync_module.SourceSyncConflict):
+        install(sync_module, root, entries, "v2")
+
+    assert files(root) == {"keep.md": b"old"}
 
 
 @pytest.mark.parametrize(
@@ -446,12 +560,12 @@ def test_failed_install_restores_source_and_baseline(
     old_files = files(root) if root.exists() else None
     old_baseline = marker.read_bytes() if marker.exists() else None
     old_stat = (root / "draft.md").stat() if root.exists() else None
-    real_write, real_replace = Path.write_bytes, sync_module.os.replace
+    real_open, real_replace = Path.open, sync_module.os.replace
 
-    def fail_write(path, data):
-        if failure == "staged-write" and path.name == "other.md" and path.parent != root:
+    def fail_write(path, mode="r", *args, **kwargs):
+        if failure == "staged-write" and mode in {"wb", "xb"} and path.name == "other.md":
             raise OSError("injected staging failure")
-        return real_write(path, data)
+        return real_open(path, mode, *args, **kwargs)
 
     def fail_replace(source, destination):
         if (
@@ -461,7 +575,7 @@ def test_failed_install_restores_source_and_baseline(
             raise OSError("injected commit failure")
         return real_replace(source, destination)
 
-    monkeypatch.setattr(Path, "write_bytes", fail_write)
+    monkeypatch.setattr(Path, "open", fail_write)
     monkeypatch.setattr(sync_module.os, "replace", fail_replace)
     with pytest.raises(OSError, match="injected"):
         install(sync_module, root, {"draft.md": b"base", "other.md": b"new"}, "v2", preserve=True)
@@ -542,6 +656,66 @@ def test_workspace_syncs_serialize_without_losing_unpublished_content(
     assert files(root) == {"draft.md": b"local", "other.md": b"new"}
 
 
+@pytest.mark.parametrize("fails", [False, True])
+def test_workspace_lock_serializes_processes_and_releases_on_exit(sync_module, tmp_path, fails):
+    """A second interpreter commits only after the first transaction releases its lock."""
+    root = tmp_path / "source"
+    install(sync_module, root, {"draft.md": b"old"})
+    started = tmp_path / "child-started"
+    child_sync = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from app.services.runtime_source_sync import sync_runtime_source
+Path(sys.argv[2]).touch()
+sync_runtime_source(Path(sys.argv[3]), [("draft.md", b"new")], source_id="v2")
+"""
+
+    class TransactionFailureError(Exception):
+        """Signal a failure inside the first process's lock scope."""
+
+    expected_exit = pytest.raises(TransactionFailureError) if fails else nullcontext()
+    child = None
+    try:
+        with expected_exit, sync_module._workspace_lock(tmp_path):
+            child = subprocess.Popen(
+                [sys.executable, "-c", child_sync, str(BACKEND), str(started), str(root)]
+            )
+            deadline = time.monotonic() + 10
+            while not started.exists() and child.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert started.exists()
+            with pytest.raises(subprocess.TimeoutExpired):
+                child.wait(timeout=0.3)
+            assert (root / "draft.md").read_bytes() == b"old"
+            if fails:
+                raise TransactionFailureError
+        assert child.wait(timeout=10) == 0
+        assert (root / "draft.md").read_bytes() == b"new"
+        marker = tmp_path / ".source-sync/baseline.json"
+        assert json.loads(marker.read_text())["source_id"] == "v2"
+    finally:
+        if child is not None and child.poll() is None:
+            child.kill()
+            child.wait(timeout=5)
+
+
+def test_failed_lock_acquisition_leaves_workspace_retryable(sync_module, tmp_path):
+    """An invalid lock entry prevents writes and a later valid lock can be acquired."""
+    root = tmp_path / "source"
+    lock = tmp_path / ".source-sync.lock"
+    lock.mkdir()
+
+    with pytest.raises(sync_module.SourceSyncConflict) as captured:
+        install(sync_module, root, {"draft.md": b"saved"})
+
+    assert captured.value.reason == "unsafe_sync_metadata"
+    assert not root.exists()
+    lock.rmdir()
+    install(sync_module, root, {"draft.md": b"saved"})
+    assert (root / "draft.md").read_bytes() == b"saved"
+
+
 def test_inconsistent_bytes_for_same_immutable_source_are_rejected(sync_module, tmp_path):
     """A reused version identifier cannot bypass baseline conflict detection."""
     root = tmp_path / "source"
@@ -566,6 +740,7 @@ def test_missing_source_can_be_reinitialized_from_a_tracked_saved_baseline(sync_
     assert files(root) == {"draft.md": b"saved"}
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX journal permissions")
 def test_failed_journal_permissions_leave_no_interrupted_transaction(
     sync_module, tmp_path, monkeypatch
 ):

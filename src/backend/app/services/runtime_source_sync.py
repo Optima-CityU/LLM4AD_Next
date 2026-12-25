@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -10,8 +9,8 @@ import re
 import shutil
 import stat
 import tempfile
-from collections.abc import Iterable
-from contextlib import contextmanager
+from collections.abc import Iterable, Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -53,6 +52,13 @@ def _relative_path(raw: str) -> str:
         or not path.parts
     ):
         raise SourceSyncConflict(reason="unsafe_source_path")
+    if os.name == "nt" and any(
+        PureWindowsPath(part).is_reserved()
+        or part.endswith((".", " "))
+        or any(ord(char) < 32 or char in '<>:"|?*' for char in part)
+        for part in path.parts
+    ):
+        raise SourceSyncConflict(reason="unsafe_source_path")
     return path.as_posix()
 
 
@@ -66,9 +72,17 @@ def _parents(paths: Iterable[str]) -> set[str]:
 def _check_layout(files: Iterable[str], directories: Iterable[str] = ()) -> None:
     """Reject file/directory collisions before touching either installed tree."""
     names = set(files)
-    conflicts = names & (_parents(names) | set(directories) | _parents(directories))
+    folders = set(directories)
+    folders |= _parents(names | folders)
+    conflicts = names & folders
     if conflicts:
         raise SourceSyncConflict(conflicts, reason="file_directory_conflict")
+    if os.name == "nt":
+        seen = {}
+        for path in sorted(names | folders):
+            previous = seen.setdefault(path.casefold(), path)
+            if previous != path:
+                raise SourceSyncConflict([previous, path], reason="duplicate_source_path")
 
 
 def _incoming(entries: Iterable[tuple[str, bytes]]) -> dict[str, bytes]:
@@ -96,7 +110,7 @@ def _check_ancestors(path: Path) -> None:
         raise SourceSyncConflict(reason="unsafe_workspace_path")
 
 
-def _read_tree(root: Path) -> _Tree | None:
+def _read_posix_tree(root: Path) -> _Tree | None:
     """Read only regular files and directories, using no-follow file descriptors."""
     if not root.exists() and not root.is_symlink():
         return None
@@ -153,10 +167,69 @@ def _read_tree(root: Path) -> _Tree | None:
     return result
 
 
+def _read_windows_tree(root: Path) -> _Tree | None:
+    """Walk validated Windows directory handles and read regular files."""
+    from . import _runtime_source_sync_windows as windows
+
+    result = _Tree({}, set(), {})
+
+    def visit(directory: Path, prefix: str) -> None:
+        with os.scandir(directory) as children:
+            for item in children:
+                relative = f"{prefix}/{item.name}" if prefix else item.name
+                try:
+                    if _relative_path(relative) != relative:
+                        raise SourceSyncConflict([relative], reason="unsafe_local_file")
+                    info = item.stat(follow_symlinks=False)
+                    if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                        raise SourceSyncConflict([relative], reason="unsafe_local_file")
+                    path = directory / item.name
+                    if stat.S_ISDIR(info.st_mode):
+                        with windows.directory_handle(path):
+                            result.directories.add(relative)
+                            visit(path, relative)
+                    elif stat.S_ISREG(info.st_mode):
+                        result.files[relative] = windows.read_file(path)
+                    else:
+                        raise SourceSyncConflict([relative], reason="unsafe_local_file")
+                except OSError as exc:
+                    raise SourceSyncConflict([relative], reason="unsafe_local_file") from exc
+
+    try:
+        with ExitStack() as stack:
+            try:
+                stack.enter_context(windows.directory_handle(root))
+            except FileNotFoundError:
+                return None
+            visit(root, "")
+    except OSError as exc:
+        raise SourceSyncConflict(reason="unsafe_local_tree") from exc
+    _check_layout(result.files, result.directories)
+    return result
+
+
+def _read_tree(root: Path) -> _Tree | None:
+    """Read a workspace tree with the current platform's no-follow operations."""
+    return _read_windows_tree(root) if os.name == "nt" else _read_posix_tree(root)
+
+
 @contextmanager
-def _workspace_lock(project: Path):
+def _workspace_lock(project: Path) -> Iterator[None]:
     """Serialize explicit and preservation-aware syncs for a single workspace."""
     lock = project / ".source-sync.lock"
+    if os.name == "nt":
+        from . import _runtime_source_sync_windows as windows
+
+        with ExitStack() as stack:
+            try:
+                stack.enter_context(windows.workspace_lock(lock))
+            except OSError as exc:
+                raise SourceSyncConflict(reason="unsafe_sync_metadata") from exc
+            yield
+        return
+
+    import fcntl
+
     try:
         descriptor = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     except OSError as exc:
@@ -170,19 +243,48 @@ def _workspace_lock(project: Path):
         os.close(descriptor)
 
 
+def _prepare_directory(stack: ExitStack, path: Path, *, parents: bool) -> None:
+    """Create workspace directories after validating their platform-specific paths."""
+    if os.name == "nt":
+        from . import _runtime_source_sync_windows as windows
+
+        try:
+            stack.enter_context(windows.workspace_directory(path, parents=parents))
+        except OSError as exc:
+            raise SourceSyncConflict(reason="unsafe_workspace_path") from exc
+    else:
+        _check_ancestors(path)
+        path.mkdir(mode=0o777 if parents else 0o700, parents=parents, exist_ok=True)
+
+
 def _baseline(state: Path) -> dict | None:
     """Read a trustworthy baseline, failing closed on corruption or interruption."""
     marker = state / _BASELINE_FILE
-    if (state / _TRANSACTION_FILE).exists() or (state / _TRANSACTION_FILE).is_symlink():
-        raise SourceSyncConflict(reason="interrupted_source_sync")
-    if marker.is_symlink():
-        raise SourceSyncConflict(reason="unsafe_sync_metadata")
-    if not marker.exists():
-        return None
     try:
-        if not marker.is_file():
-            raise ValueError("Baseline must be a regular file")
-        data = json.loads(marker.read_text())
+        if os.name == "nt":
+            from . import _runtime_source_sync_windows as windows
+
+            try:
+                if windows.file_exists(state / _TRANSACTION_FILE):
+                    raise SourceSyncConflict(reason="interrupted_source_sync")
+            except OSError as exc:
+                raise SourceSyncConflict(reason="unsafe_sync_metadata") from exc
+            try:
+                content = windows.read_file(marker)
+            except FileNotFoundError:
+                return None
+        else:
+            pending = state / _TRANSACTION_FILE
+            if pending.exists() or pending.is_symlink():
+                raise SourceSyncConflict(reason="interrupted_source_sync")
+            if marker.is_symlink():
+                raise SourceSyncConflict(reason="unsafe_sync_metadata")
+            if not marker.exists():
+                return None
+            if not marker.is_file():
+                raise ValueError("Baseline must be a regular file")
+            content = marker.read_bytes()
+        data = json.loads(content)
         if (
             not isinstance(data, dict)
             or data.get("format") != 1
@@ -232,6 +334,25 @@ def _stage_source(
 ) -> None:
     """Prepare the complete next tree before renaming the existing source."""
     target.mkdir()
+    if os.name == "nt":
+        from . import _runtime_source_sync_windows as windows
+
+        # Exclusive creation rejects aliases resolved by the filesystem, including short names.
+        folders = directories | _parents(entries.keys() | directories)
+        try:
+            with ExitStack() as stack:
+                stack.enter_context(windows.directory_handle(target))
+                for relative in sorted(folders, key=lambda value: (value.count("/"), value)):
+                    path = target / relative
+                    path.mkdir()
+                    stack.enter_context(windows.directory_handle(path))
+                for relative, content in entries.items():
+                    with (target / relative).open("xb") as stream:
+                        stream.write(content)
+        except FileExistsError as exc:
+            raise SourceSyncConflict(reason="duplicate_source_path") from exc
+        return
+
     for relative in sorted(
         directories | _parents(entries), key=lambda value: (value.count("/"), value)
     ):
@@ -272,7 +393,12 @@ def _install(
     pending = state / _TRANSACTION_FILE
     source_moved = installed = journaled = False
     cleanup = True
+    transaction_handles = ExitStack()
     try:
+        if os.name == "nt":
+            from . import _runtime_source_sync_windows as windows
+
+            transaction_handles.enter_context(windows.directory_handle(transaction))
         replace_source = (
             local is None
             or entries != local.files
@@ -282,16 +408,20 @@ def _install(
         if replace_source:
             _stage_source(staged, entries, directories, local if preserve else None)
         manifest = transaction / _BASELINE_FILE
-        manifest.write_text(json.dumps(baseline, sort_keys=True) + "\n")
-        manifest.chmod(0o600)
-        _check_ancestors(root.parent)
-        _check_ancestors(state)
-        if preserve and _read_tree(root) != local:
+        with manifest.open("x", encoding="utf-8") as stream:
+            stream.write(json.dumps(baseline, sort_keys=True) + "\n")
+        if os.name != "nt":
+            manifest.chmod(0o600)
+            _check_ancestors(root.parent)
+            _check_ancestors(state)
+        if (preserve or os.name == "nt") and _read_tree(root) != local:
             raise SourceSyncConflict(reason="workspace_changed")
         if replace_source:
-            journaled = True
-            pending.write_text(json.dumps({"transaction": transaction.name}) + "\n")
-            pending.chmod(0o600)
+            with pending.open("x", encoding="utf-8") as journal:
+                journaled = True
+                journal.write(json.dumps({"transaction": transaction.name}) + "\n")
+            if os.name != "nt":
+                pending.chmod(0o600)
             if local is not None:
                 os.replace(root, backup)
                 source_moved = True
@@ -309,6 +439,7 @@ def _install(
             raise SourceSyncConflict(reason="source_sync_recovery_required") from exc
         raise
     finally:
+        transaction_handles.close()
         if cleanup:
             if journaled:
                 pending.unlink(missing_ok=True)
@@ -339,12 +470,11 @@ def sync_runtime_source(
     """
     incoming = _incoming(entries)
     root = Path(source_root).absolute()
-    _check_ancestors(root.parent)
-    root.parent.mkdir(parents=True, exist_ok=True)
-    with _workspace_lock(root.parent):
+    with ExitStack() as stack:
+        _prepare_directory(stack, root.parent, parents=True)
+        stack.enter_context(_workspace_lock(root.parent))
         state = root.parent / _STATE_DIRECTORY
-        _check_ancestors(state)
-        state.mkdir(mode=0o700, exist_ok=True)
+        _prepare_directory(stack, state, parents=False)
         previous = _baseline(state)
         local = _read_tree(root)
         baseline = {"format": 1, "source_id": source_id, "files": _hashes(incoming)}
@@ -364,6 +494,7 @@ def sync_runtime_source(
                 and directories <= local.directories
             ):
                 return root
-        root.parent.chmod(0o777)
+        if os.name != "nt":
+            root.parent.chmod(0o777)
         _install(root, state, incoming, directories, baseline, local, preserve=preserve_unpublished)
     return root

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -105,7 +106,12 @@ def test_unsafe_native_symlink_is_actionable_without_touching_target(workspace_s
     paper_service.sync_paper_workspace_source(workspace, source, [("draft.md", b"base")])
     external = tmp_path / "outside.md"
     external.write_bytes(b"outside")
-    (root / "link.md").symlink_to(external)
+    try:
+        (root / "link.md").symlink_to(external)
+    except OSError as exc:
+        if os.name == "nt" and exc.winerror in {50, 1314}:
+            pytest.skip("Symbolic link creation is unavailable to this Windows process")
+        raise
 
     with pytest.raises(HTTPException) as captured:
         paper_service.sync_paper_workspace_source(
