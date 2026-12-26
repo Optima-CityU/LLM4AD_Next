@@ -543,6 +543,9 @@
     "successToast": "Password reset successfully"
   },
   "layout": {
+    "caseLibrary": "Curated Cases",
+    "myCases": "My Cases",
+    "caseReview": "Case Review",
     "projectManagement": "Algorithm Evolution Projects",
     "research": "Research",
     "configTemplate": "Config Templates",
@@ -560,6 +563,8 @@
     "liveCode": "WeChat Group QR"
   },
   "sidebar": {
+    "caseLibrary": "Curated Cases",
+    "caseReview": "Case Review",
     "projectManagement": "Algorithm Evolution Projects",
     "autoResearch": "AutoResearch",
     "autoProposal": "AutoProposal",
@@ -4993,7 +4998,9 @@
       "tagPlaceholder": "Enter version tag",
       "tagUpdateSuccess": "Tag updated",
       "copyingAsChild": "Creating child version...",
-      "latestLabel": "Latest"
+      "latestLabel": "Latest",
+      "publishCase": "Publish",
+      "publishCaseTooltip": "Publish only this evolution version as a curated case"
     },
     "versionCompare": {
       "title": "Version Compare",

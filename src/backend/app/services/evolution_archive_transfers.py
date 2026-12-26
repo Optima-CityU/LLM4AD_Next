@@ -214,6 +214,21 @@ def discard(user_id: uuid.UUID, transfer_id: uuid.UUID) -> None:
         return
 
 
+@contextmanager
+def staged_upload_path(user_id: uuid.UUID, transfer_id: uuid.UUID) -> Iterator[Path]:
+    """Yield a verified uploaded ZIP while its private transfer remains locked.
+
+    Publication services ingest their own immutable copy before leaving this
+    context and never retain the transfer path.
+    """
+    path = _path(user_id, transfer_id)
+    with _active(path):
+        state = _state(path)
+        file = path / _FILE
+        require(file.is_file() and file.stat().st_size == state["size"], "invalid_chunk", 409)
+        yield file
+
+
 def reserve_upload(user_id: uuid.UUID, size: int) -> ArchiveUpload:
     """Reserve one owner-scoped incoming ZIP, without preallocating the file."""
     bounded(0 < size <= byte_limit())

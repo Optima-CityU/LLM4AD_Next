@@ -6,6 +6,7 @@ import hashlib
 import io
 import shutil
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -105,6 +106,8 @@ def commit_import(
     selection: ImportSelection,
     package: InspectedArchive,
     temporary: Path,
+    *,
+    before_commit: Callable[[models.Project, ArchiveImported], None] | None = None,
 ) -> ArchiveImported:
     """Restore exactly the selection and persist its receipt in one SQL transaction.
 
@@ -210,6 +213,8 @@ def commit_import(
             families=1 if single else len(active),
             warnings=sorted(warnings),
         )
+        if before_commit is not None:
+            before_commit(project, result)
         db.add(
             models.EvolutionImportReceipt(
                 id=transfer_id,

@@ -7,6 +7,7 @@ import {
   Download,
   GitBranch,
   GitCompare,
+  LibraryBig,
   Loader2,
   Pencil,
   X,
@@ -21,6 +22,10 @@ import type {
 } from "@/client"
 import { Llm4AdTasksService } from "@/client"
 import { getTasksInfiniteQueryKey } from "@/components/Evolution/EvolutionTaskList"
+import {
+  CasePublishDialog,
+  type CaseProjectSource,
+} from "@/components/CaseLibrary/PublishDialog"
 import {
   Popover,
   PopoverContent,
@@ -221,6 +226,9 @@ export default function TaskVersionTree() {
   const [open, setOpen] = useState(false)
   const [compareOpen, setCompareOpen] = useState(false)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
+  const [publishTarget, setPublishTarget] = useState<CaseProjectSource | null>(
+    null,
+  )
 
   const rootId = selectedTask?.group_id || selectedTask?.id || ""
 
@@ -301,6 +309,20 @@ export default function TaskVersionTree() {
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
+    })
+  }
+
+  const openPublish = (node: TreeNode) => {
+    if (!selectedTask || isDemoTaskId(node.item.id)) return
+    const version = versionMap.get(node.item.id)
+    const label = `${version !== undefined ? `v${version} ` : ""}${
+      node.item.tag || formatTagFallback(node.item.created_time)
+    }`
+    setPublishTarget({
+      projectId: selectedTask.project_id,
+      taskId: node.item.id,
+      projectName: selectedTask.name,
+      versionName: label,
     })
   }
 
@@ -391,6 +413,24 @@ export default function TaskVersionTree() {
               {t("evolution.exportArchive.open")}
             </button>
           </ArchiveExport>
+        )}
+        {effectiveTaskId && !isDemoTaskId(effectiveTaskId) && (
+          <button
+            type="button"
+            data-testid="case-publish-version"
+            className="flex min-h-6 items-center gap-1 rounded-sm text-[11px] text-muted-foreground transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={t("evolution.versionTree.publishCase")}
+            title={t("evolution.versionTree.publishCaseTooltip")}
+            onClick={() => {
+              const node = allNodes.find(
+                (candidate) => candidate.item.id === effectiveTaskId,
+              )
+              if (node) openPublish(node)
+            }}
+          >
+            <LibraryBig className="size-3" />
+            {t("evolution.versionTree.publishCase")}
+          </button>
         )}
         {allNodes.length >= 2 && (
           <button
@@ -501,6 +541,23 @@ export default function TaskVersionTree() {
                         <ArchiveRestore className="size-3" />
                       </span>
                     )}
+                    {!isDemoTaskId(node.item.id) && (
+                      <button
+                        type="button"
+                        data-testid="case-publish-version-row"
+                        aria-label={t("evolution.versionTree.publishCase")}
+                        title={t("evolution.versionTree.publishCaseTooltip")}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          openPublish(node)
+                        }}
+                        className="p-0.5 rounded opacity-0 group-hover/item:opacity-100
+                          hover:bg-muted text-muted-foreground hover:text-primary
+                          transition-opacity shrink-0"
+                      >
+                        <LibraryBig className="size-2.5" />
+                      </button>
+                    )}
                     {isLatest && allNodes.length > 1 && (
                       <span
                         className="text-[9px] px-1 py-0.5 rounded border border-emerald-400/40
@@ -539,6 +596,14 @@ export default function TaskVersionTree() {
           onOpenChange={setCompareOpen}
         />
       )}
+      <CasePublishDialog
+        open={!!publishTarget}
+        onOpenChange={(isOpen) => !isOpen && setPublishTarget(null)}
+        projectSource={publishTarget ?? undefined}
+        onDone={() => {
+          void queryClient.invalidateQueries({ queryKey: ["case-library"] })
+        }}
+      />
     </div>
   )
 }

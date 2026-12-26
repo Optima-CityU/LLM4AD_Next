@@ -1,11 +1,14 @@
+import { useQuery } from "@tanstack/react-query"
 import { Link as RouterLink, useRouterState } from "@tanstack/react-router"
 import type { LucideIcon } from "lucide-react"
 import {
   BookOpen,
   ChevronRight,
+  ClipboardCheck,
   Database,
   FileText,
   FolderKanban,
+  LibraryBig,
   MessageSquareReply,
   MessageSquareText,
   Microscope,
@@ -38,6 +41,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import useAuth from "@/hooks/useAuth"
+import { caseLibraryApi } from "@/lib/caseLibrary"
 import {
   parseResearchWorkspaceMode,
   type ResearchWorkspaceMode,
@@ -84,7 +88,13 @@ function NavItems({ items }: { items: Item[] }) {
           <SidebarMenuButton
             className="h-10"
             tooltip={item.title}
-            isActive={item.path ? currentPath === item.path : false}
+            isActive={
+              item.path
+                ? item.path === "/cases"
+                  ? currentPath === "/cases" || currentPath.startsWith("/case/")
+                  : currentPath === item.path
+                : false
+            }
             asChild
           >
             {item.href ? (
@@ -222,12 +232,22 @@ function ResearchWorkspaceNav() {
 export function AppSidebar() {
   const { t } = useTranslation()
   const { user: currentUser } = useAuth()
+  const capabilities = useQuery({
+    queryKey: ["case-library", "capabilities"],
+    queryFn: caseLibraryApi.capabilities,
+    enabled: !!currentUser,
+  })
 
   const projectItems: Item[] = [
     {
       icon: FolderKanban,
       title: t("sidebar.projectManagement"),
       path: "/projects",
+    },
+    {
+      icon: LibraryBig,
+      title: t("sidebar.caseLibrary"),
+      path: "/cases",
     },
   ]
 
@@ -255,8 +275,21 @@ export function AppSidebar() {
   ]
 
   const adminItems: Item[] = [
-    { icon: Users, title: t("sidebar.userManagement"), path: "/admin" },
-    { icon: QrCode, title: t("sidebar.liveCode"), path: "/live-codes" },
+    ...(currentUser?.is_superuser
+      ? [
+          { icon: Users, title: t("sidebar.userManagement"), path: "/admin" },
+          { icon: QrCode, title: t("sidebar.liveCode"), path: "/live-codes" },
+        ]
+      : []),
+    ...(capabilities.data?.review || capabilities.data?.publish_official
+      ? [
+          {
+            icon: ClipboardCheck,
+            title: t("sidebar.caseReview"),
+            path: "/case-review",
+          },
+        ]
+      : []),
   ]
 
   return (
@@ -291,7 +324,7 @@ export function AppSidebar() {
         </SidebarGroup>
 
         {/* Admin area */}
-        {currentUser?.is_superuser && (
+        {adminItems.length > 0 && (
           <>
             <div className="relative mx-2 my-1">
               <SidebarSeparator className="mx-0" />

@@ -34,11 +34,14 @@ import { Route as LayoutGuideRouteImport } from './routes/_layout/guide'
 import { Route as LayoutFeedbackRouteImport } from './routes/_layout/feedback'
 import { Route as LayoutConfig_templateRouteImport } from './routes/_layout/config_template'
 import { Route as LayoutChangelogRouteImport } from './routes/_layout/changelog'
+import { Route as LayoutCasesRouteImport } from './routes/_layout/cases'
+import { Route as LayoutCaseReviewRouteImport } from './routes/_layout/case-review'
 import { Route as LayoutAutodesignRouteImport } from './routes/_layout/autodesign'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as Layout_paperPapersWorkspaceIdRouteImport } from './routes/_layout_paper/papers.$workspaceId'
 import { Route as Layout_paperDemoAutorebuttalRouteImport } from './routes/_layout_paper/demo.autorebuttal'
 import { Route as Layout_paperDemoAutoproposalRouteImport } from './routes/_layout_paper/demo.autoproposal'
+import { Route as LayoutCaseSlugRouteImport } from './routes/_layout/case.$slug'
 
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
   id: '/verify-email',
@@ -162,6 +165,16 @@ const LayoutChangelogRoute = LayoutChangelogRouteImport.update({
   path: '/changelog',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutCasesRoute = LayoutCasesRouteImport.update({
+  id: '/cases',
+  path: '/cases',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutCaseReviewRoute = LayoutCaseReviewRouteImport.update({
+  id: '/case-review',
+  path: '/case-review',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutAutodesignRoute = LayoutAutodesignRouteImport.update({
   id: '/autodesign',
   path: '/autodesign',
@@ -190,6 +203,11 @@ const Layout_paperDemoAutoproposalRoute =
     path: '/demo/autoproposal',
     getParentRoute: () => Layout_paperRoute,
   } as any)
+const LayoutCaseSlugRoute = LayoutCaseSlugRouteImport.update({
+  id: '/case/$slug',
+  path: '/case/$slug',
+  getParentRoute: () => LayoutRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -200,6 +218,8 @@ export interface FileRoutesByFullPath {
   '/verify-email': typeof VerifyEmailRoute
   '/admin': typeof LayoutAdminRoute
   '/autodesign': typeof LayoutAutodesignRoute
+  '/case-review': typeof LayoutCaseReviewRoute
+  '/cases': typeof LayoutCasesRoute
   '/changelog': typeof LayoutChangelogRoute
   '/config_template': typeof LayoutConfig_templateRoute
   '/feedback': typeof LayoutFeedbackRoute
@@ -214,6 +234,7 @@ export interface FileRoutesByFullPath {
   '/autoresearch': typeof Layout_autoresearchAutoresearchRoute
   '/demo': typeof Layout_demoDemoRoute
   '/evolution': typeof Layout_evolutionEvolutionRoute
+  '/case/$slug': typeof LayoutCaseSlugRoute
   '/demo/autoproposal': typeof Layout_paperDemoAutoproposalRoute
   '/demo/autorebuttal': typeof Layout_paperDemoAutorebuttalRoute
   '/papers/$workspaceId': typeof Layout_paperPapersWorkspaceIdRoute
@@ -227,6 +248,8 @@ export interface FileRoutesByTo {
   '/verify-email': typeof VerifyEmailRoute
   '/admin': typeof LayoutAdminRoute
   '/autodesign': typeof LayoutAutodesignRoute
+  '/case-review': typeof LayoutCaseReviewRoute
+  '/cases': typeof LayoutCasesRoute
   '/changelog': typeof LayoutChangelogRoute
   '/config_template': typeof LayoutConfig_templateRoute
   '/feedback': typeof LayoutFeedbackRoute
@@ -241,6 +264,7 @@ export interface FileRoutesByTo {
   '/autoresearch': typeof Layout_autoresearchAutoresearchRoute
   '/demo': typeof Layout_demoDemoRoute
   '/evolution': typeof Layout_evolutionEvolutionRoute
+  '/case/$slug': typeof LayoutCaseSlugRoute
   '/demo/autoproposal': typeof Layout_paperDemoAutoproposalRoute
   '/demo/autorebuttal': typeof Layout_paperDemoAutorebuttalRoute
   '/papers/$workspaceId': typeof Layout_paperPapersWorkspaceIdRoute
@@ -260,6 +284,8 @@ export interface FileRoutesById {
   '/verify-email': typeof VerifyEmailRoute
   '/_layout/admin': typeof LayoutAdminRoute
   '/_layout/autodesign': typeof LayoutAutodesignRoute
+  '/_layout/case-review': typeof LayoutCaseReviewRoute
+  '/_layout/cases': typeof LayoutCasesRoute
   '/_layout/changelog': typeof LayoutChangelogRoute
   '/_layout/config_template': typeof LayoutConfig_templateRoute
   '/_layout/feedback': typeof LayoutFeedbackRoute
@@ -274,6 +300,7 @@ export interface FileRoutesById {
   '/_layout_autoresearch/autoresearch': typeof Layout_autoresearchAutoresearchRoute
   '/_layout_demo/demo': typeof Layout_demoDemoRoute
   '/_layout_evolution/evolution': typeof Layout_evolutionEvolutionRoute
+  '/_layout/case/$slug': typeof LayoutCaseSlugRoute
   '/_layout_paper/demo/autoproposal': typeof Layout_paperDemoAutoproposalRoute
   '/_layout_paper/demo/autorebuttal': typeof Layout_paperDemoAutorebuttalRoute
   '/_layout_paper/papers/$workspaceId': typeof Layout_paperPapersWorkspaceIdRoute
@@ -289,6 +316,8 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/admin'
     | '/autodesign'
+    | '/case-review'
+    | '/cases'
     | '/changelog'
     | '/config_template'
     | '/feedback'
@@ -303,6 +332,7 @@ export interface FileRouteTypes {
     | '/autoresearch'
     | '/demo'
     | '/evolution'
+    | '/case/$slug'
     | '/demo/autoproposal'
     | '/demo/autorebuttal'
     | '/papers/$workspaceId'
@@ -316,6 +346,8 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/admin'
     | '/autodesign'
+    | '/case-review'
+    | '/cases'
     | '/changelog'
     | '/config_template'
     | '/feedback'
@@ -330,6 +362,7 @@ export interface FileRouteTypes {
     | '/autoresearch'
     | '/demo'
     | '/evolution'
+    | '/case/$slug'
     | '/demo/autoproposal'
     | '/demo/autorebuttal'
     | '/papers/$workspaceId'
@@ -348,6 +381,8 @@ export interface FileRouteTypes {
     | '/verify-email'
     | '/_layout/admin'
     | '/_layout/autodesign'
+    | '/_layout/case-review'
+    | '/_layout/cases'
     | '/_layout/changelog'
     | '/_layout/config_template'
     | '/_layout/feedback'
@@ -362,6 +397,7 @@ export interface FileRouteTypes {
     | '/_layout_autoresearch/autoresearch'
     | '/_layout_demo/demo'
     | '/_layout_evolution/evolution'
+    | '/_layout/case/$slug'
     | '/_layout_paper/demo/autoproposal'
     | '/_layout_paper/demo/autorebuttal'
     | '/_layout_paper/papers/$workspaceId'
@@ -558,6 +594,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutChangelogRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/cases': {
+      id: '/_layout/cases'
+      path: '/cases'
+      fullPath: '/cases'
+      preLoaderRoute: typeof LayoutCasesRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/case-review': {
+      id: '/_layout/case-review'
+      path: '/case-review'
+      fullPath: '/case-review'
+      preLoaderRoute: typeof LayoutCaseReviewRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/autodesign': {
       id: '/_layout/autodesign'
       path: '/autodesign'
@@ -593,12 +643,21 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Layout_paperDemoAutoproposalRouteImport
       parentRoute: typeof Layout_paperRoute
     }
+    '/_layout/case/$slug': {
+      id: '/_layout/case/$slug'
+      path: '/case/$slug'
+      fullPath: '/case/$slug'
+      preLoaderRoute: typeof LayoutCaseSlugRouteImport
+      parentRoute: typeof LayoutRoute
+    }
   }
 }
 
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
   LayoutAutodesignRoute: typeof LayoutAutodesignRoute
+  LayoutCaseReviewRoute: typeof LayoutCaseReviewRoute
+  LayoutCasesRoute: typeof LayoutCasesRoute
   LayoutChangelogRoute: typeof LayoutChangelogRoute
   LayoutConfig_templateRoute: typeof LayoutConfig_templateRoute
   LayoutFeedbackRoute: typeof LayoutFeedbackRoute
@@ -610,11 +669,14 @@ interface LayoutRouteChildren {
   LayoutPapersRoute: typeof LayoutPapersRoute
   LayoutProjectsRoute: typeof LayoutProjectsRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
+  LayoutCaseSlugRoute: typeof LayoutCaseSlugRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
   LayoutAutodesignRoute: LayoutAutodesignRoute,
+  LayoutCaseReviewRoute: LayoutCaseReviewRoute,
+  LayoutCasesRoute: LayoutCasesRoute,
   LayoutChangelogRoute: LayoutChangelogRoute,
   LayoutConfig_templateRoute: LayoutConfig_templateRoute,
   LayoutFeedbackRoute: LayoutFeedbackRoute,
@@ -626,6 +688,7 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutPapersRoute: LayoutPapersRoute,
   LayoutProjectsRoute: LayoutProjectsRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
+  LayoutCaseSlugRoute: LayoutCaseSlugRoute,
 }
 
 const LayoutRouteWithChildren =

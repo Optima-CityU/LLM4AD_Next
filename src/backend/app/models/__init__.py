@@ -14,6 +14,22 @@ from app.models.autodesign import AutoDesignSession  # noqa: F401
 
 # 基础模型
 from app.models.base import Message, NewPassword, TimeMixin, Token  # noqa: F401
+from app.models.case_library import (  # noqa: F401
+    AssetRole,
+    CaseEventAction,
+    CaseKind,
+    CaseLibraryAsset,
+    CaseLibraryEntry,
+    CaseLibraryEvent,
+    CaseLibraryImport,
+    CaseLibraryTag,
+    CaseLibraryVersion,
+    CaseLibraryVersionAsset,
+    CaseLibraryVersionContent,
+    CaseLibraryVersionTag,
+    CaseStatus,
+    VersionStatus,
+)
 
 # Chat 调参模型
 from app.models.chat_tune import (  # noqa: F401

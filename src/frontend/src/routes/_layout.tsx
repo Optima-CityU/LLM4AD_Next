@@ -45,10 +45,12 @@ export const Route = createFileRoute("/_layout")({
   },
 })
 
-function usePageTitle(path: string) {
+function usePageTitle(path: string, searchStr?: string) {
   const { t } = useTranslation()
   const PAGE_TITLES: Record<string, string> = {
     "/projects": t("layout.projectManagement"),
+    "/cases": t("layout.caseLibrary"),
+    "/case-review": t("layout.caseReview"),
     "/papers": t("sidebar.paperWorkspace"),
     "/autodesign": t("autodesign.title"),
     "/config_template": t("layout.configTemplate"),
@@ -60,6 +62,10 @@ function usePageTitle(path: string) {
     "/feedback": t("layout.feedback"),
     "/guide": t("layout.userManual"),
     "/items": "Items",
+  }
+  if (path.startsWith("/case/")) return t("layout.caseLibrary")
+  if (path === "/cases" && new URLSearchParams(searchStr).get("tab") === "mine") {
+    return t("layout.myCases")
   }
   return PAGE_TITLES[path] || t("layout.overview")
 }
@@ -139,8 +145,8 @@ function HeaderUserMenu() {
 
 function Layout() {
   const { t } = useTranslation()
-  const path = useRouterState({ select: (state) => state.location.pathname })
-  const pageTitle = usePageTitle(path)
+  const location = useRouterState({ select: (state) => state.location })
+  const pageTitle = usePageTitle(location.pathname, location.searchStr)
   const { user } = useAuth()
 
   return (
@@ -155,7 +161,7 @@ function Layout() {
             <h1
               className={cn(
                 "truncate text-sm font-semibold tracking-wide text-foreground",
-                path === "/papers" && "max-[420px]:sr-only",
+                location.pathname === "/papers" && "max-[420px]:sr-only",
               )}
             >
               {pageTitle}

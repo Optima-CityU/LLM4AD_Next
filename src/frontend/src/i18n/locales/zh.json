@@ -543,6 +543,9 @@
     "successToast": "密码重置成功"
   },
   "layout": {
+    "caseLibrary": "精选案例",
+    "myCases": "我的案例",
+    "caseReview": "案例审核",
     "projectManagement": "算法演化项目",
     "research": "研究",
     "configTemplate": "参数模板",
@@ -560,6 +563,8 @@
     "liveCode": "微信群活码"
   },
   "sidebar": {
+    "caseLibrary": "精选案例",
+    "caseReview": "案例审核",
     "projectManagement": "算法演化项目",
     "autoResearch": "AutoResearch",
     "autoProposal": "AutoProposal",
@@ -5005,7 +5010,9 @@
       "tagUpdateSuccess": "标签更新成功",
       "copyingAsChild": "正在创建子版本...",
       "latestLabel": "最新",
-      "lastEditedAt": "最后编辑时间"
+      "lastEditedAt": "最后编辑时间",
+      "publishCase": "发布案例",
+      "publishCaseTooltip": "仅将此演化版本发布为精选案例"
     },
     "versionCompare": {
       "title": "版本对比",

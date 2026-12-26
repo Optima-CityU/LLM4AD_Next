@@ -23,6 +23,7 @@ from app.api.base_routes import (
 from app.api.llm4ad import agent_bridge as llm4ad_agent_bridge
 from app.api.llm4ad import arl_ws as llm4ad_arl_ws
 from app.api.llm4ad import autodesign as llm4ad_autodesign
+from app.api.llm4ad import case_library as llm4ad_case_library
 from app.api.llm4ad import chat_tune as llm4ad_chat_tune
 from app.api.llm4ad import embedding_providers as llm4ad_embedding_providers
 from app.api.llm4ad import evaluation_gateways, evaluations
@@ -63,6 +64,7 @@ api_router.include_router(news.router)
 api_router.include_router(llm4ad_projects.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_tasks.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_evolution_archives.router, prefix="/llm4ad")
+api_router.include_router(llm4ad_case_library.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_providers.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_embedding_providers.router, prefix="/llm4ad")
 api_router.include_router(llm4ad_reports.router, prefix="/llm4ad")
