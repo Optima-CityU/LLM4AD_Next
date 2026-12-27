@@ -289,6 +289,7 @@ def workflow_context(db: Session, workspace: PaperWorkspace) -> dict:
                 "publication_tool": "publish_research_revision",
                 "publication_instructions": (
                     "Capture revision before preparing changes and pass it unchanged as base_revision. "
+                    "Include summary and a unique idempotency_key. Reuse the key only for an identical retry. "
                     "Use publication_schemas for the optional typed artifact; do not guess legacy stage payloads. "
                     "On conflicts, refresh context and reconcile with author edits instead of forcing a newer base."
                 ),

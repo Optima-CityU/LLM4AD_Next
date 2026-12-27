@@ -9,7 +9,7 @@ from collections import Counter
 from collections.abc import Callable
 from typing import NamedTuple
 
-PDF_CHECK_VERSION = "whole-pdf-geometry-v2"
+PDF_CHECK_VERSION = "whole-pdf-geometry-v3"
 _MAX_DETAILS = 200
 _MATH_DELIMITERS = set("()[]{}|‖⌈⌉⌊⌋⟨⟩")
 _QUOTE_PAIRS = {(ord(close), ord(start)): close + start for close, start in ("”“", "’‘")}
@@ -75,6 +75,35 @@ def _assembled_delimiter_overlap(first: tuple, second: tuple, math_lines: set, a
         ):
             return True
     return False
+
+
+def _check_missing_glyphs(spans: list[dict], page: int, record: Callable[..., None]) -> None:
+    """Report visible .notdef positions without guessing the original character.
+
+    A PDF ToUnicode mapping can assign the same printable character to every
+    missing glyph in a font. Its value cannot identify the lost source text.
+    """
+    seen = set()
+    for span in spans:
+        if span["type"] == 3 or not span["opacity"]:
+            continue
+        for codepoint, glyph, _origin, bbox in span["chars"]:
+            # Ligature continuations have glyph ID -1, distinct from .notdef.
+            if glyph != 0:
+                continue
+            character = chr(codepoint)
+            if character.isspace() or unicodedata.category(character) in {"Cc", "Cf", "Mn", "Me"}:
+                continue
+            # Filled and stroked text may produce two traces for the same glyph.
+            if bbox in seen:
+                continue
+            seen.add(bbox)
+            record(
+                "missing_glyph",
+                "A PDF font lacks a visible glyph. Check font coverage and render again without rewriting the text.",
+                page,
+                bbox,
+            )
 
 
 def _kerned_quotes(spans: list[dict]) -> set[tuple]:
@@ -517,6 +546,8 @@ def validate_pdf(pdf: bytes, expectations: dict | None = None) -> dict:
                     if word[0] < -1 or word[1] < -1 or word[2] > width + 1 or word[3] > height + 1:
                         record("outside_page", "Text extends beyond the PDF page", page_number, word[:4])
                 active: list = []
+                trace = page.get_texttrace()
+                _check_missing_glyphs(trace, page_number, record)
                 quote_pairs = None
                 for word in sorted(words, key=lambda item: item[1]):
                     active = [other for other in active if other[3] - word[1] >= 2]
@@ -536,7 +567,7 @@ def validate_pdf(pdf: bytes, expectations: dict | None = None) -> dict:
                             baseline = baselines.get(left[5:7])
                             if pair in _QUOTE_PAIRS.values() and baseline == baselines.get(right[5:7]):
                                 if quote_pairs is None:
-                                    quote_pairs = _kerned_quotes(page.get_texttrace())
+                                    quote_pairs = _kerned_quotes(trace)
                                 if (pair, round(left[2], 1), round(right[0], 1), baseline) in quote_pairs:
                                     counts["kerned_quote_pairs"] += 1
                                     continue

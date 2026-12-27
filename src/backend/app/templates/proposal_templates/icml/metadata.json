@@ -227,16 +227,16 @@
       {
         "file": "NotoSerifCJKsc-Bold.otf",
         "family": "Noto Serif CJK SC",
-        "sha256": "0feeb1eab90b813be5fb493324b3bebbe6ef8d8e35ba562601587e5f7a26d052",
+        "sha256": "8af07d4b6c2e82bcc72a30e066eaf295f11b9424f4aad2eaa9fe0e9c3b38fc73",
         "license": "OFL-1.1",
-        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Bold.otf"
+        "source_url": "https://github.com/notofonts/noto-cjk/blob/9b0f1436e455d902de067a2501422e5dc71ad16b/Serif/OTF/SimplifiedChinese/NotoSerifCJKsc-Bold.otf"
       },
       {
         "file": "NotoSerifCJKsc-Regular.otf",
         "family": "Noto Serif CJK SC",
-        "sha256": "9ccb922287f4b4a941ace82321ee6e1ff6340eb53f1c13b0e6285a117d1b0057",
+        "sha256": "2a2eae2628df83556c54018c41e20fa532c1b862c5256ae8b3f23feb918d12ca",
         "license": "OFL-1.1",
-        "source_url": "https://github.com/typst/typst-dev-assets/blob/v0.13.1/files/fonts/NotoSerifCJKsc-Regular.otf"
+        "source_url": "https://github.com/notofonts/noto-cjk/blob/9b0f1436e455d902de067a2501422e5dc71ad16b/Serif/OTF/SimplifiedChinese/NotoSerifCJKsc-Regular.otf"
       }
     ]
   },

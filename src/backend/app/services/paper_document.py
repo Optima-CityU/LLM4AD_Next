@@ -344,6 +344,11 @@ def _plain(value: Any) -> str:
     kind, content = value.get("t"), value.get("c")
     if kind == "Str":
         return content
+    if kind == "Quoted":
+        # Pandoc stores the quote type separately from the enclosed inlines.
+        quote, inlines = content
+        opening, closing = "“”" if quote["t"] == "DoubleQuote" else "‘’"
+        return opening + _plain(inlines) + closing
     if kind in {"Space", "SoftBreak", "LineBreak"}:
         return " "
     if kind in {"Code", "Math"}:

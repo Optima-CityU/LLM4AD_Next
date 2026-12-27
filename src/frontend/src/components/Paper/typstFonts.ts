@@ -13,7 +13,7 @@
  * every section heading uses — has nothing to resolve to.
  *
  * These are registered as plain URLs, which the font loader fetches eagerly on
- * the first compilation — roughly 16 MB once per browser, all of it before the
+ * the first compilation — roughly 62 MiB once per browser, all of it before the
  * first PDF appears. That cost is accepted deliberately: the alternative is
  * per-face lazy loading through `add_lazy_font`, which needs each font's family
  * and weight metadata up front (only obtainable by downloading the file and
@@ -27,10 +27,8 @@
  * with no usable error. Self-hosting costs image size once, and it is the only
  * arrangement that renders correctly without outbound internet access.
  *
- * Every entry below is verified against its pinned build-time source. The two repositories
- * do not hold the same files, and their `main` branch holds more than the tag
- * does — listing a face that the tag lacks yields a 404 at compile time and the
- * font silently never loads, so the source of each entry matters.
+ * Every entry is verified against its pinned build-time source. Simplified
+ * Chinese uses full regular and bold faces shared with the server renderer.
  *
  * Fonts that are deliberately absent because they cannot be shipped:
  * - SimSun / Times New Roman — proprietary, not redistributable.

@@ -116,6 +116,9 @@ def operate_finalization(body: FinalizationToolRequest, request: Request):
                 "(zh or en, null keeps template defaults) to the body after the adapter. Preserve it, "
                 "the manuscript language, and the template geometry. Do not translate the manuscript. "
                 "Report bibliography warnings and ask the author to review the proof. "
+                "On missing_glyph, report the affected pages and missing font coverage to the operator. "
+                "Do not rewrite source text or retry an unchanged failed build. "
+                "A chapter needs explicit author review even if drafting is complete. "
                 "All required resources are in this context and /workspace/source."
             )
             return context

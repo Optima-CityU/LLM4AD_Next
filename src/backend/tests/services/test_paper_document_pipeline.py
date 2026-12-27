@@ -133,6 +133,52 @@ def _plan(**changes) -> dict:
     return {**paper_document.normalize_layout_plan(None), **changes}
 
 
+def test_quoted_headings_preserve_pandoc_delimiters_in_pdf():
+    """Check numbered and nested quotes through the real Markdown and PDF pipeline."""
+    markdown = (
+        "# Results\n\n"
+        '## 6.3.3 "测量方法"说明\n\n'
+        '### 样本："检查结果"说明\n\n'
+        """### Results: "Outer 'inner' term" summary\n\n"""
+        "The sample includes two independent measures.\n"
+    )
+    _, expected = paper_document.prepare_document(_ast(markdown))
+    assert [item["text"] for item in expected["headings"]] == [
+        "Results",
+        "6.3.3 “测量方法”说明",
+        "样本：“检查结果”说明",
+        "Results: “Outer ‘inner’ term” summary",
+    ]
+    result = rendering.render_proposal(_resources(markdown, "research-document"))
+    assert result.status == "ready", (result.diagnostics, result.validation)
+    assert result.validation.status == "passed", result.validation
+    assert result.validation.counts["headings_expected"] == 4
+
+
+def test_cjk_research_vocabulary_survives_in_heading_and_prose():
+    """Check regular and bold CJK text with an independent PDF reader."""
+    markdown = '# 研究计划\n\n## 1.1 "耦合"与迭代门槛\n\n采用迭代方法评估耦合强度与进入门槛。\n'
+    result = rendering.render_proposal(_resources(markdown, "research-document"))
+    assert result.status == "ready", (result.diagnostics, result.validation)
+    assert result.validation.status == "passed"
+    assert not result.validation.counts.get("missing_glyph")
+    text = subprocess.run(
+        ["pdftotext", "-", "-"], input=result.pdf, capture_output=True, timeout=20, check=True
+    ).stdout.decode()
+    compact = "".join(text.split())
+    assert "“耦合”与迭代门槛" in compact
+    assert "采用迭代方法评估耦合强度与进入门槛。" in compact
+
+
+def test_quoted_heading_requires_the_authored_delimiters():
+    """Reject an unquoted substitute even when every heading word is present."""
+    _, expected = paper_document.prepare_document(_ast('## Check "quoted" text\n'))
+    pdf = _text_pdf([[((48, 64), "Check quoted text")]])
+    report = paper_pdf_checks.validate_pdf(pdf, {"headings": expected["headings"]})
+    assert report["status"] == "failed"
+    assert report["counts"]["missing_heading"] == 1
+
+
 def test_model_context_exposes_structure_without_paragraphs():
     """Describe actual table shapes and native labels without leaking full prose."""
     secret = "PARAGRAPH_BODY_MUST_NOT_BE_SENT_IN_STRUCTURE"

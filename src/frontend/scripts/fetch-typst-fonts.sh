@@ -10,7 +10,7 @@
 # wrong faces. Serving the files from the frontend itself is the only
 # arrangement that renders without outbound internet access.
 #
-# They are not committed to the repository: 16 MB of binaries would live in git
+# They are not committed to the repository: large binaries would live in git
 # history forever, and every file is already pinned to an upstream tag. The
 # download happens at build time instead, and each file is verified against the
 # checksum recorded below so a changed or corrupted asset fails the build rather
@@ -32,7 +32,11 @@ TYPST_DEV_ASSETS="https://cdn.jsdelivr.net/gh/typst/typst-dev-assets@v0.13.1/fil
 TEX_GYRE_ASSETS="${TYPST_TEX_GYRE_BASE_URL:-https://mirrors.tuna.tsinghua.edu.cn/CTAN/fonts/tex-gyre/opentype}"
 INCONSOLATA_ASSETS="${TYPST_INCONSOLATA_BASE_URL:-https://cdn.jsdelivr.net/gh/googlefonts/Inconsolata@39212f90dae56b526abc65121a7039a542eb11f9/fonts/ttf}"
 
-# Entries are <file name>:<assets|dev|tex-gyre|inconsolata>:<sha256>. Conference templates
+# Full SC faces from Noto Serif CJK 2.003. The Typst development subsets
+# omit common research vocabulary and can emit .notdef without a warning.
+NOTO_SERIF="${TYPST_NOTO_SERIF_BASE_URL:-https://raw.githubusercontent.com/notofonts/noto-cjk/9b0f1436e455d902de067a2501422e5dc71ad16b/Serif}"
+
+# Entries are <file name>:<source>:<sha256>. Conference templates
 # use GUST TeX Gyre 2.501 static fonts; source identity and checksums matter.
 FONTS=(
   "DejaVuSansMono-Bold.ttf:assets:bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769"
@@ -58,8 +62,9 @@ FONTS=(
   "InriaSerif-BoldItalic.ttf:dev:d7c140cdb61a4c1edca17abed1d9d57fe5b345d0195d58129c98e61e8cc30f9b"
   "InriaSerif-Italic.ttf:dev:98422fd7b83cdfe3f9d23dabd60defa56f37e34cd39d7fceaf129bb200d1fb53"
   "InriaSerif-Regular.ttf:dev:907c200e38899bad5668d81b4c0fd3e880d7da051142405c3ccd7b1c2f45edb5"
-  "NotoSerifCJKsc-Bold.otf:dev:0feeb1eab90b813be5fb493324b3bebbe6ef8d8e35ba562601587e5f7a26d052"
-  "NotoSerifCJKsc-Regular.otf:dev:9ccb922287f4b4a941ace82321ee6e1ff6340eb53f1c13b0e6285a117d1b0057"
+  "NotoSerifCJKsc-Bold.otf:noto:8af07d4b6c2e82bcc72a30e066eaf295f11b9424f4aad2eaa9fe0e9c3b38fc73"
+  "NotoSerifCJKsc-Regular.otf:noto:2a2eae2628df83556c54018c41e20fa532c1b862c5256ae8b3f23feb918d12ca"
+  "NotoSerifCJK-LICENSE.txt:noto-license:6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
   "NotoSerifCJKtc-Bold.otf:dev:4eaeac4ff55e0a23e70a04154870d07729dfea07f8ef195fdd6cf023fe184361"
   "NotoSerifCJKtc-Regular.otf:dev:9bfeda3cf71ff41ebdcfe0b61ca8284564b8d23fe458ff151eb8739236d5dd7a"
   "Roboto-Regular.ttf:dev:797e35f7f5d6020a5c6ea13b42ecd668bcfb3bbc4baa0e74773527e5b6cb3174"
@@ -114,8 +119,14 @@ for entry in "${FONTS[@]}"; do
   IFS=":" read -r name repo want <<<"$entry"
 
   base="$TYPST_ASSETS"
+  source_name="$name"
   if [ "$repo" = "dev" ]; then
     base="$TYPST_DEV_ASSETS"
+  elif [ "$repo" = "noto" ]; then
+    base="$NOTO_SERIF/OTF/SimplifiedChinese"
+  elif [ "$repo" = "noto-license" ]; then
+    base="$NOTO_SERIF"
+    source_name=LICENSE
   elif [ "$repo" = "tex-gyre" ]; then
     base="$TEX_GYRE_ASSETS"
   elif [ "$repo" = "inconsolata" ]; then
@@ -137,7 +148,7 @@ for entry in "${FONTS[@]}"; do
   fi
 
   echo "fetching $name"
-  download "$base/$name" "$artifact.partial"
+  download "$base/$source_name" "$artifact.partial"
 
   got="$(sha256sum "$artifact.partial" | cut -d" " -f1)"
   if [ "$got" != "$want" ]; then

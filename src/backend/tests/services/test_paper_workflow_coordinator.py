@@ -507,6 +507,7 @@ def test_context_discloses_exact_publication_schema_and_fresh_state_hash(
     revision_api.assert_called_once_with(db, workspace)
     assert len(first["revision"]) == 64
     assert first["publication_tool"] == "publish_research_revision"
+    assert "idempotency_key" in first["publication_instructions"]
     assert first["publication_schemas"] == publication_schemas()
     assert first["publication_schemas"]["properties"]["base_revision"]["type"] == "string"
     assert first["regional_edits_authoritative"] is True

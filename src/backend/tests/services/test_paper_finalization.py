@@ -11,7 +11,7 @@ from sqlmodel import Session, create_engine
 
 from app import models
 from app.schemas.paper_finalization import ChapterReviewUpdate
-from app.schemas.paper_rendering import PaperRenderResponse, PaperRenderValidation
+from app.schemas.paper_rendering import PaperRenderCheck, PaperRenderResponse, PaperRenderValidation
 from app.services import paper_finalization as service
 from app.services import paper_proposal, paper_rendering, paper_service, paper_templates
 
@@ -196,6 +196,49 @@ def test_final_confirmation_requires_exact_real_user_permission(change):
     assert not service.approval_matches(snapshot, source_id, "hash", "build")
 
 
+def test_failed_confirmation_reports_review_and_pdf_blockers_without_source_text(document):
+    """Report independent blockers without returning authored prose or approving a build."""
+    context = acknowledge(document)
+    result = PaperRenderResponse(
+        status="failed",
+        source_version_id=context.source_version_id,
+        source_hash=context.source_hash,
+        entry_path=context.entry_paths[0],
+        build_id="c" * 64,
+        is_current_build=True,
+        validation=PaperRenderValidation(
+            status="failed",
+            page_count=18,
+            checked_pages=18,
+            checks=[
+                PaperRenderCheck(code=code, severity="error", message="Private source excerpt")
+                for code in ("missing_heading", "missing_glyph", "missing_heading")
+            ],
+        ),
+    )
+    document.result.value = result
+    args = (
+        document.db,
+        document.user,
+        document.workspace.id,
+        context.source_version_id,
+        context.source_hash,
+    )
+    with pytest.raises(HTTPException) as failed:
+        service.confirm_build(*args, result.build_id, acknowledge_warnings=True)
+    assert failed.value.status_code == 409
+    assert "8 of 9" in failed.value.detail
+    assert "missing_glyph" in failed.value.detail and "font" in failed.value.detail
+    assert failed.value.detail.count("missing_heading") == 1
+    assert "Private source excerpt" not in failed.value.detail
+    with pytest.raises(HTTPException) as stale:
+        service.confirm_build(*args, "d" * 64)
+    assert stale.value.status_code == 409 and "build has changed" in stale.value.detail
+    assert "missing_glyph" not in stale.value.detail
+    assert not result.confirmed
+    assert "confirmation" not in document.workspace.rebuttal_context["_paper_finalization"]
+
+
 def test_confirmation_requires_all_chapters_and_every_pdf_page(document, monkeypatch):
     """Compiler success cannot bypass manuscript reviews or incomplete PDF checks."""
     context = service.get_context(document.db, document.user, document.workspace.id)
@@ -212,7 +255,7 @@ def test_confirmation_requires_all_chapters_and_every_pdf_page(document, monkeyp
         validation=PaperRenderValidation(status="passed", page_count=4, checked_pages=4),
     )
     document.result.value = result
-    with pytest.raises(HTTPException):
+    with pytest.raises(HTTPException) as unreviewed:
         service.confirm_build(
             document.db,
             document.user,
@@ -221,10 +264,11 @@ def test_confirmation_requires_all_chapters_and_every_pdf_page(document, monkeyp
             document.source.content_hash,
             result.build_id,
         )
+    assert "9 of 9" in unreviewed.value.detail
     for chapter in context.chapters:
         acknowledge(document, chapter.path)
     result.validation.checked_pages = 3
-    with pytest.raises(HTTPException):
+    with pytest.raises(HTTPException) as incomplete:
         service.confirm_build(
             document.db,
             document.user,
@@ -233,7 +277,21 @@ def test_confirmation_requires_all_chapters_and_every_pdf_page(document, monkeyp
             document.source.content_hash,
             result.build_id,
         )
+    assert "3 of 4" in incomplete.value.detail
     result.validation.checked_pages = 4
+    result.validation.checks.append(
+        PaperRenderCheck(code="compiler_warning", severity="warning", message="Review layout.")
+    )
+    with pytest.raises(HTTPException) as warning:
+        service.confirm_build(
+            document.db,
+            document.user,
+            document.workspace.id,
+            document.source.id,
+            document.source.content_hash,
+            result.build_id,
+        )
+    assert warning.value.status_code == 409 and "acknowledge" in warning.value.detail
     original = copy.deepcopy(document.entries)
     stored = {}
     monkeypatch.setattr(
@@ -253,6 +311,7 @@ def test_confirmation_requires_all_chapters_and_every_pdf_page(document, monkeyp
         document.source.id,
         document.source.content_hash,
         result.build_id,
+        acknowledge_warnings=True,
     )
     assert confirmed.confirmed and confirmed.result.confirmed
     assert document.entries == original and stored
@@ -332,6 +391,8 @@ def test_runtime_finalization_token_and_owner_run_are_checked_before_execution(
     assert context["adapter_path"].endswith(f"/{document.source.id}/layout.typ")
     assert context["adapter_state"] == "not_created"
     assert "create it directly" in context["adapter_instructions"]
+    assert "missing_glyph" in context["adapter_instructions"]
+    assert "explicit author review" in context["adapter_instructions"]
     adapter = (
         paper_service.paper_workspace_root(document.user.id, document.workspace.id)
         / ".research/drafts/typesetting"

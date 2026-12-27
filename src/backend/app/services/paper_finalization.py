@@ -174,6 +174,48 @@ def approval_matches(
     return False
 
 
+def _confirmation_blockers(
+    context: PaperFinalization, build_id: str, acknowledge_warnings: bool
+) -> list[str]:
+    """Explain unmet approval requirements without quoting manuscript content."""
+    blockers = []
+    pending = sum(not chapter.reviewed for chapter in context.chapters)
+    if not context.chapters:
+        blockers.append("No saved chapters are available for review.")
+    elif pending:
+        blockers.append(f"{pending} of {len(context.chapters)} chapters still need author review.")
+    if not context.template_selected:
+        blockers.append("Select a template.")
+
+    result = context.result
+    if result is None:
+        blockers.append("Render the saved chapters before confirming.")
+        return blockers
+    if result.build_id != build_id or result.is_current_build is not True:
+        blockers.append("The PDF build has changed or cannot be verified. Refresh the finalization context.")
+        return blockers
+
+    check = result.validation
+    if check is None:
+        blockers.append("The PDF has no validation report.")
+        return blockers
+    if check.page_count < 1 or check.checked_pages != check.page_count:
+        blockers.append(f"PDF inspection incomplete ({check.checked_pages} of {check.page_count} pages).")
+    errors = sorted({item.code for item in check.checks if item.severity == "error"})
+    if check.status not in {"passed", "needs_review"} or errors:
+        codes = f" ({', '.join(errors)})" if errors else ""
+        blockers.append(f"PDF validation failed{codes}. Preserve the saved manuscript.")
+        if "missing_glyph" in errors:
+            blockers.append("Report the missing font coverage to the operator.")
+    elif result.status != "ready":
+        blockers.append("The PDF build is not ready.")
+    elif not acknowledge_warnings and (
+        check.status == "needs_review" or any(item.severity == "warning" for item in check.checks)
+    ):
+        blockers.append("The author must review and acknowledge the PDF warnings.")
+    return blockers
+
+
 def confirm_build(
     db: Session, user, workspace_id, source_id, source_hash, build_id, *, acknowledge_warnings=False
 ):
@@ -182,33 +224,11 @@ def confirm_build(
     source = _source(db, workspace)
     _guard(source, source_id, source_hash)
     context = get_context(db, user, workspace_id)
+    blockers = _confirmation_blockers(context, build_id, acknowledge_warnings)
+    if blockers:
+        raise HTTPException(status_code=409, detail=" ".join(blockers))
     result = context.result
-    check = result.validation if result else None
-    if (
-        not context.chapters
-        or not all(chapter.reviewed for chapter in context.chapters)
-        or not context.template_selected
-        or result is None
-        or result.status != "ready"
-        or result.build_id != build_id
-        or result.is_current_build is not True
-        or check is None
-        or check.status not in {"passed", "needs_review"}
-        or check.page_count < 1
-        or check.checked_pages != check.page_count
-        or any(item.severity == "error" for item in check.checks)
-        or (
-            (
-                check.status == "needs_review"
-                or any(item.severity == "warning" for item in check.checks)
-            )
-            and not acknowledge_warnings
-        )
-    ):
-        raise HTTPException(
-            status_code=409,
-            detail="Review all chapters and the current checked PDF before confirming",
-        )
+    assert result is not None
     from app.services.paper_final_render import _verify_manuscript
 
     _verify_manuscript(
