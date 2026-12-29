@@ -13,6 +13,7 @@ from app.api import deps
 from app.api.llm4ad.autodesign import router
 from app.core.db import engine
 from app.services import autodesign_service, paper_service, task_service
+from app.services.autodesign_analysis import workspace_path as analysis_path
 from tests.utils.user import create_random_user
 
 
@@ -76,6 +77,9 @@ def test_task_delete_removes_agent_instead_of_creating_a_draft(deletion):
     env = deletion
     task = _task(env)
     workspace_id, path = _design(env, task)
+    private = analysis_path(env.user.id, workspace_id)
+    private.mkdir(parents=True)
+    (private / "result.csv").write_text("score\n42\n", encoding="utf-8")
     run = models.PaperAgentRun(workspace_id=workspace_id, run_kind="autodesign", status="ready")
     env.db.add(run)
     env.db.commit()
@@ -88,6 +92,7 @@ def test_task_delete_removes_agent_instead_of_creating_a_draft(deletion):
     assert env.db.get(models.AutoDesignSession, workspace_id) is None
     assert env.db.get(models.PaperWorkspace, workspace_id) is None
     assert not path.exists()
+    assert not private.exists()
     env.stop.assert_called_once_with(workspace_id, remove=True)
     env.forget.assert_called_once_with(workspace_id)
     env.revoke.assert_called_once_with(run_id)

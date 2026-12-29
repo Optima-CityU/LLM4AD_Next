@@ -349,8 +349,15 @@ function ToolDetails({ call }: { call: AgentToolCall }) {
           </>
         )}
       </dl>
-      {call.input != null && (
-        <DataBlock title={t("agentBridge.input")} value={safe(call.input)} />
+      {call.analysis?.script ? (
+        <DataBlock
+          title={t("autodesign.scripts.script")}
+          value={safe(call.analysis.script)}
+        />
+      ) : (
+        call.input != null && (
+          <DataBlock title={t("agentBridge.input")} value={safe(call.input)} />
+        )
       )}
       <DataBlock
         title={t("agentBridge.output")}
@@ -421,6 +428,32 @@ function toolInputSummary(input: unknown) {
   }
 }
 
+function ScriptSummary({ call }: { call: AgentToolCall }) {
+  const { t } = useTranslation()
+  const info = call.analysis
+  if (!info) return null
+  const duration = info.durationMs
+  const summary = [
+    info.timedOut && t("autodesign.scripts.states.timed_out"),
+    info.cached && t("autodesign.scripts.cached"),
+    duration !== undefined &&
+      (duration < 1000
+        ? `${Math.round(duration)} ms`
+        : t("autodesign.resultsStudio.seconds", {
+            value: (duration / 1000).toFixed(1),
+          })),
+    info.label,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  return summary ? (
+    <span className="agent-trace-input-summary" title={summary}>
+      {" "}
+      · {summary}
+    </span>
+  ) : null
+}
+
 function ToolCallView(
   props: AgentElementViewProps & { node: AgentToolCallElement },
 ) {
@@ -460,6 +493,7 @@ function ToolCallView(
               </TraceIcon>
               <TraceTitle>
                 <span>{agentToolLabel(call.name, t)}</span>
+                {call.analysis && <ScriptSummary call={call} />}
                 {summary && (
                   <span className="agent-trace-input-summary" title={summary}>
                     {" "}
@@ -726,7 +760,14 @@ export function AgentElementView(props: AgentElementViewProps) {
                 <SquareTerminal />
               )}
             </TraceIcon>
-            <TraceTitle>{title}</TraceTitle>
+            <TraceTitle>
+              {title}
+              {node.kind === "tools" &&
+                node.calls.length === 1 &&
+                node.calls[0].analysis && (
+                  <ScriptSummary call={node.calls[0]} />
+                )}
+            </TraceTitle>
             {node.kind !== "reasoning" && (
               <TraceDescription>
                 {stepCount > 0 && (

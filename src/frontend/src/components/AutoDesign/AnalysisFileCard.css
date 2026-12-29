@@ -1,0 +1,195 @@
+/* Reserve room for the return action so it cannot cover a file or script control. */
+.ad-conversation .agent-history-wrap:has(.analysis-attachment) {
+  flex-direction: column;
+}
+.ad-conversation .agent-history-wrap:has(.analysis-attachment) .agent-jump {
+  position: static;
+  align-self: center;
+  margin-block: 4px;
+  transform: none;
+}
+
+.analysis-file-card {
+  --file-muted: var(--da-muted, var(--muted-foreground));
+  --file-line: var(--da-line, var(--border));
+  --file-soft: var(--da-soft, var(--muted));
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--workspace-reading-small, 13px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+}
+.analysis-file-card[data-inline="true"] {
+  width: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--file-line);
+  border-radius: 9px;
+  background: var(--card);
+}
+.analysis-file-header,
+.analysis-file-error,
+.analysis-file-card button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.analysis-file-card button {
+  min-height: 32px;
+  min-width: 0;
+  border-radius: 5px;
+  cursor: pointer;
+  font-weight: 500;
+}
+.analysis-file-card button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.analysis-file-card button:focus-visible,
+.analysis-file-zoom:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.analysis-file-card svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.analysis-file-header button:first-child {
+  flex: 1;
+  text-align: left;
+}
+.analysis-file-header button:first-child span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.analysis-file-header button[aria-expanded="true"] span {
+  white-space: normal;
+}
+.analysis-file-header [aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.analysis-file-header button:last-child,
+.analysis-file-error button {
+  flex: none;
+  padding-inline: 4px;
+}
+.analysis-file-header > span,
+.analysis-file-card > p,
+.analysis-file-header svg:last-child {
+  font-size: var(--workspace-reading-meta, 12px);
+  color: var(--file-muted);
+}
+.analysis-file-card > p {
+  margin: 4px 0;
+}
+.analysis-file-error {
+  flex-wrap: wrap;
+  color: var(--da-warn, var(--destructive));
+}
+.analysis-file-header button:hover,
+.analysis-file-error button:hover {
+  background: var(--file-soft);
+}
+.analysis-file-header button:last-child,
+.analysis-file-header button:first-child svg:first-child,
+.analysis-file-error button {
+  color: var(--da-accent, var(--primary));
+}
+.analysis-file-card .analysis-file-thumbnail {
+  position: relative;
+  width: 100%;
+  margin: 4px 0 7px;
+  justify-content: center;
+  cursor: zoom-in;
+  background: var(--file-soft);
+}
+.analysis-file-thumbnail img {
+  display: block;
+  max-width: 100%;
+  max-height: min(32dvh, 260px);
+  margin: 0;
+  object-fit: contain;
+}
+.analysis-file-thumbnail svg {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 4px;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  color: var(--foreground);
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--file-line);
+}
+.analysis-file-zoom {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+}
+.analysis-file-zoom img {
+  width: 100%;
+  max-height: 78dvh;
+  object-fit: contain;
+}
+.analysis-file-zoom[aria-pressed="true"] {
+  width: max-content;
+  margin: auto;
+  cursor: zoom-out;
+}
+.analysis-file-zoom[aria-pressed="true"] img {
+  width: auto;
+  max-width: none;
+  max-height: none;
+}
+.analysis-file-text {
+  margin: 4px 0 7px;
+  overflow: auto;
+  max-height: min(42dvh, 420px);
+  border: 1px solid var(--file-line);
+  border-radius: 6px;
+  line-height: 1.6;
+}
+.analysis-file-text table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  font-size: var(--workspace-reading-meta, 12px);
+}
+.analysis-file-text :is(td, th) {
+  min-width: 6ch;
+  max-width: 40ch;
+  padding: 5px 8px;
+  white-space: pre-wrap;
+}
+.analysis-file-text :is(tr:nth-child(odd), pre, code) {
+  background: var(--file-soft);
+}
+.analysis-file-text pre {
+  padding: 8px;
+  overflow: auto;
+  white-space: pre;
+  font-size: var(--workspace-reading-meta, 12px);
+}
+.analysis-file-report {
+  padding: 10px;
+}
+.analysis-file-report > * + * {
+  margin-top: 0.5em;
+}
+.analysis-file-report :is(h1, h2, h3, h4, h5, h6) {
+  display: block;
+  font-weight: 600;
+  font-size: 1.08em;
+}
+.analysis-file-report :is(ul, ol) {
+  padding-left: 1.4em;
+  list-style-type: revert;
+}
+.analysis-file-report blockquote {
+  padding-left: 8px;
+  border-left: 3px solid var(--file-line);
+  color: var(--file-muted);
+}

@@ -71,6 +71,7 @@ import type {
 } from "@/lib/autoDesignStudio"
 import { taskKeys } from "@/lib/task-queries"
 import { cn } from "@/lib/utils"
+import { AnalysisAttachments } from "./AnalysisAttachments"
 import AutoDesignFileBrowser, {
   type DesignFileArea,
   useDesignFileDraft,
@@ -654,6 +655,14 @@ function SessionPanel({
         ) : (
           <PaperNativeRuntime
             workspaceId={session.id}
+            renderAttachments={(node, onRead) => (
+              <AnalysisAttachments
+                node={node}
+                sessionId={session.id}
+                onRead={onRead}
+                onDiscuss={busy || unsaved ? undefined : discussion.discuss}
+              />
+            )}
             conversationFirst
             stage="autodesign"
             modelReady={Boolean(
@@ -860,7 +869,7 @@ function SessionPanel({
             )}
             {props ? (
               isAnalysis ? (
-                <DesignAnalysis {...props} />
+                <DesignAnalysis {...props} processing={settingsBusy} />
               ) : (
                 <DesignBuild
                   {...props}

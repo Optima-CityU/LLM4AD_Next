@@ -316,7 +316,8 @@ LLM4AD_Next/
 │   ├── algo-design/      # 算法设计方法
 │   ├── autodesign/       # 算法任务设计、操作与真实运行结果分析
 │   │   ├── autodesign/   # Cloud 任务构建与子任务调整
-│   │   └── run-analysis/ # 运行文件、指标与结果解读
+│   │   ├── run-analysis/ # 运行文件、指标与结果解读
+│   │   └── scientific-visualization/ # 在 AutoDesign 对话中按需绘制实验图表
 │   ├── autodiscovery/    # 旧版论文到任务工作流
 │   ├── autorebuttal/     # 审稿回复与 AC 总结
 │   ├── document-knowledge-organizer/ # Markdown 知识整理

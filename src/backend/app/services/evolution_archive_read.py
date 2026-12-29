@@ -20,6 +20,7 @@ from app.core.config import settings
 from app.schemas.evolution_archive import ArchivePreview, ArchiveVersion
 from app.services import evolution_archive_config as config_service
 from app.services import project_package_service
+from app.services.autodesign_analysis import project_scripts
 from app.services.evolution_archive_format import (
     CHUNK,
     MAX_DESCRIPTOR,
@@ -71,6 +72,7 @@ class VersionInput:
     evidence: Path | None
     description: str
     folder: str
+    scripts: Path | None = None
 
 
 @dataclass
@@ -179,10 +181,43 @@ def _files_by_node(root: Path, names: dict[str, str], nodes: list[ArchiveNode]):
         require(len(parts) >= 3 and parts[0] == "versions" and parts[1] in keys)
         if len(parts) == 3:
             require(parts[2] in {"config.yaml", "environment.json", "metadata.json"})
+        elif parts[2] == "script":
+            folder, _, filename = parts[3].partition("/")
+            require(project_scripts.FOLDER.fullmatch(folder) and filename in project_scripts.LIMITS)
+            size = (root / name).stat().st_size
+            bounded(size <= project_scripts.LIMITS[filename])
+            sizes[parts[1]]["measurements" if filename == "measurements.json" else "script"] += size
         else:
             require(parts[2] in _EVIDENCE_GROUPS | {"source"})
             sizes[parts[1]][parts[2]] += (root / name).stat().st_size
     return sizes
+
+
+def _scripts(root: Path) -> Path | None:
+    """Validate passive script bundles and replace supplied helpers with the local SDK."""
+    if not root.is_dir():
+        return None
+    folders = list(root.iterdir())
+    bounded(len(folders) <= project_scripts.MAX_SCRIPTS)
+    for folder in folders:
+        require(project_scripts.FOLDER.fullmatch(folder.name))
+        names = {entry.name for entry in folder.iterdir()}
+        require(names - {"measurements.json"} == {"analysis.py", "llm4ad_analysis.py", "README.md"})
+        source = (folder / "analysis.py").read_bytes()
+        data = None
+        try:
+            if "measurements.json" in names:
+                path = folder / "measurements.json"
+                data = path.read_bytes()
+                require(project_scripts.measurements(read_json(path)) == data)
+            require(project_scripts.folder_name(source, data) == folder.name)
+            files = project_scripts.bundle(source, data)
+        except ValueError as exc:
+            raise HTTPException(400, "invalid_structure") from exc
+        for filename, content in files.items():
+            if filename in {"llm4ad_analysis.py", "README.md"}:
+                (folder / filename).write_bytes(content)
+    return root
 
 
 def _native(db: Session, user: models.User, root: Path, names: dict[str, str]):
@@ -239,6 +274,7 @@ def _native(db: Session, user: models.User, root: Path, names: dict[str, str]):
         )
         evidence = None
         groups = sizes[node.key]
+        scripts = _scripts(base / "script")
         if any(group in groups for group in _EVIDENCE_GROUPS):
             from app.services.evolution_archive_history import validate_history
 
@@ -263,8 +299,8 @@ def _native(db: Session, user: models.User, root: Path, names: dict[str, str]):
             status=metadata.status,
             created_time=metadata.created_time,
             evolution_type=args["evolution"]["type"],
-            size=size,
-            results_size=groups["results"],
+            size=size + groups["script"],
+            results_size=groups["results"] + groups["measurements"],
             history_size=groups["history"],
             logs_size=groups["logs"] + groups["git"],
             warnings=sorted(set(notices + metadata.warnings)),
@@ -276,7 +312,7 @@ def _native(db: Session, user: models.User, root: Path, names: dict[str, str]):
                 )
             ),
         )
-        inputs.append(VersionInput(version, args, source, evidence, metadata.description, metadata.source_folder))
+        inputs.append(VersionInput(version, args, source, evidence, metadata.description, metadata.source_folder, scripts))
     return project, inputs, manifest.llm4ad_version
 
 

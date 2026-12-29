@@ -224,6 +224,9 @@ def _runtime_configuration_id(
     }
     if workspace.mode == "manuscript":
         binding["review_intake_policy"] = "author-only-v1"
+    if workspace.mode == "autodesign":
+        workflow = paper_workflow.get_research_workflow("autodesign")
+        binding["autodesign_skills"] = workflow.skills_by_run_kind["autodesign"]
     encoded = json.dumps(binding, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(encoded.encode()).hexdigest()
 
@@ -982,6 +985,11 @@ async def _configure_runtime_session(
             f"mcp__llm4ad_autodesign__{name}"
             for name in (
                 "get_task_context",
+                "get_experiment_summary",
+                "query_experiment",
+                "compare_experiments",
+                "run_analysis_script",
+                "get_analysis_output",
                 "publish_design_artifact",
                 "update_project_name",
                 "list_task_files",
@@ -1085,6 +1093,16 @@ async def _configure_runtime_session(
                 workspace, http_request.headers.get("accept-language")
             )
             + autodesign_context
+            + (
+                "\nWhen a chat request asks to draw, revise or export an experiment figure, invoke the "
+                "llm4ad-scientific-visualization Skill. Resolve follow-ups such as '把刚才的结果画出来' "
+                "from the conversation. Do not generate figures for numerical questions alone. "
+                "For other measured analysis use llm4ad-run-analysis. Start with get_experiment_summary, "
+                "then query_experiment or run_analysis_script. Use Python for bulk work, including checkpoints. "
+                "Do not page through large artifacts or ask helpers to repeat file reads. "
+                "The chat shell has no run mount. Keep script outputs in /analysis/output."
+                if workspace.mode == "autodesign" else ""
+            )
         ),
     }
     if search_servers:

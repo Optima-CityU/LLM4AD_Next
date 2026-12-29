@@ -3,12 +3,12 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  ChartColumn,
   ChartLine,
   ChartSpline,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  FileChartColumn,
   FolderClosed,
   GitCompareArrows,
   Lightbulb,
@@ -46,6 +46,7 @@ import DesignAnalysisPlot, {
   MetricPicker,
   metricCaption,
 } from "./DesignAnalysisPlot"
+import DesignPopulation from "./DesignPopulation"
 
 type AnalysisProps = RunScope &
   Pick<DesignStudioProps, "artifacts" | "onDiscuss" | "onFocusNode"> & {
@@ -483,7 +484,7 @@ function Summary({
   )
 }
 
-type FoldKey = "trend" | "facts" | "actions" | "records"
+type FoldKey = "trend" | "population" | "actions" | "records"
 type FoldProps = {
   name: FoldKey
   open: boolean
@@ -651,7 +652,7 @@ export default function DesignAnalysisPerformance({
   const reader = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState({
     trend: true,
-    facts: true,
+    population: true,
     actions: true,
     records: false,
   })
@@ -873,24 +874,26 @@ export default function DesignAnalysisPerformance({
           )}
         </Fold>
         <Fold
-          {...fold("facts")}
-          title={t("autodesign.resultsStudio.facts")}
-          icon={<FileChartColumn />}
-          summary={t("autodesign.resultsStudio.factsMeta", {
-            values,
-            findings: artifacts.analysis_findings?.length ?? 0,
-          })}
+          {...fold("population")}
+          title={t("autodesign.population.title")}
+          icon={<ChartColumn />}
+          summary={
+            results.population &&
+            (results.population.source === "checkpoint"
+              ? finite(results.population.generation)
+                ? t("autodesign.population.snapshot", {
+                    generation: results.population.generation,
+                  })
+                : t("autodesign.population.checkpoint")
+              : t("autodesign.population.candidates"))
+          }
         >
-          <div className="da-facts">
-            {selectedRow && values > 0 && (
-              <Observation
-                row={selectedRow}
-                results={results}
-                onParent={locate}
-              />
-            )}
-            {renderFindings(locate)}
-          </div>
+          <DesignPopulation
+            metric={metric}
+            results={results}
+            pending={pending}
+            unavailable={unavailable}
+          />
         </Fold>
         <Fold
           {...fold("actions")}
@@ -909,6 +912,16 @@ export default function DesignAnalysisPerformance({
           icon={<FolderClosed />}
           summary={t("autodesign.resultsStudio.recordsMeta")}
         >
+          <div className="da-facts">
+            {selectedRow && values > 0 && (
+              <Observation
+                row={selectedRow}
+                results={results}
+                onParent={locate}
+              />
+            )}
+            {renderFindings(locate)}
+          </div>
           {rows.length > 0 && (
             <>
               <section className="da-explorer">

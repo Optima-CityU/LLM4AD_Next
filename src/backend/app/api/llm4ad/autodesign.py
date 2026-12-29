@@ -2,12 +2,15 @@
 
 import asyncio
 import hmac
+import threading
 import uuid
+from typing import get_args
 
 import httpx
 from docker.errors import DockerException
-from fastapi import APIRouter, File, Form, Header, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, File, Form, Header, HTTPException, Query, Request, Response, UploadFile, status
 from pydantic import ValidationError
+from sqlmodel import Session
 from starlette.concurrency import run_in_threadpool
 
 from app import models
@@ -16,6 +19,7 @@ from app.api.llm4ad.paper_runtime import _runtime_upstream_url, _wait_until_read
 from app.schemas import autodesign as schemas
 from app.services import autodesign_service as service
 from app.services import paper_service, task_service
+from app.services.autodesign_analysis import jobs, operations
 from app.services.paper_workspace_runtime import (
     PaperWorkspaceExecSpec,
     ensure_paper_workspace_container,
@@ -195,15 +199,68 @@ def operate(session_id: uuid.UUID, request: schemas.AutoDesignOperationRequest, 
         raise HTTPException(status_code=422, detail="Invalid AutoDesign operation arguments") from exc
 
 
+@router.get("/sessions/{session_id}/analysis")
+def analysis_history(session_id: uuid.UUID, task_id: uuid.UUID, db: SessionDep, current_user: CurrentUser):
+    """List owner-scoped analysis jobs without starting a new calculation."""
+    return jobs.history(db, current_user, session_id, task_id)
+
+
+@router.get("/sessions/{session_id}/analysis/{run_id}")
+def analysis_detail(session_id: uuid.UUID, task_id: uuid.UUID, run_id: str, db: SessionDep, current_user: CurrentUser):
+    """Inspect an immutable script, its data provenance and its diagnostics."""
+    return jobs.detail(db, current_user, session_id, task_id, run_id)
+
+
+@router.get("/sessions/{session_id}/analysis/{run_id}/files/{name}")
+def analysis_file(
+    session_id: uuid.UUID, task_id: uuid.UUID, run_id: str, name: str, db: SessionDep, current_user: CurrentUser
+):
+    """Download a validated analysis output as inert data."""
+    data = jobs.artifact(db, current_user, session_id, task_id, run_id, name)
+    return Response(
+        data, media_type="image/png" if name.endswith(".png") else "application/octet-stream",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+def _runtime_owner(db, workspace_id):
+    workspace = db.get(models.PaperWorkspace, workspace_id)
+    current_user = db.get(models.User, workspace.user_id) if workspace else None
+    if current_user is None or not current_user.is_active:
+        raise HTTPException(status_code=404, detail="AutoDesign owner is unavailable")
+    return current_user
+
+
+def _analysis_worker(bind, request, cancelled):
+    """Own the SQL session for the full worker lifetime even after client cancellation."""
+    with Session(bind) as db:
+        owner = _runtime_owner(db, request.workspace_id)
+        return operations.operate(db, owner, request, cancelled)
+
+
 @router.post("/runtime/operations")
-async def runtime_operation(request: schemas.AutoDesignRuntimeRequest, db: SessionDep, x_llm4ad_runtime_token: str | None = Header(default=None)) -> dict:
+async def runtime_operation(
+    request: schemas.AutoDesignRuntimeRequest, db: SessionDep, http_request: Request,
+    x_llm4ad_runtime_token: str | None = Header(default=None),
+) -> dict:
     """Authorize one workspace-local MCP request without exposing user tokens."""
     expected = paper_workspace_runtime_token(request.workspace_id)
     if not x_llm4ad_runtime_token or not hmac.compare_digest(expected, x_llm4ad_runtime_token):
         raise HTTPException(status_code=401, detail="Invalid AutoDesign runtime token")
-    workspace = db.get(models.PaperWorkspace, request.workspace_id)
-    current_user = db.get(models.User, workspace.user_id) if workspace else None
-    if current_user is None or not current_user.is_active:
-        raise HTTPException(status_code=404, detail="AutoDesign owner is unavailable")
+    if request.operation in get_args(schemas.AnalysisOperation):
+        cancelled = threading.Event()
+        work = asyncio.create_task(asyncio.to_thread(_analysis_worker, db.get_bind(), request, cancelled))
+        try:
+            while not work.done():
+                if await http_request.is_disconnected():
+                    cancelled.set()
+                await asyncio.wait({work}, timeout=0.4)
+            return await work
+        finally:
+            cancelled.set()
+    current_user = _runtime_owner(db, request.workspace_id)
     public_request = schemas.AutoDesignOperationRequest.model_validate(request.model_dump(exclude={"workspace_id"}))
     return await asyncio.to_thread(operate, request.workspace_id, public_request, db, current_user)

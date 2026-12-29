@@ -224,6 +224,7 @@ COPY --chmod=0755 ./docker/paper-agent/workspace-entrypoint.sh /app/paper-agent/
 COPY ./skills/llm4ad-task-builder                             /app/skills/llm4ad-task-builder
 COPY ./skills/autodesign/autodesign                          /app/skills/autodesign
 COPY ./skills/autodesign/run-analysis                        /app/skills/llm4ad-run-analysis
+COPY ./skills/autodesign/scientific-visualization            /app/skills/llm4ad-scientific-visualization
 COPY ./skills/autodesign/task-memory                         /app/skills/llm4ad-task-memory
 COPY ./skills/research-workflow-coordinator                   /app/skills/research-workflow-coordinator
 COPY ./skills/research-stage-publication                      /app/skills/research-stage-publication

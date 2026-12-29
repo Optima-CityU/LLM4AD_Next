@@ -40,6 +40,7 @@ import {
   type AgentReadingAnchor,
   AgentTranscript,
   type AgentTranscriptHandle,
+  type AgentTranscriptProps,
 } from "@/components/AgentBridge/AgentTranscript"
 import {
   type AgentDraft,
@@ -155,6 +156,7 @@ export type PaperAgentRequest = {
 
 export type PaperNativeRuntimeProps = {
   workspaceId: string
+  renderAttachments?: AgentTranscriptProps["renderAttachments"]
   autoWorkflow?: boolean
   composerContext?: {
     token: string
@@ -249,6 +251,7 @@ function usePersistentFailure(failed: boolean, status?: number) {
 
 function PaperAgentConversation({
   workspaceId,
+  renderAttachments,
   sessionId,
   autoWorkflow = false,
   composerContext,
@@ -2391,6 +2394,7 @@ function PaperAgentConversation({
             )}
             <AgentTranscript
               ref={transcriptRef}
+              renderAttachments={renderAttachments}
               messages={transcriptMessages}
               viewportRef={historyRef}
               isFollowingBottom={isFollowingBottom}

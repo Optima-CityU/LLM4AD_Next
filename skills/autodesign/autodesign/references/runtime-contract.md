@@ -12,8 +12,13 @@ or writing a fake result file.
 | `list_memory_cards` | `scope="user"`, `task_id=None`, `page=1`, `page_size=20`; existing full cards and pagination from user, associated project or task-family memory. |
 | `save_memory_card` | `content`, `title=""`, `memory_type="general_insight"`, `scope="user"`, `task_id=None`, `memory_id=None`, `tags=None`, `metadata=None`; create or update an experience in the same memory store as the UI. |
 | `update_project_name` | `name`; update the current design title from the conversation. Task setup uses this display name. |
-| `list_task_files` | `area='run'`, `task_id=None`, `directory=''`; list real scoped files. Areas are `input`, `run`, `draft`, `references`, `analysis`. Each entry includes `path`, `size`, and optional `modified_time` (UTC ISO timestamp; `null` for storage inputs when unavailable). |
-| `read_task_file` | `path`, `area='run'`, `task_id=None`, `start_line=None`, `end_line=None`; full file by default. Explicit ranges are one-based and inclusive; inspect `total_lines`, `start_line`, `end_line`. |
+| `get_experiment_summary` | First choice for a measured task. Inspect coverage, available checkpoint, best and trends. |
+| `query_experiment` | Select a section and optional generation or candidate filters. Follow next_offset only as needed. |
+| `compare_experiments` | Provide comparison_task_id for a verified comparison with the selected version. |
+| `run_analysis_script` | Provide one of script, script_id or figure="population_distribution". Only the figure accepts metric (raw key, omitted for internal fitness). Select extra sources for custom scripts via files. See the run-analysis Skill for the offline Python SDK. |
+| `get_analysis_output` | List previous jobs or provide script_id for a result, name for text, include_script for code. |
+| `list_task_files` | Use area, task_id and directory for scoped discovery. Areas are input, run, draft, references and analysis. Each entry includes path, size and optional modified_time. Use offset and limit for pages of up to 100 results. |
+| `read_task_file` | Use `path`, `area='run'`, `task_id=None` and optional one-based inclusive `start_line` and `end_line`. When a large checkpoint returns `content_omitted`, use the analysis tools. |
 | `create_child_task` | `parent_task_id`, `config_patch=None`, `seed='input'` or `'best'`, `name=None`; create a child and copy canonical inputs. `best` must actually replace the candidate files with exported best code on the server. |
 | `patch_task_parameters` / `patch_child_parameters` | `task_id`, `config_patch`; merge nested AppConfig fields into an explicitly selected unstarted root or child. |
 | `sync_task_draft` | `task_id`, `resolution=None`, `"keep_draft"` or `"use_task"`; merge manual changes and resolve reported conflicts without publishing canonical inputs. |

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import type { TFunction } from "i18next"
 import {
   agentElementMemberRows,
+  analysisRunsForRow,
   elementExpansionKeys,
   projectAgentElements,
 } from "../src/components/AgentBridge/agentElementsModel"
@@ -428,12 +429,158 @@ test("labels translate only known tool names and keep unknown native names liter
   expect(agentToolLabel("mcp__llm4ad_autodesign__get_task_context", t)).toBe(
     "agentBridge.elements.mcpTools.get_task_context",
   )
+  for (const name of [
+    "get_experiment_summary",
+    "query_experiment",
+    "run_analysis_script",
+    "get_analysis_output",
+    "compare_experiments",
+  ]) {
+    expect(agentToolLabel(`mcp__llm4ad_autodesign__${name}`, t)).toBe(
+      `agentBridge.elements.mcpTools.${name}`,
+    )
+  }
   expect(agentToolLabel("mcp__research_search__search", t)).toBe(
     "agentBridge.elements.mcpTools.search",
   )
   expect(agentToolLabel("mcp__unknown__check_typst", t)).toBe(
     "mcp__unknown__check_typst",
   )
+})
+
+const runTool = "mcp__llm4ad_autodesign__run_analysis_script"
+const report = {
+  id: "1".repeat(32),
+  task_id: "88888888-8888-4888-8888-888888888888",
+  status: "completed",
+  created_at: "2026-12-29T00:00:00Z",
+  label: "Generations",
+  duration_ms: 422,
+  cached: true,
+  partial: false,
+  files: [{ name: "history.csv", size: 82 }],
+  source_count: 2,
+}
+
+test("live results and historical MCP blocks bind downloads to the returned run", () => {
+  const blocks = [{ type: "text", text: JSON.stringify(report) }]
+  for (const message of [
+    { content: report },
+    { content: JSON.stringify(report) },
+    { content: blocks },
+    { content: { content: blocks } },
+    { content: { structuredContent: report } },
+    { content: "summary", raw_content: { native: blocks } },
+    { content: "summary", raw_content: { tool_use_result: report } },
+  ]) {
+    const [row] = projectAgentElements([
+      tool("run", {
+        tool_name: runTool,
+        task_id: "different-child",
+        input: { script_id: "a".repeat(32), files: [{ path: "internal.txt" }] },
+        ...message,
+      }),
+    ])
+    expect(analysisRunsForRow(row)).toEqual([report])
+  }
+})
+
+test("grouped and nested calls show each output once outside the disclosure", () => {
+  const [row] = projectAgentElements([
+    tool("launch", { tool_name: "Agent" }),
+    {
+      id: "agent",
+      role: "assistant",
+      kind: "agent",
+      turn_id: "turn-one",
+      task_id: "child",
+      tool_use_id: "launch",
+    },
+    tool("run", {
+      tool_name: runTool,
+      parent_tool_use_id: "launch",
+      content: report,
+    }),
+    tool("read", {
+      tool_name: "mcp__llm4ad_autodesign__get_analysis_output",
+      parent_tool_use_id: "launch",
+      content: report,
+    }),
+    tool("other", {
+      tool_name: runTool,
+      parent_tool_use_id: "launch",
+      content: { ...report, id: "3".repeat(32), files: [] },
+    }),
+  ])
+  expect(row.kind).toBe("task")
+  expect(analysisRunsForRow(row).map((run) => run.id)).toEqual([
+    report.id,
+    "3".repeat(32),
+  ])
+})
+
+test("attachments reject malformed metadata, untrusted text and failed or incomplete tools", () => {
+  const bad = [
+    { ...report, files: [{ name: "../report.md", size: 0 }] },
+    { ...report, files: [...report.files, ...report.files] },
+    { ...report, files: [{ name: "oversize.png", size: 3 * 1024 ** 2 }] },
+    { ...report, id: "./untrusted" },
+    { ...report, task_id: "other" },
+    { ...report, status: "cancelled" },
+    { ...report, status: "failed" },
+    { stdout: JSON.stringify(report) },
+    { content: JSON.stringify(report) },
+    "truncated {",
+  ]
+  const rows = projectAgentElements([
+    ...bad.map((content, i) =>
+      tool(String(i), { tool_name: runTool, content }),
+    ),
+    tool("failed", { tool_name: runTool, status: "failed", content: report }),
+    tool("pending", { tool_name: runTool, status: "running", content: report }),
+    tool("input", { tool_name: runTool, input: report }),
+    tool("other", { content: report }),
+    prose("text", JSON.stringify(report)),
+  ])
+  expect(rows.flatMap(analysisRunsForRow)).toEqual([])
+})
+
+test("analysis cards distinguish a failed script from successful transport and preserve native input", () => {
+  const tool_name = "mcp__llm4ad_autodesign__run_analysis_script"
+  const rows = [
+    tool("script", {
+      tool_name,
+      input: { script: "print(1)", label: "islands" },
+      content: JSON.stringify({ status: "timed_out", duration_ms: 1200 }),
+    }),
+    tool("cache", {
+      tool_name,
+      input: { script_id: "prior" },
+      content: { status: "completed", cached: true, label: "scores" },
+    }),
+    tool("cancel", { tool_name, content: { status: "cancelled" } }),
+    tool("other", { content: { status: "failed" } }),
+  ]
+  const [group] = projectAgentElements(rows)
+  if (group.kind !== "tools") throw new Error("Expected a tool group")
+  expect(group.calls.map((call) => call.status)).toEqual([
+    "failed",
+    "completed",
+    "cancelled",
+    "completed",
+  ])
+  expect(group.calls[0].analysis).toMatchObject({
+    timedOut: true,
+    label: "islands",
+    script: "print(1)",
+    durationMs: 1200,
+  })
+  expect(group.calls[1].analysis).toMatchObject({
+    cached: true,
+    label: "scores",
+  })
+  expect(group.calls[3].analysis).toBeUndefined()
+  expect(rows.every((entry) => entry.status === "completed")).toBe(true)
 })
 
 test("one visual run preserves unknown, root and unlinked source ownership separately", () => {

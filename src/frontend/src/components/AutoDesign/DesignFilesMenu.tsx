@@ -40,6 +40,10 @@ type Props = {
   notes: number
 }
 
+function isScript(path: string) {
+  return /^script\/analysis-[0-9a-f]{16}\/analysis\.py$/.test(path)
+}
+
 /** A light file index. Only inspect a run's archive on explicit user action. */
 export default function DesignFilesMenu({
   triggerRef,
@@ -155,7 +159,12 @@ export default function DesignFilesMenu({
                       Number(unsaved.includes(b.path)) -
                       Number(unsaved.includes(a.path)),
                   )
-                : group.files
+                : type === "run"
+                  ? [...group.files].sort(
+                      (a, b) =>
+                        Number(isScript(b.path)) - Number(isScript(a.path)),
+                    )
+                  : group.files
             return (
               <section data-design-area={type} key={type}>
                 <div className="ad-files-heading">

@@ -27,6 +27,7 @@ from app.core.redis import (
     renew_task_execution_lock,
 )
 from app.models import Task, TaskStatus
+from app.services.autodesign_analysis.project_scripts import preserve_for_execution
 
 # ---- 任务状态与终态收尾 ----
 
@@ -269,12 +270,12 @@ def run_evolution(self, data: dict):
             return
         execution_claimed = True
         try:
-            # 保证幂等：清理旧产物并重新下载输入数据
-            _prepare_run_environment(data)
+            with preserve_for_execution(data):
+                _prepare_run_environment(data)
 
-            from app.services.evolution_runner import run_evolution_container
+                from app.services.evolution_runner import run_evolution_container
 
-            run_evolution_container(data, check_cancelled=self.is_aborted)
+                run_evolution_container(data, check_cancelled=self.is_aborted)
         except BaseException as exc:
             tb_str = traceback.format_exc()
             push_log_entry(

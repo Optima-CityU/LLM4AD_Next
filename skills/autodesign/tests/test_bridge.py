@@ -1,8 +1,13 @@
 """Exercise the real AutoDesign MCP surface and its HTTP forwarding contract."""
 
+import ast
 import asyncio
+import csv
 import importlib.util
 import json
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -57,6 +62,15 @@ def transport(bridge, monkeypatch):
     ("tool", "kwargs", "operation", "task_id", "arguments"),
     [
         ("get_task_context", {}, "context", None, {}),
+        ("get_experiment_summary", {"task_id": TASK_ID}, "get_experiment_summary", TASK_ID, {}),
+        ("query_experiment", {"section": "history"}, "query_experiment", None,
+         {"section": "history", "offset": 0, "limit": 20}),
+        ("compare_experiments", {"comparison_task_id": TASK_ID}, "compare_experiments", None,
+         {"comparison_task_id": TASK_ID}),
+        ("run_analysis_script", {"script": "print(1)"}, "run_analysis_script", None,
+         {"script": "print(1)", "timeout_seconds": 60, "refresh": False}),
+        ("get_analysis_output", {"script_id": "a"*32}, "get_analysis_output", None,
+         {"script_id": "a"*32, "offset": 0, "include_script": False}),
         (
             "publish_design_artifact",
             {"kind": "design_brief", "content": {"objective": "Minimize cost"}, "base_revision": "current", "task_id": TASK_ID},
@@ -166,6 +180,126 @@ def test_full_read_is_not_truncated(bridge, transport):
     assert asyncio.run(bridge.read_task_file("generated/candidate.json")) == response
 
 
+def test_checkpoint_reads_route_bulk_data_to_analysis(bridge, transport):
+    """Avoid large or repeatedly paged JSON responses while preserving short citations."""
+    path = "run/checkpoints/iga_checkpoint_gen_8_deadbeef.json"
+    response = {"content": "a" * 22000, "revision": "abc", "total_lines": 5000}
+    transport(lambda _: httpx.Response(200, json=response))
+    large = asyncio.run(bridge.read_task_file(path))
+    assert large["content_omitted"] and "content" not in large and large["revision"] == "abc"
+    response["content"] = "b" * 10000
+    assert asyncio.run(bridge.read_task_file(path, start_line=1, end_line=250)) == response
+    repeated = asyncio.run(bridge.read_task_file(path, start_line=251, end_line=500))
+    assert repeated["content_omitted"] and "run_analysis_script" in repeated["analysis_hint"]
+    response["content"] = "short"
+    assert asyncio.run(bridge.read_task_file(path, start_line=8, end_line=8))["content"] == "short"
+
+
+def test_analysis_context_deduplicates_config_and_recommends_computation(bridge, transport):
+    """Keep one config and suggest scripts without losing requested evidence."""
+    context = {"task": {"input_args": {"x": 1}}, "config": {"x": 1}, "family": [{"id": TASK_ID, "input_args": {}}]}
+    transport(lambda _: httpx.Response(200, json=context))
+    brief = asyncio.run(bridge.get_task_context())
+    assert brief["config"] == {"x": 1} and brief["family"] == [{"id": TASK_ID}]
+    assert "input_args" not in brief["task"]
+    transport(lambda _: httpx.Response(200, json={"content": "retained"}))
+    for _ in range(3):
+        row = asyncio.run(bridge.read_task_file("logs/long.json"))
+    assert "run_analysis_script" in row["analysis_hint"] and row["content"] == "retained"
+
+
+def test_script_waits_for_runner_and_file_listing_has_pages(bridge, transport):
+    """Leave time for cleanup and bound broad discovery."""
+    rows = [{"path": str(i)} for i in range(130)]
+    _, options = transport(lambda _: httpx.Response(200, json={"files": rows}))
+    asyncio.run(bridge.run_analysis_script(script="print(1)", timeout_seconds=300))
+    assert options[0]["timeout"] > 300
+    first = asyncio.run(bridge.list_task_files())
+    assert first["next_offset"] == 100 and len(first["files"]) == 100
+    assert asyncio.run(bridge.list_task_files(offset=100))["files"] == rows[100:]
+
+
+@pytest.mark.parametrize("metric", [None, "fitness", "测试", """topic'); print('unused"""])
+def test_population_figure_expands_to_a_literal_metric(bridge, transport, metric):
+    """Send a fixed recipe, preserving exact metric identity and untrusted text as a literal."""
+    requests, _ = transport(lambda _: httpx.Response(200, json={"id": "result"}))
+    asyncio.run(bridge.run_analysis_script(task_id=TASK_ID, figure="population_distribution", metric=metric))
+    body = json.loads(requests[0].content)
+    assert body["task_id"] == TASK_ID and body["operation"] == "run_analysis_script"
+    args = body["arguments"]
+    assert set(args) == {"label", "script", "timeout_seconds", "refresh"}
+    assert args["label"] == "population_distribution.py"
+    call, = ast.parse(args["script"]).body[-1].body
+    assert isinstance(call.value.func, ast.Name) and call.value.func.id == "plot"
+    assert ast.literal_eval(call.value.keywords[0].value) == metric
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"metric": "fitness"},
+        {"figure": "population_distribution", "metric": " "},
+        {"figure": "population_distribution", "script": "print(1)"},
+        {"figure": "population_distribution", "script_id": "a" * 32},
+        {"figure": "population_distribution", "comparison_task_id": TASK_ID},
+    ],
+)
+def test_ambiguous_figure_options_fail_before_request(bridge, transport, options):
+    """Do not silently ignore supplied input or read other measurements."""
+    requests, _ = transport(lambda _: httpx.Response(200, json={}))
+    with pytest.raises(ValueError):
+        asyncio.run(bridge.run_analysis_script(**options))
+    assert not requests
+
+
+@pytest.mark.parametrize(("metric", "vector"), [(None, False), ("fitness", True)])
+def test_population_figure_replays_from_portable_measurements(bridge, tmp_path, metric, vector):
+    """Use the real analysis SDK for grouped and constant data, including explicit local PDF replay."""
+    pytest.importorskip("matplotlib")
+    image = pytest.importorskip("PIL.Image")
+    sdk = BRIDGE_PATH.parents[2] / "src/backend/app/services/autodesign_analysis/llm4ad_analysis.py"
+    shutil.copyfile(sdk, tmp_path / sdk.name)
+    (tmp_path / "analysis.py").write_text(bridge._population_figure(metric), encoding="utf-8")
+    common = {"count": 2, "total": 3, "failed": 1, "missing": 0, "generations": [], "islands": []}
+    fitness = {
+        **common, "metric": None, "median": 2, "q1": 1.5, "q3": 2.5,
+        "bins": [{"low": 1, "high": 2, "count": 1}, {"low": 2, "high": 3, "count": 1}],
+        "islands": [
+            {"id": i, "count": 1, "min": i, "q1": i, "median": i, "q3": i, "max": i}
+            for i in (1, 3)
+        ],
+    }
+    raw = {
+        **common, "metric": "fitness", "median": 0, "q1": 0, "q3": 0,
+        "bins": [{"low": 0, "high": 0, "count": 2}],
+    }
+    population = {"source": "checkpoint", "partial": True, "generation": 7, "metrics": [fitness, raw]}
+    (tmp_path / "measurements.json").write_text(json.dumps({"partial": True, "population": population}))
+    args = [sys.executable, "-B", "analysis.py"]
+    if vector:
+        args.append("--pdf")
+    run = subprocess.run(
+        args, cwd=tmp_path, env={**os.environ, "MPLBACKEND": "Agg"}, check=True,
+        capture_output=True, text=True, timeout=30,
+    )
+    assert "Partial coverage" in run.stdout
+    png = tmp_path / "population.png"
+    assert png.stat().st_size <= 2 * 1024**2
+    with image.open(png) as picture:
+        assert picture.info["dpi"][0] == pytest.approx(300, abs=0.1)
+        assert picture.width * picture.height <= 16_000_000
+        picture.verify()
+    assert (tmp_path / "population.pdf").exists() == vector
+    with (tmp_path / "population.csv").open() as stream:
+        row = next(csv.DictReader(stream))
+    assert row["median"] == ("2" if metric is None else "0")
+    assert row["field"] == ("score" if metric is None else "metrics.fitness")
+    with (tmp_path / "histogram.csv").open() as stream:
+        bins = list(csv.DictReader(stream))
+    assert sum(int(item["count"]) for item in bins) == 2
+    assert bins[-1]["high_inclusive"] == "True"
+
+
 @pytest.mark.parametrize(("configured", "expected"), [("10", 1230), ("2000", 2000)])
 def test_validation_transport_waits_for_worker(bridge, transport, monkeypatch, configured, expected):
     """Allow worker completion and respect a longer configured HTTP timeout."""
@@ -264,6 +398,11 @@ def test_official_mcp_stdio_startup_and_schemas():
     schemas = asyncio.run(inspect())
     assert set(schemas) == {
         "get_task_context",
+        "get_experiment_summary",
+        "query_experiment",
+        "run_analysis_script",
+        "get_analysis_output",
+        "compare_experiments",
         "publish_design_artifact",
         "get_memory_context",
         "list_memory_cards",
@@ -281,6 +420,8 @@ def test_official_mcp_stdio_startup_and_schemas():
         "stop_task",
     }
     assert schemas["read_task_file"]["required"] == ["path"]
+    assert "figure" in schemas["run_analysis_script"]["properties"]
+    assert "metric" in schemas["run_analysis_script"]["properties"]
     assert schemas["patch_child_parameters"]["required"] == ["task_id", "config_patch"]
     assert schemas["list_task_files"]["properties"]["area"]["enum"] == ["input", "run", "draft", "references", "analysis"]
     assert schemas["create_child_task"]["properties"]["seed"]["enum"] == ["input", "best"]

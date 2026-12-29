@@ -61,7 +61,32 @@ export type DesignCandidate = {
   pareto?: boolean
   parent_ids?: string[]
 }
+export type PopulationStats = {
+  total: number
+  count: number
+  failed: number
+  missing: number
+  min: number | null
+  max: number | null
+  q1: number | null
+  median: number | null
+  q3: number | null
+  mean: number | null
+  std: number | null
+}
+export type PopulationDistribution = PopulationStats & {
+  metric: string | null
+  bins: { low: number; high: number; count: number }[]
+  generations: (PopulationStats & { id: number })[]
+  islands: (PopulationStats & { id: number })[]
+}
 export type DesignResults = {
+  population?: {
+    source: "checkpoint" | "candidates"
+    generation: number | null
+    partial: boolean
+    metrics: PopulationDistribution[]
+  }
   candidates: DesignCandidate[]
   baseline?: Record<string, number>
   directions?: Record<string, "min" | "max">

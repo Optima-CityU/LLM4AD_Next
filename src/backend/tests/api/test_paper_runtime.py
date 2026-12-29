@@ -587,8 +587,12 @@ async def test_runtime_session_uses_scoped_protocol_adapter(
             "autodesign",
             "llm4ad-cloud-package",
             "llm4ad-run-analysis",
+            "llm4ad-scientific-visualization",
             "llm4ad-task-memory",
         ]
+        assert "Skill" in profile["toolsSettings"]["allowedTools"]
+        assert "llm4ad-scientific-visualization" in profile["systemPromptAppend"]
+        assert "把刚才的结果画出来" in profile["systemPromptAppend"]
         assert (
             "mcp__llm4ad_autodesign__validate_project" in profile["toolsSettings"]["allowedTools"]
         )
@@ -596,9 +600,15 @@ async def test_runtime_session_uses_scoped_protocol_adapter(
             "mcp__llm4ad_autodesign__update_project_name"
             in profile["toolsSettings"]["allowedTools"]
         )
-        for tool in ("get_memory_context", "list_memory_cards", "save_memory_card"):
+        for tool in (
+            "get_memory_context", "list_memory_cards", "save_memory_card",
+            "get_experiment_summary", "query_experiment", "run_analysis_script",
+            "get_analysis_output", "compare_experiments",
+        ):
             assert f"mcp__llm4ad_autodesign__{tool}" in profile["toolsSettings"]["allowedTools"]
         assert profile["env"]["ENABLE_TOOL_SEARCH"] == "false"
+    if workspace_mode != "autodesign":
+        assert "llm4ad-scientific-visualization" not in profile["skills"]
     assert "Use English for those conversational" in profile["systemPromptAppend"]
     assert "Keep suggestions concise." in profile["systemPromptAppend"]
     assert profile["presentationContext"] == paper_runtime._conversation_preferences_prompt(

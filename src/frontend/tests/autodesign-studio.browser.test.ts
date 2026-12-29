@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { mkdir, mkdtemp, rm } from "node:fs/promises"
+import type { ServerResponse } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, type TestContext, test } from "node:test"
@@ -32,7 +33,7 @@ const step = (page: Page, id: string) =>
 const chip = (page: Page) => page.getByTestId("design-discussion-context")
 const action = (page: Page, name: string) =>
   page.locator(`button[data-build-action="${name}"]`)
-const analysisFolds = ["trend", "facts", "actions", "records"]
+const analysisFolds = ["trend", "population", "actions", "records"]
 const stageFolds = {
   goal: ["brief", "materials"],
   solution: ["structure"],
@@ -134,6 +135,7 @@ let cacheDir: string
 let server: ViteDevServer
 let browser: Browser
 let origin: string
+const streams = new Set<ServerResponse>()
 const workspace = "88888888-8888-4888-8888-888888888888"
 const parent = "77777777-7777-4777-8777-777777777777"
 const next = "22222222-2222-4222-8222-222222222222"
@@ -182,7 +184,7 @@ before(async () => {
       include:
         `react react-dom react-dom/client react/jsx-runtime react/jsx-dev-runtime
       @tanstack/react-query @tanstack/react-router @xyflow/react @shadcn/react/questionnaire @tanstack/react-virtual
-      i18next react-i18next lucide-react radix-ui class-variance-authority react-markdown @radix-ui/react-popover @radix-ui/react-portal zod
+      i18next react-i18next lucide-react radix-ui class-variance-authority react-markdown @radix-ui/react-popover @radix-ui/react-portal zod d3
       clsx tailwind-merge rehype-highlight rehype-katex remark-gfm remark-math next-themes mermaid sonner axios @monaco-editor/react monaco-editor react-resizable-panels`.split(
           /\s+/,
         ),
@@ -195,6 +197,18 @@ before(async () => {
           id === "/fixture.tsx" ? "\0design-fixture" : undefined,
         load: (id) => (id === "\0design-fixture" ? app.code : undefined),
         configureServer(vite) {
+          vite.middlewares.use(
+            `/api/v1/llm4ad/papers/workspaces/${workspace}/agent/events`,
+            (request, response) => {
+              response.writeHead(200, {
+                "Content-Type": "text/event-stream",
+                "Cache-Control": "no-cache",
+              })
+              response.write("event: connected\ndata: {}\n\n")
+              streams.add(response)
+              request.on("close", () => streams.delete(response))
+            },
+          )
           vite.middlewares.use("/__design__", (_, response) => {
             response.setHeader("content-type", "text/html")
             response.end(
@@ -220,12 +234,119 @@ after(async () => {
   if (cacheDir) await rm(cacheDir, { recursive: true, force: true })
 })
 
+// The image needs to be wider than the mobile viewport to test fit and actual-size modes.
+async function chartPng(page: Page) {
+  const encoded = await page.evaluate(() => {
+    const chart = document.createElement("canvas")
+    chart.width = 720
+    chart.height = 280
+    const ctx = chart.getContext("2d")
+    if (!ctx) throw new Error("Canvas is unavailable")
+    ctx.fillStyle = "white"
+    ctx.fillRect(0, 0, 720, 280)
+    ctx.font = "22px sans-serif"
+    ctx.fillStyle = "#475569"
+    ctx.fillText("Fitness by generation", 24, 32)
+    for (const [generation, best] of [
+      [1, 12],
+      [2, 14],
+    ]) {
+      ctx.fillStyle = "#0d9488"
+      ctx.fillRect(270 * generation - 144, 232 - best * 11, 172, best * 11)
+      ctx.fillStyle = "#334155"
+      ctx.fillText(String(best), 270 * generation - 72, 222 - best * 11)
+      ctx.fillText("Gen " + generation, 270 * generation - 88, 262)
+    }
+    return chart.toDataURL().split(",")[1]
+  })
+  return Buffer.from(encoded, "base64")
+}
+
+const projectScript = "script/analysis-0123456789abcdef/analysis.py"
+
+function populationFixture(snapshot: boolean) {
+  const groups = [
+    { id: 0, min: 104, q1: 110, median: 114, q3: 118, max: 124 },
+    { id: 1, min: 108, q1: 115, median: 119, q3: 122, max: 129 },
+    { id: 2, min: 106, q1: 112, median: 115, q3: 121, max: 132 },
+  ].map((group) => ({ ...group, total: 25, count: 24 }))
+  return {
+    generation: snapshot ? 16 : null,
+    source: snapshot ? "checkpoint" : "candidates",
+    partial: !snapshot,
+    metrics: [
+      {
+        metric: null,
+        total: 75,
+        count: 72,
+        failed: 2,
+        missing: 1,
+        min: 2,
+        max: 2,
+        mean: 2,
+        median: 2,
+        std: 0,
+        q1: 2,
+        q3: 2,
+        bins: [{ low: 2, high: 2, count: 72 }],
+        islands: [],
+        generations: [],
+      },
+      {
+        metric: "distance",
+        total: 75,
+        count: 72,
+        failed: 2,
+        missing: 1,
+        min: 104,
+        max: 132,
+        mean: 116.7,
+        median: 116,
+        std: 5.81,
+        q1: 112,
+        q3: 121,
+        bins: [3, 10, 19, 21, 11, 6, 2].map((count, i) => ({
+          low: 104 + i * 4,
+          high: 108 + i * 4,
+          count,
+        })),
+        islands: snapshot ? groups : [],
+        generations: groups,
+      },
+      {
+        metric: "latency",
+        total: 75,
+        count: 0,
+        failed: 2,
+        missing: 73,
+        min: null,
+        max: null,
+        mean: null,
+        median: null,
+        std: null,
+        q1: null,
+        q3: null,
+        bins: [],
+        islands: [],
+        generations: [],
+      },
+    ],
+  }
+}
+
 async function fixture(
   t: TestContext,
   analysis = false,
   width = 1260,
   sample: "brief" | "graph" | "empty" | "child" | "validated" = "brief",
-  options: { locked?: boolean; english?: boolean; holdTurn?: boolean } = {},
+  options: {
+    locked?: boolean
+    english?: boolean
+    holdTurn?: boolean
+    scripts?: boolean
+    candidateStats?: boolean
+    scriptChat?: "history" | "expired" | "live"
+  } = {},
 ) {
   const page = await browser.newPage({
     viewport: { width, height: 812 },
@@ -252,6 +373,7 @@ async function fixture(
       })
     : Promise.resolve()
   const contextReads: URL[] = []
+  const scriptReads: URL[] = []
   const fileRevisions = new Map<string, string>()
   const task = {
     id: parent,
@@ -393,6 +515,79 @@ async function fixture(
           : [],
     root_task_id: selectedTask ? parent : null,
   }
+  const outputs = {
+    "table.csv": Buffer.from("generation,best\n1,12\n2,14"),
+    "notes.md": Buffer.from(
+      "## Standings\n\n**Best score** 14\n\n<img src=x onerror=alert(1)>\n\n![remote](https://example.invalid/not-allowed.png) [external](https://example.invalid)",
+    ),
+    "chart.png": options.scripts ? await chartPng(page) : Buffer.alloc(0),
+  }
+  const id = "c".repeat(32)
+  const run = {
+    id,
+    task_id: parent,
+    created_at: "2026-12-29T08:30:00Z",
+    status: "completed",
+    label: "Island trends",
+    script_path: projectScript,
+    duration_ms: 724,
+    cached: true,
+    partial: true,
+    files: Object.entries(outputs).map(([name, bytes]) => ({
+      name,
+      size: bytes.length,
+    })),
+    source_count: 1,
+  }
+  const messages =
+    options.scriptChat && options.scriptChat !== "live"
+      ? [
+          {
+            id: "read",
+            role: "assistant",
+            kind: "tool",
+            tool_name: "Read",
+            status: "completed",
+            turn_id: "one",
+            tool_use_id: "read",
+            content: "report",
+          },
+          {
+            id: "lo",
+            role: "assistant",
+            kind: "tool_use",
+            tool_name: "mcp__llm4ad_autodesign__run_analysis_script",
+            turn_id: "one",
+            tool_use_id: "execute",
+            input: { script_id: "f".repeat(32) },
+          },
+          {
+            id: "hi",
+            role: "tool",
+            kind: "tool_result",
+            turn_id: "one",
+            tool_use_id: "execute",
+            status: "completed",
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify({
+                  ...run,
+                  id: options.scriptChat === "expired" ? "d".repeat(32) : id,
+                }),
+              },
+            ],
+          },
+          {
+            id: "done",
+            role: "assistant",
+            kind: "text",
+            turn_id: "one",
+            status: "completed",
+            content: "分析完成。",
+          },
+        ]
+      : []
   await page.route("**/*", async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -401,7 +596,60 @@ async function fixture(
     if (!path.startsWith("/api/")) return route.continue()
     const send = (json: unknown, status = 200) =>
       route.fulfill({ status, json })
-    if (path.endsWith("/agent/events")) return route.fulfill({ status: 204 })
+    const analysisPath = `/api/v1/llm4ad/autodesign/sessions/${workspace}/analysis`
+    if (path.startsWith(analysisPath)) {
+      scriptReads.push(url)
+      if (!options.scripts) return send({ items: [] })
+      if (
+        request.method() !== "GET" ||
+        request.headers().authorization !== "Bearer analysis-test" ||
+        url.searchParams.get("task_id") !== parent ||
+        url.searchParams.size !== 1
+      )
+        return send({}, 403)
+      if (path === analysisPath)
+        return send({
+          items: [
+            run,
+            {
+              ...run,
+              id: "d".repeat(32),
+              label: "Previous",
+              status: "failed",
+              cached: false,
+            },
+            { ...run, task_id: next, label: "Wrong version" },
+          ],
+        })
+      if (path === `${analysisPath}/${id}`)
+        return send({
+          ...run,
+          script: "print('trend')",
+          stdout: "Best improved",
+          stderr: "Partial sample",
+          sources: [
+            {
+              task_id: parent,
+              area: "run",
+              path: "record.txt",
+              revision: "r1",
+            },
+          ],
+          snapshot_id: "e".repeat(64),
+        })
+      for (const [name, body] of Object.entries(outputs)) {
+        if (path === `${analysisPath}/${id}/files/${name}`)
+          return route.fulfill({
+            contentType: "application/octet-stream",
+            body,
+          })
+      }
+      return send({}, 410)
+    }
+    if (path.endsWith("/agent/events"))
+      return options.scriptChat
+        ? route.continue()
+        : route.fulfill({ status: 204 })
     const session_id =
       url.searchParams.get("session_id") ||
       `${workspace.replaceAll("-", "")}-autodesign`
@@ -409,7 +657,7 @@ async function fixture(
       return send({
         session_id,
         active_turn: null,
-        messages: [],
+        messages,
         cursor: 0,
         history_revision: 0,
         has_more: false,
@@ -469,6 +717,7 @@ async function fixture(
       const body = request.postDataJSON()
       if (body.operation === "results")
         return send({
+          population: populationFixture(!options.candidateStats),
           candidates: [
             {
               id: "first",
@@ -510,6 +759,10 @@ async function fixture(
     (lang: string) => localStorage.setItem("llm4ad-language", lang),
     options.english ? "en" : "zh",
   )
+  if (options.scripts)
+    await page.addInitScript(() =>
+      localStorage.setItem("access_token", "analysis-test"),
+    )
   await page.goto(
     `${origin}/__design__${selectedTask ? `?version=${selectedTask.id}` : ""}`,
   )
@@ -523,7 +776,17 @@ async function fixture(
   await expect(
     page.getByTestId("design-workspace").getByRole("tablist"),
   ).toHaveCount(0)
-  return { page, actions, reads, contextReads, ctx, fileRevisions, releaseTurn }
+  return {
+    page,
+    actions,
+    reads,
+    contextReads,
+    scriptReads,
+    run,
+    ctx,
+    fileRevisions,
+    releaseTurn,
+  }
 }
 
 test("Build and native chat share a resizable frame, revision and preserved draft", async (t) => {
@@ -572,6 +835,7 @@ test("Build and native chat share a resizable frame, revision and preserved draf
 test("Reviewing performance is passive, selected actions require confirmation before copying", async (t) => {
   const { page, actions } = await fixture(t, true)
   await expect(page.getByTestId("design-analysis")).toBeVisible()
+  await expect(page.getByTestId("analysis-scripts")).toHaveCount(0)
   await assertWorkspace(page, true)
   for (const id of analysisFolds)
     await expect(fold(page, id)).toHaveAttribute(
@@ -595,6 +859,322 @@ test("Reviewing performance is passive, selected actions require confirmation be
       arguments: { seed: "input", ids: ["local"], base_revision: "r1" },
     },
   ])
+})
+
+test("Population controls stay passive and a natural plotting request is sent verbatim", async (t) => {
+  const { page, actions } = await fixture(t, true, 1360)
+  const panel = page.getByTestId("design-population")
+  await expect(panel).toBeVisible()
+  await expect(fold(page, "population")).toContainText("第 16 代快照")
+  await expect(panel).toContainText("有效 72 / 75")
+  await expect(panel).toContainText("失败 2")
+  await expect(panel).toContainText("缺失 1")
+  await expect(panel).toContainText("116.7")
+  await expect(panel).toContainText("112 – 121")
+  await expect(
+    page.getByTestId("population-histogram").getByRole("button"),
+  ).toHaveCount(7)
+  await panel.getByRole("button", { name: /128, 132/ }).focus()
+  await expect(panel.locator("figcaption")).toContainText("[128, 132] · 2")
+  await panel.getByRole("button", { name: zh.population.islands }).click()
+  await expect(panel.locator("tbody tr")).toHaveCount(3)
+  await panel.getByRole("button", { name: zh.population.generations }).click()
+  await expect(panel).toContainText(zh.population.born)
+  await panel.getByRole("button", { name: zh.population.distribution }).click()
+  const composer = composerFor(page)
+  const message = "请把各岛的适应度分布画成论文用图，并给我原始统计表。"
+  await composer.fill(message)
+  await expect(
+    panel.getByRole("button", { name: /学术绘图|Scientific plot/ }),
+  ).toHaveCount(0)
+  const picker = panel.getByRole("combobox")
+  await picker.selectOption("2")
+  await expect(panel).toContainText(zh.population.noValues)
+  await picker.selectOption("0")
+  await expect(
+    page.getByTestId("population-histogram").getByRole("button"),
+  ).toHaveCount(1)
+  await expect(chip(page)).toHaveCount(0)
+  await expect(composer).toHaveValue(message)
+  assert.deepEqual(actions, [])
+  await composer.press("Enter")
+  await expectTurn(actions, message)
+})
+
+test("The compact view distinguishes partial candidate data from a snapshot", async (t) => {
+  const { page, actions } = await fixture(t, true, 360, "brief", {
+    candidateStats: true,
+  })
+  await page.getByTestId("design-inspect").click()
+  const panel = page.getByTestId("design-population")
+  await expect(fold(page, "population")).toContainText(zh.population.candidates)
+  await expect(panel).toContainText(zh.population.partial)
+  await expect(
+    panel.getByRole("button", { name: zh.population.islands }),
+  ).toHaveCount(0)
+  await fold(page, "trend").click()
+  await expect(panel).toBeVisible()
+  assert.ok(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth))
+  await shot(page, "population-mobile")
+  assert.deepEqual(actions, [])
+})
+
+test("Analysis scripts are scoped, lazy, escaped and downloadable on a narrow screen", async (t) => {
+  const { page, actions, scriptReads } = await fixture(t, true, 360, "brief", {
+    scripts: true,
+  })
+  const composer = composerFor(page)
+  await composer.fill("请比较上两代")
+  await page
+    .getByRole("button", { name: zh.guided.analysis, exact: true })
+    .click()
+  await assertWorkspace(page, true)
+  const panel = page.getByTestId("analysis-scripts")
+  await expect(panel).not.toBeVisible()
+  await fold(page, "records").click()
+  await expect(panel).toContainText("Island trends")
+  await expect(panel).not.toContainText("Wrong version")
+  assert.ok(scriptReads.every((url) => url.pathname.endsWith("/analysis")))
+  await panel.getByRole("button", { name: /Island trends/ }).click()
+  await expect(panel).toContainText(zh.scripts.cached)
+  await expect(panel).toContainText(zh.scripts.partial)
+  await expect(panel).toContainText("Best improved")
+  await expect(panel).toContainText(projectScript)
+  await expect(panel).toContainText("Partial sample")
+  await panel.getByText(zh.scripts.script, { exact: true }).click()
+  await expect(panel.getByText("print('trend')")).toBeVisible()
+  assert.ok(scriptReads.every((url) => !url.pathname.includes("/files/")))
+  await panel.getByRole("button", { name: "预览 notes.md" }).click()
+  await expect(panel).toContainText("<img src=x onerror=alert(1)>")
+  await expect(panel.locator("img")).toHaveCount(0)
+  await panel.getByRole("button", { name: "预览 chart.png" }).click()
+  await expect(panel.getByRole("img", { name: "chart.png" })).toBeVisible()
+  await panel.getByRole("button", { name: "预览 table.csv" }).click()
+  const table = panel.getByRole("table", { name: "table.csv" })
+  await expect(table.getByRole("row")).toHaveCount(3)
+  await expect(table.getByRole("cell", { name: "14" })).toBeVisible()
+  const pending = page.waitForEvent("download")
+  await panel.getByRole("button", { name: "下载 table.csv" }).click()
+  const file = await pending
+  assert.equal(file.suggestedFilename(), "table.csv")
+  assert.equal(
+    readFileSync(await file.path(), "utf8"),
+    "generation,best\n1,12\n2,14",
+  )
+  await panel.getByText(/数据来源 · 1/).click()
+  await panel.locator('[data-evidence-path="record.txt"]').click()
+  await expect(page.getByRole("dialog")).toContainText("source for record.txt")
+  await page.keyboard.press("Escape")
+  await expect(panel).toBeVisible()
+  assert.ok(
+    await panel.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  )
+  await panel.getByRole("button", { name: /Previous/ }).click()
+  await expect(panel).toContainText(zh.scripts.expired)
+  await expect(panel).not.toContainText("Best improved")
+  await panel.getByRole("button", { name: /Island trends/ }).click()
+  await panel.getByRole("button", { name: zh.scripts.reuse }).click()
+  await expect(composer).toBeVisible()
+  await expect(composer).toHaveValue("请比较上两代")
+  await expect(chip(page)).toContainText("Island trends")
+  await expect(chip(page)).toContainText(`script_id=${"c".repeat(32)}`)
+  await expect(chip(page)).toContainText(`task_id=${parent}`)
+  assert.deepEqual(actions, [])
+})
+
+test("Live tool completion adds one downloadable result before the next assistant message", async (t) => {
+  const { page, run } = await fixture(t, true, 1260, "brief", {
+    scripts: true,
+    scriptChat: "live",
+  })
+  await expect.poll(() => streams.size).toBe(1)
+  const card = page.getByTestId("analysis-attachment")
+  const call = {
+    tool_name: "mcp__llm4ad_autodesign__run_analysis_script",
+    tool_use_id: "script-run",
+    turn_id: "two",
+  }
+  function emit(seq: number, event: Record<string, unknown>) {
+    const data = {
+      seq,
+      session_id: `${workspace.replaceAll("-", "")}-autodesign`,
+      turn_id: "two",
+      timestamp: new Date().toISOString(),
+      ...event,
+    }
+    for (const stream of streams)
+      stream.write(`event: agent\ndata: ${JSON.stringify(data)}\n\n`)
+  }
+  emit(1, { type: "tool_start", ...call, input: { script: "print('trend')" } })
+  await expect(page.locator('[data-tool-call-id="script-run"]')).toHaveCount(1)
+  await expect(card).toHaveCount(0)
+  emit(2, {
+    type: "tool_end",
+    ...call,
+    status: "completed",
+    content: JSON.stringify(run),
+  })
+  await expect(
+    card.getByRole("button", { name: "下载 table.csv" }),
+  ).toBeVisible()
+  emit(3, {
+    type: "message",
+    message: {
+      ...call,
+      id: call.tool_use_id,
+      role: "assistant",
+      kind: "tool",
+      status: "completed",
+      content: JSON.stringify(run),
+      raw_content: { hook: run },
+    },
+  })
+  emit(4, {
+    type: "message",
+    message: {
+      id: "last",
+      role: "assistant",
+      kind: "text",
+      content: "分析完成。",
+    },
+  })
+  await expect(page.locator(".agent-transcript")).toContainText("分析完成。")
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText(projectScript)
+  await card.getByRole("button", { name: "预览 table.csv" }).click()
+  await expect(card.getByRole("cell", { name: "14" })).toBeVisible()
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const jump = document.querySelector(".agent-jump")
+        const history = document.querySelector(".agent-history")
+        return (
+          !jump ||
+          (history &&
+            jump.getBoundingClientRect().top >=
+              history.getBoundingClientRect().bottom)
+        )
+      }),
+    )
+    .toBeTruthy()
+  await page.setViewportSize({ width: 1260, height: 1000 })
+  await expect(
+    card.getByRole("button", { name: zh.scripts.reuse }),
+  ).toBeInViewport()
+  await shot(page, "analysis-live")
+  await page.getByRole("button", { name: zh.population.islands }).click()
+  await shot(page, "population-islands")
+})
+
+test("Collapsed chat activity exposes validated downloads, a chart, safe Markdown and the original script", async (t) => {
+  const { page, actions, scriptReads } = await fixture(t, true, 360, "brief", {
+    scripts: true,
+    scriptChat: "history",
+  })
+  const card = page.getByTestId("analysis-attachment")
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText("Island trends")
+  await expect(page.locator("[data-agent-run-trigger]")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  )
+  await expect(card.getByTestId("analysis-file-card")).toHaveCount(3)
+  const preview = card.getByRole("button", { name: "放大 chart.png" })
+  await expect(preview).toBeVisible()
+  assert.ok(
+    scriptReads.every(
+      (url) =>
+        url.pathname.endsWith("/analysis") ||
+        url.pathname.endsWith("/files/chart.png"),
+    ),
+  )
+  await shot(page, "analysis-attachments")
+  await preview.click()
+  const chart = page.getByRole("dialog", { name: "chart.png" })
+  await expect(chart.getByRole("img")).toBeVisible()
+  await expect
+    .poll(() => chart.getByRole("img").evaluate((img) => img.clientWidth))
+    .toBeLessThan(360)
+  await chart.getByRole("button", { name: zh.scripts.actual }).click()
+  await expect
+    .poll(() => chart.getByRole("img").evaluate((img) => img.clientWidth))
+    .toBe(720)
+  await expect(
+    chart.getByRole("button", { name: zh.scripts.fit }),
+  ).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("Escape")
+  await expect(chart).toHaveCount(0)
+  await card.getByRole("button", { name: "预览 notes.md" }).click()
+  const markdown = card.getByTestId("analysis-markdown")
+  await expect(
+    markdown.getByRole("heading", { name: "Standings" }),
+  ).toBeVisible()
+  await expect(markdown.locator("strong")).toHaveText("Best score")
+  await expect(markdown.locator("a, img, script, iframe")).toHaveCount(0)
+  await card.getByRole("button", { name: "预览 notes.md" }).click()
+  const download = page.waitForEvent("download")
+  await card.getByRole("button", { name: "下载 table.csv" }).click()
+  const file = await download
+  assert.equal(file.suggestedFilename(), "table.csv")
+  assert.equal(
+    readFileSync(await file.path(), "utf8"),
+    "generation,best\n1,12\n2,14",
+  )
+  await card.getByRole("button", { name: "预览 table.csv" }).click()
+  await expect(
+    card.getByRole("table", { name: "table.csv" }).getByRole("row"),
+  ).toHaveCount(3)
+  await card.getByRole("button", { name: zh.scripts.show }).click()
+  await expect(card.locator("pre code")).toHaveText("print('trend')")
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await card.getByRole("button", { name: zh.scripts.copy }).click()
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe("print('trend')")
+  const pending = page.waitForEvent("download")
+  await card.getByRole("button", { name: zh.scripts.saveScript }).click()
+  const script = await pending
+  assert.equal(script.suggestedFilename(), "analysis-cccccccc.py")
+  assert.equal(readFileSync(await script.path(), "utf8"), "print('trend')")
+  await shot(page, "analysis-script-preview")
+  assert.ok(
+    await card.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  )
+  await composerFor(page).fill("保存这段草稿")
+  await card.getByRole("button", { name: zh.scripts.reuse }).click()
+  await expect(composerFor(page)).toHaveValue("保存这段草稿")
+  await expect(chip(page)).toContainText(`script_id=${"c".repeat(32)}`)
+  await expect(chip(page)).toContainText(`task_id=${parent}`)
+  assert.deepEqual(actions, [])
+  await page.reload()
+  await expect(card).toHaveCount(1)
+  await card.getByRole("button", { name: "预览 table.csv" }).click()
+  await expect(card.getByRole("cell", { name: "14" })).toBeVisible()
+  assert.ok(
+    scriptReads.every(
+      (url) =>
+        url.searchParams.get("task_id") === parent &&
+        !url.href.includes("analysis-test"),
+    ),
+  )
+})
+
+test("Expired chat history never switches a download to a newer script", async (t) => {
+  const { page, actions, scriptReads } = await fixture(t, true, 1260, "brief", {
+    scripts: true,
+    scriptChat: "expired",
+  })
+  const card = page.getByTestId("analysis-attachment")
+  const csv = card.locator('[data-analysis-file="table.csv"]')
+  await csv.getByRole("button", { name: "下载 table.csv" }).click()
+  await expect(csv.getByRole("alert")).toContainText(zh.scripts.expired)
+  await card.getByRole("button", { name: zh.scripts.show }).click()
+  await expect(
+    card.getByRole("button", { name: zh.scripts.reuse }),
+  ).toBeDisabled()
+  await expect(card.locator("pre code")).toHaveCount(0)
+  assert.ok(scriptReads.every((url) => !url.pathname.includes("c".repeat(32))))
+  assert.deepEqual(actions, [])
 })
 
 test("Narrow inspection returns to the original conversation and sends only once", async (t) => {
@@ -1040,7 +1620,10 @@ test("Analysis sections retain the chosen measurement and discussion sends its e
   await expect(fold(page, "actions")).toHaveAttribute("aria-expanded", "false")
   await fold(page, "records").click()
   await expect(fold(page, "records")).toHaveAttribute("aria-expanded", "true")
-  await expect(fold(page, "facts")).toHaveAttribute("aria-expanded", "true")
+  await expect(fold(page, "population")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  )
   await expect(point).toBeVisible()
   await page.getByTestId("design-analysis-primary").click()
   for (const id of analysisFolds)

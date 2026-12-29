@@ -173,9 +173,12 @@ def _check_field(record: dict, field: str) -> bool:
             return True
         value = source
         for key in field.split("."):
-            if not isinstance(value, dict) or key not in value:
+            if isinstance(value, dict) and key in value:
+                value = value[key]
+            elif isinstance(value, list) and re.fullmatch(r"0|[1-9][0-9]{0,8}", key) and int(key) < len(value):
+                value = value[int(key)]
+            else:
                 break
-            value = value[key]
         else:
             return True
     return False
@@ -329,24 +332,25 @@ def _describe_metrics(result: dict, evaluator: dict, declared: list[dict]) -> No
                 directions[name] = "max"
             if _label(item.get("unit"), 24):
                 units[name] = item["unit"]
-    for row in result["candidates"]:
-        for key in row["metrics"]:
-            suffix = key.rpartition("_")[2]
-            if "_" in key and suffix in {
-                "ms",
-                "ns",
-                "us",
-                "s",
-                "seconds",
-                "bytes",
-                "MB",
-                "GB",
-                "MiB",
-                "GiB",
-                "dB",
-                "db",
-            }:
-                units.setdefault(key, "dB" if suffix == "db" else suffix)
+    keys = {key for row in result["candidates"] for key in row["metrics"]}
+    keys.update(item["metric"] for item in result.get("population", {}).get("metrics", []) if item["metric"])
+    for key in sorted(keys):
+        suffix = key.rpartition("_")[2]
+        if "_" in key and suffix in {
+            "ms",
+            "ns",
+            "us",
+            "s",
+            "seconds",
+            "bytes",
+            "MB",
+            "GB",
+            "MiB",
+            "GiB",
+            "dB",
+            "db",
+        }:
+            units.setdefault(key, "dB" if suffix == "db" else suffix)
     result.update(directions=directions, units=units)
 
 
@@ -426,19 +430,35 @@ def _baseline(report: dict, task: models.Task, files: dict, instances: list[str]
     return _metrics({key: sum(row[key] / len(rows) for row in rows) for key in rows[0]})
 
 
-def _comparison(result: dict, task: models.Task, session: models.AutoDesignSession, profile: str | None) -> None:
+def _comparison(
+    result: dict,
+    task: models.Task,
+    session: models.AutoDesignSession,
+    profile: str | None,
+    *,
+    verify_basis: bool = True,
+) -> None:
     """Fingerprint the actual files and evaluation configuration, never storage prefixes."""
     evaluator = _mapping((task.input_args or {}).get("evaluator"))
     result["basis"] = None
     declared = []
     try:
-        keys = _input_keys(task)
-        if not evaluator or not keys or len(keys) > _MAX_INPUTS:
+        if not evaluator:
             return
         kind = evaluator.get("type", "custom")
         spec = evaluator.get("adapter" if kind == "solver" else "module")
         module, _, class_name = spec.partition(":") if isinstance(spec, str) else ("", "", "")
         module = PurePosixPath(module).as_posix()
+        # Ordinary summaries need only the evaluator's literal metric declarations.
+        if not verify_basis:
+            if kind == "custom" and _safe_path(module) and class_name:
+                key = _input_keys(task).get(module)
+                if key:
+                    declared = _declared_metrics(_read_input(key, 256 * 1024), class_name)
+            return
+        keys = _input_keys(task)
+        if not keys or len(keys) > _MAX_INPUTS:
+            return
         if kind in ("custom", "solver") and (module not in keys or not class_name):
             return
         if kind == "remote":
@@ -479,8 +499,9 @@ def _comparison(result: dict, task: models.Task, session: models.AutoDesignSessi
 class _Run:
     """Read a single execution, reserving capacity for best and Pareto exports first."""
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, candidate_limit: int | None = None):
         self.root = root
+        self.candidate_limit = candidate_limit or _MAX_CANDIDATES
         self.remaining = _MAX_BYTES
         self.candidates: dict[str, dict] = {}
         self.profiles: dict[str, str | None] = {}
@@ -492,6 +513,7 @@ class _Run:
         self.best_evidence = None
         self.summary_fields = {}
         self.partial = False
+        self.saved_history: tuple[list, dict] | None = None
 
     def _read(self, name: str) -> tuple[str, dict] | None:
         """Keep evidence and parsed measurements tied to the same bytes."""
@@ -579,7 +601,7 @@ class _Run:
                 previous["pareto"] = True
             if previous["score"] is not None or previous["error"]:
                 return key
-        elif len(self.candidates) >= _MAX_CANDIDATES:
+        elif len(self.candidates) >= self.candidate_limit:
             self.partial = True
             if key != self.best_id:
                 return None
@@ -621,6 +643,9 @@ class _Run:
             "parent_ids": [parent for parent in parents[:32] if _label(parent)] if isinstance(parents, list) else [],
             "pareto": pareto or bool(previous and previous["pareto"]),
         }
+        island = record.get("island_id")
+        if type(island) is int and 0 <= island < 2**53:
+            row["island_id"] = island
         if evidence:
             row["evidence"] = {**evidence, "candidate_id": key}
         self.candidates[key] = row
@@ -679,7 +704,10 @@ class _Run:
         state = self._read(f"{_RUN}/state/evolution_state.json") or self._read(".final_state.json")
         if state:
             try:
-                self._state(_mapping(json.loads(state[0])))
+                record = _mapping(json.loads(state[0]))
+                self._state(record)
+                if isinstance(record.get("metrics_history"), list) and _safe_path(state[1]["path"]):
+                    self.saved_history = record["metrics_history"], state[1]
             except (ValueError, RecursionError):
                 self.partial = True
 
@@ -701,9 +729,9 @@ class _Run:
                             self._error(line)
                             break
                     self.logs.append(evidence)
-        for name, kind in self._entries(f"{_RUN}/generated", 4 * _MAX_CANDIDATES):
+        for name, kind in self._entries(f"{_RUN}/generated", 4 * self.candidate_limit):
             if kind == "file" and name.endswith(".json") and not _VISUALIZATION.search(name):
-                if len(self.candidates) >= _MAX_CANDIDATES or self.remaining <= 0:
+                if len(self.candidates) >= self.candidate_limit or self.remaining <= 0:
                     self.partial = True
                     break
                 self._record(f"{_RUN}/generated/{name}")
@@ -756,12 +784,18 @@ class _Run:
             .order_by(log.timestamp.desc(), log.created_time.desc(), log.id.desc())
         )
         for condition, cap in (
-            (log.type == "generated", _MAX_CANDIDATES),
+            (log.type == "generated", self.candidate_limit),
             (log.type.in_(("final_state", "summary")), 2),
             (log.type.in_(("error", "failed", "stderr")) | log.level.in_(("ERROR", "CRITICAL", "FATAL")), 20),
         ):
-            for index, (key, kind, level, message, raw) in enumerate(db.exec(query.where(condition).limit(cap + 1))):
+            statement = query.where(condition).limit(cap + 1).execution_options(yield_per=64)
+            remaining = _MAX_BYTES
+            for index, (key, kind, level, message, raw) in enumerate(db.exec(statement)):
                 if index == cap:
+                    self.partial = True
+                    break
+                remaining -= len(raw.encode()) if raw else 0
+                if remaining < 0:
                     self.partial = True
                     break
                 if raw and len(raw) > _MAX_LOG:
@@ -837,9 +871,11 @@ def get_results(db: Session, current_user: models.User, workspace_id: uuid.UUID,
     Raises:
         HTTPException: If the requested workspace or task cannot be read.
     """
+    from app.services.autodesign_analysis.queries import AnalysisRun
+
     session, _ = design._owned(db, current_user, workspace_id)
     task = design._scoped_task(db, current_user, session, task_id)
-    run = _Run(design._run_root(db, task))
+    run = AnalysisRun(design._run_root(db, task), with_population=True, checkpoint_winner=False)
     result = run.collect(db, task)
     _comparison(result, task, session, run.profiles.get(run.best_id, "standard"))
     return result

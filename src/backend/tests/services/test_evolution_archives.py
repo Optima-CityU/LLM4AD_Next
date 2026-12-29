@@ -3,6 +3,8 @@
 import asyncio
 import json
 import os
+import subprocess
+import sys
 import time
 import uuid
 import zipfile
@@ -24,6 +26,7 @@ from app.schemas.evolution_archive import ExportSelection, ImportSelection
 from app.services import evolution_archive_export as export
 from app.services import evolution_archive_history as history
 from app.services import evolution_archive_transfers as transfers
+from app.services.autodesign_analysis import project_scripts
 from app.services.evolution_archive_read import inspect_package
 
 SAMPLE = Path(__file__).resolve().parents[4] / "skills/llm4ad-cloud-package/assets/knapsack"
@@ -258,6 +261,59 @@ def test_import_all_rebuilds_the_families_and_receipts(env):
     with pytest.raises(HTTPException, match="stale"):
         commit(env, docs, ImportSelection(name="Different"))
     assert len(env.db.exec(select(models.Project)).all()) == 3
+
+
+@pytest.mark.parametrize("results", [True, False])
+def test_analysis_packages_follow_selected_versions_but_never_become_inputs(env, results):
+    """Source, local SDK and optional measured data survive a native archive round trip."""
+    task = env.versions[3]
+    task.status = models.TaskStatus.COMPLETED
+    env.db.add(task)
+    env.db.commit()
+    root = env.tmp / f"code_user-{env.user.id}" / str(task.id)
+    snapshot = env.tmp / "private" / "current"
+    snapshot.mkdir(parents=True)
+    dataset = {
+        "task_id": str(task.id),
+        "config": {"private": "never-export"},
+        "logs": ["never-export"],
+        "candidates": [{"id": "a", "score": 5, "evidence": {"path": "never-export"}}],
+        "history": [{"generation": 3, "avg_score": 5}],
+        "population": {"counts": [2, 3]},
+    }
+    (snapshot / "dataset.json").write_text(json.dumps(dataset))
+    source = """from llm4ad_analysis import Experiment
+e = Experiment.current()
+print(e.candidates()[0]["score"], e.history()[0]["generation"], sum(e.population()["counts"]))
+"""
+    earlier = selection(env, "single")
+    relative = project_scripts.publish(root, snapshot, source)
+    with pytest.raises(HTTPException, match="stale"):
+        pack(env, earlier)
+    (root / "script" / "manual.py").write_text("never-export")
+    (root / relative).with_name("credentials.txt").write_text("never-export")
+    with zipfile.ZipFile(pack(env, selection(env, "single", index=0))) as archive:
+        assert not any("/script/" in name for name in archive.namelist())
+    path = pack(env, selection(env, "single", results=results, history=False))
+    with zipfile.ZipFile(path) as archive:
+        names = [key for key in archive.namelist() if "/script/" in key]
+        assert all(key.startswith("versions/v3/script/analysis-") for key in names)
+        assert len(names) == (4 if results else 3)
+        assert any(name.endswith("/measurements.json") for name in names) == results
+        raw = b"".join(archive.read(name) for name in names)
+        assert b"never-export" not in raw and str(task.id).encode() not in raw
+    docs = inspected(env, path)
+    assert docs.inputs[0].scripts and not (docs.inputs[0].source / "script").exists()
+    result = commit(env, docs)
+    restored = env.db.get(models.Task, result.task_id)
+    new_root = env.tmp / f"code_user-{env.foreign.id}" / str(restored.id)
+    (script,) = new_root.glob("script/analysis-*/analysis.py")
+    assert script.read_text() == source and not restored.archive_origin["has_evidence"]
+    assert not any("/script/" in key for key in env.store.list_objects(restored.input_data_path))
+    if results:
+        assert subprocess.check_output([sys.executable, "-B", "analysis.py"], cwd=script.parent).strip() == b"5 3 5"
+    else:
+        assert not script.with_name("measurements.json").exists()
 
 
 def test_selected_child_alone_is_a_root_in_existing_project(env):
@@ -1084,7 +1140,7 @@ def test_deleted_parent_falls_back_to_the_family_root_with_a_notice(env):
     assert "missing_parent" not in docs.preview.versions[1].warnings
 
 
-@pytest.mark.parametrize("kind", ["untrusted_validation", "version_order", "version_number"])
+@pytest.mark.parametrize("kind", ["untrusted_validation", "version_order", "version_number", "extra_script", "bad_script"])
 def test_checked_native_zip_still_validates_domain_invariants(env, kind):
     """A matching checksum is no substitute for checking the imported contents."""
     from app.services.evolution_archive_format import ArchiveWriter
@@ -1095,6 +1151,11 @@ def test_checked_native_zip_still_validates_domain_invariants(env, kind):
         manifest = json.loads(source.read("manifest.json"))
         if kind == "untrusted_validation":
             target.write("versions/v0/source/validation.json", [b'{"passed":true}'])
+        elif kind == "extra_script":
+            target.write("versions/v0/script/analysis-0000000000000000/extra.py", [b"print(1)"])
+        elif kind == "bad_script":
+            for filename, content in project_scripts.bundle(b"print(1)", None).items():
+                target.write(f"versions/v0/script/analysis-0000000000000000/{filename}", [content])
         elif kind == "version_number":
             manifest["versions"][-1]["number"] = 2**63
         else:

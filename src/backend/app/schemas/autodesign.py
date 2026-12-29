@@ -16,6 +16,9 @@ Operation = Literal[
     "context", "rename", "list_files", "read_file", "create_child", "patch_child", "validate", "publish", "start", "stop",
     "memory_context", "memory_list", "memory_save", "sync_draft", "results", "record_artifact", "optimize",
 ]
+AnalysisOperation = Literal[
+    "get_experiment_summary", "query_experiment", "compare_experiments", "run_analysis_script", "get_analysis_output",
+]
 
 
 class AutoDesignBuildMessage(BaseModel):
@@ -177,5 +180,7 @@ class AutoDesignOperationRequest(BaseModel):
 
 class AutoDesignRuntimeRequest(AutoDesignOperationRequest):
     """Internal MCP envelope authorized using the existing runtime token."""
+
+    operation: Operation | AnalysisOperation
 
     workspace_id: uuid.UUID

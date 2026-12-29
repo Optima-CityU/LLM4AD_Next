@@ -25,6 +25,7 @@ from app.core.config import settings
 from app.core.storage import storage
 from app.schemas.evolution_archive import ArchivePreview, ArchiveVersion, ExportSelection
 from app.services import evolution_archive_config as config_service
+from app.services.autodesign_analysis import project_scripts
 from app.services.evolution_archive_format import (
     CHUNK,
     ArchiveNode,
@@ -50,6 +51,9 @@ manifest.json describes the family tree. Each versions/<key>/config.yaml
 contains its saved parameters. source/ contains the evaluator, candidate
 and data. Large identical inputs may refer to an earlier source member via
 metadata.json / shared. Each restored version gets its own private files.
+script/ contains saved AutoDesign analyses, separate from runnable inputs.
+Export with results to include measurements for local analysis. See each
+script's README.md for instructions and data coverage.
 Results are historical evidence. Check dependencies, account models and
 remote evaluators before running a new experiment. Review user-authored
 code, data and any diagnostic material before sharing this ZIP.
@@ -62,6 +66,7 @@ class _Member:
     task: models.Task
     node: ArchiveNode
     warnings: list[str]
+    scripts: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:
@@ -174,7 +179,13 @@ def _scope(db: Session, user: models.User, project_id: uuid.UUID, task_id: uuid.
                 number=number,
                 active=row.id == active,
             )
-            members.append(_Member(row, node, warnings))
+            workspace = settings.project_home_path / f"code_user-{project.user_id}" / str(row.id)
+            try:
+                scripts = tuple(project_scripts.inventory(workspace))
+            except (OSError, ValueError):
+                scripts = ()
+                warnings.append("excluded")
+            members.append(_Member(row, node, warnings, scripts))
     validate_graph([v.node for v in members])
     fingerprint = [
         [
@@ -186,6 +197,7 @@ def _scope(db: Session, user: models.User, project_id: uuid.UUID, task_id: uuid.
             m.task.status,
             m.task.input_data_path,
             m.task.input_args,
+            m.scripts,
         ]
         for m in members
     ]
@@ -285,6 +297,14 @@ def get_options(db: Session, user: models.User, project_id: uuid.UUID, task_id: 
         prefix = _prefix(task)
         source_size = storage.get_prefix_total_size(prefix) if prefix else 0
         results, history, logs = _estimate(owner / str(task.id)) if task.id in ids else (0, 0, 0)
+        for name in member.scripts:
+            try:
+                code_size, measured_size = project_scripts.sizes(owner / str(task.id), name)
+            except (OSError, ValueError):
+                member.warnings.append("excluded")
+                continue
+            results += measured_size
+            source_size += code_size
         evolution_type, config_size, labels = _preview_settings(member)
         versions.append(
             ArchiveVersion(
@@ -339,6 +359,7 @@ def _archive_members(scope: _Scope, selection: ExportSelection) -> list[_Member]
                     active=single or node.active,
                 ),
                 member.warnings.copy(),
+                member.scripts,
             )
         )
     validate_graph([m.node for m in result])
@@ -470,6 +491,26 @@ def _write_version(
             if path.stat().st_size >= CHUNK // 4:
                 shared[digest] = target
         progress(25 + (10 if has_history else 70) * index // len(hashes))
+
+    if member.scripts:
+        owner = db.get(models.Project, task.project_id).user_id
+        root = settings.project_home_path / f"code_user-{owner}" / str(task.id)
+        included = set()
+        for name in member.scripts:
+            check()
+            try:
+                files = project_scripts.read_bundle(root, name)
+            except (OSError, ValueError):
+                member.warnings.append("excluded")
+                continue
+            if not selection.results:
+                files.pop("measurements.json", None)
+            key = project_scripts.folder_name(files["analysis.py"], files.get("measurements.json"))
+            if key in included:
+                continue
+            included.add(key)
+            for filename, content in files.items():
+                writer.write(f"{base}/script/{key}/{filename}", [content])
 
     if has_history:
         from app.services.evolution_archive_history import capture_history

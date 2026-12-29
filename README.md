@@ -316,7 +316,8 @@ LLM4AD_Next/
 │   ├── algo-design/      # Algorithm design methods
 │   ├── autodesign/       # Task design, scoped operations and real run analysis
 │   │   ├── autodesign/   # Cloud task authoring and child experiments
-│   │   └── run-analysis/ # Runtime files, metrics and result interpretation
+│   │   ├── run-analysis/ # Runtime files, metrics and result interpretation
+│   │   └── scientific-visualization/ # Figures requested in AutoDesign chat
 │   ├── autodiscovery/    # Legacy paper-to-task workflow
 │   ├── autorebuttal/     # Reviewer response and AC summary workflow
 │   ├── document-knowledge-organizer/ # Markdown knowledge organization

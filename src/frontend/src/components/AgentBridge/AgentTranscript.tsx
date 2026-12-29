@@ -51,6 +51,7 @@ export type AgentTranscriptProps = {
   isFollowingBottom: () => boolean
   followingBottom?: boolean
   tailContent?: ReactNode
+  renderAttachments?: (node: AgentElementNode, onRead?: () => void) => ReactNode
   onProgrammaticScroll: () => void
   activeTurnId?: string
   canEdit: boolean
@@ -75,6 +76,7 @@ export const AgentTranscript = forwardRef<
     isFollowingBottom,
     followingBottom,
     tailContent,
+    renderAttachments,
     onProgrammaticScroll,
     interactions = noInteractions,
     ...props
@@ -461,6 +463,7 @@ export const AgentTranscript = forwardRef<
                   openOverrides={openOverrides}
                   onExpandedChange={onExpandedChange}
                 />
+                {renderAttachments?.(node, props.onReadingIntent)}
               </div>
             </li>
           )

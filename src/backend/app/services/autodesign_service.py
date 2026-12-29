@@ -468,12 +468,15 @@ def _source_root(workspace: models.PaperWorkspace) -> Path:
     return paper_service.paper_workspace_root(workspace.user_id, workspace.id) / "source"
 
 
-def _input_entries(task: models.Task) -> dict[str, bytes]:
-    """Read canonical RustFS inputs and strip their single upload-root folder."""
+def _input_inventory(task: models.Task) -> dict[str, tuple[str, int]]:
+    """Map portable input names to object keys and metadata without downloading the package."""
     if not task.input_data_path:
         return {}
     prefix = task.input_data_path.rstrip("/") + "/"
-    keys = storage.list_objects(task.input_data_path)
+    keys = (
+        storage.object_sizes(prefix) if hasattr(storage, "object_sizes")
+        else dict.fromkeys(storage.list_objects(prefix), 0)
+    )
     names = [key[len(prefix):] for key in keys if key.startswith(prefix) and not key.endswith("/")]
     roots = {name.split("/", 1)[0] for name in names}
     strip_root = len(roots) == 1 and all("/" in name for name in names)
@@ -486,8 +489,13 @@ def _input_entries(task: models.Task) -> dict[str, bytes]:
             name = name.split("/", 1)[1]
         _relative(name)
         if _visible(name) and not name.endswith((".gitkeep", ".placeholder")):
-            result[name] = storage.download(key)
+            result[name] = (key, keys[key])
     return result
+
+
+def _input_entries(task: models.Task) -> dict[str, bytes]:
+    """Materialize an entire package only when the caller needs a complete copy."""
+    return {name: storage.download(key) for name, (key, _) in _input_inventory(task).items()}
 
 
 def _relative(value: str) -> PurePosixPath:
@@ -710,7 +718,11 @@ def list_files(db: Session, current_user: models.User, workspace_id: uuid.UUID, 
     if area == "input":
         if task is None:
             return schemas.AutoDesignFileList(area=area, files=[])
-        files = [schemas.AutoDesignFile(path=name, size=len(content)) for name, content in _input_entries(task).items() if _visible(name) and (not directory or name.startswith(directory.rstrip("/") + "/"))]
+        files = [
+            schemas.AutoDesignFile(path=name, size=size)
+            for name, (_, size) in _input_inventory(task).items()
+            if not directory or name.startswith(directory.rstrip("/") + "/")
+        ]
     else:
         root = _local_root(db, workspace, task, area, session)
         subtree = _inside(root, directory) if directory else _ensure_draft(workspace, task, session) if area == "draft" and task else root
@@ -760,10 +772,10 @@ def read_file(db: Session, current_user: models.User, workspace_id: uuid.UUID, a
     if not _visible(path):
         raise HTTPException(status_code=403, detail="This file is not part of the task artifacts")
     if area == "input":
-        entries = _input_entries(task) if task else {}
+        entries = _input_inventory(task) if task else {}
         if path not in entries:
             raise HTTPException(status_code=404, detail="Task input file not found")
-        content = entries[path]
+        content = storage.download(entries[path][0])
     else:
         file = _inside(_local_root(db, workspace, task, area, session), path)
         if not file.is_file():

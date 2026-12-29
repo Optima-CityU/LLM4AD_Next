@@ -5,7 +5,13 @@ description: Create runnable LLM4AD tasks from a description, adjust existing ta
 
 # AutoDesign Agent
 
-Use `mcp__llm4ad_autodesign__get_task_context` first. On an existing task page,
+When the user asks to draw, revise or export a chart of measured results,
+invoke **llm4ad-scientific-visualization** directly. Resolve follow-up requests
+from the conversation. For numerical analysis use **llm4ad-run-analysis**
+and `mcp__llm4ad_autodesign__get_experiment_summary`. Use Python for custom
+calculations.
+For configuration and construction, use
+`mcp__llm4ad_autodesign__get_task_context` first. On an existing task page,
 reuse its configuration, inputs, family and results. Continue the user's task;
 do not repeat paper-oriented intake or require a paper, upload or other materials.
 When context contains a task, begin with that task's configuration and the user's

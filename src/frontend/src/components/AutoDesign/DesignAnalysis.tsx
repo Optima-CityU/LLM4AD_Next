@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowRight,
   BookOpen,
@@ -16,6 +16,7 @@ import type { TaskResponse } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { isAutoDesignExecutionLocked } from "@/lib/autoDesign"
+import { analysisKey } from "@/lib/autoDesignScripts"
 import {
   type DesignCandidate,
   type DesignChildRequest,
@@ -26,9 +27,11 @@ import {
 import { DesignAnalysisEvidence } from "./DesignAnalysisEvidence"
 import { finite } from "./DesignAnalysisModel"
 import DesignAnalysisPerformance from "./DesignAnalysisPerformance"
+import DesignAnalysisScripts from "./DesignAnalysisScripts"
 import "./DesignAnalysis.css"
 
-type PaneProps = DesignStudioProps & { task: TaskResponse }
+type AnalysisProps = DesignStudioProps & { processing?: boolean }
+type PaneProps = AnalysisProps & { task: TaskResponse }
 const empty: DesignResults = { candidates: [], has_best_code: false }
 
 function Findings({
@@ -144,6 +147,7 @@ function AnalysisPane(props: PaneProps) {
     onMemory,
   } = props
   const { t } = useTranslation()
+  const client = useQueryClient()
   const group = useId()
   const [seed, setSeed] = useState<DesignChildRequest["seed"]>("input")
   const [selection, setSelection] = useState<string[]>([])
@@ -188,7 +192,12 @@ function AnalysisPane(props: PaneProps) {
   }
   const analyze = () => stage("analyze", "analyze")
   const requestPlan = () => stage("plan", "requestPlan")
-  const retry = () => void query.refetch()
+  const retry = () => {
+    void query.refetch()
+    void client.invalidateQueries({
+      queryKey: analysisKey({ sessionId: session.id, taskId: task.id }),
+    })
+  }
   const action = query.isError
     ? "retry"
     : query.isPending
@@ -283,12 +292,20 @@ function AnalysisPane(props: PaneProps) {
         onDiscuss={onDiscuss}
         busy={busy}
         renderFindings={(locate) => (
-          <Findings
-            {...props}
-            busy={busy}
-            rows={results.candidates}
-            locate={locate}
-          />
+          <>
+            <Findings
+              {...props}
+              busy={busy}
+              rows={results.candidates}
+              locate={locate}
+            />
+            <DesignAnalysisScripts
+              sessionId={session.id}
+              taskId={task.id}
+              processing={Boolean(props.processing)}
+              onDiscuss={busy ? undefined : onDiscuss}
+            />
+          </>
         )}
         suggestions={
           <section className="da-plan" data-testid="design-suggestions">
@@ -427,7 +444,7 @@ function AnalysisPane(props: PaneProps) {
   )
 }
 
-export default function DesignAnalysis(props: DesignStudioProps) {
+export default function DesignAnalysis(props: AnalysisProps) {
   const { t } = useTranslation()
   const task = props.context.task
   if (!task)

@@ -1,5 +1,6 @@
 import type { AgentInteractionPayload } from "@/client"
 import type { AgentInteraction, AgentMessage } from "@/lib/agentBridge"
+import { type AnalysisRun, analysisRun } from "../../lib/autoDesignRun"
 import { isBlankAgentAssistantProse } from "./agentPresentation"
 import { agentTaskKind } from "./agentToolLabels"
 
@@ -18,7 +19,100 @@ export type AgentToolCall = ElementBase & {
   input?: unknown
   content?: unknown
   status?: string
+  analysis?: {
+    run?: AnalysisRun
+    label?: string
+    script?: string
+    cached?: boolean
+    durationMs?: number
+    timedOut?: boolean
+  }
   messages: AgentMessage[]
+}
+
+function record(value: unknown) {
+  if (value && typeof value === "object" && !Array.isArray(value))
+    return value as Record<string, unknown>
+}
+
+function decode(value: unknown) {
+  if (typeof value !== "string") return value
+  try {
+    return JSON.parse(value) as unknown
+  } catch {
+    return undefined
+  }
+}
+
+/** Unwrap only known SDK envelopes. Script input, stdout and arbitrary prose are not records. */
+function analysisResult(call: AgentToolCall) {
+  const raw = record(call.messages[call.messages.length - 1]?.raw_content)
+  for (const source of [
+    call.content,
+    raw?.native,
+    raw?.tool_use_result,
+    raw?.hook,
+  ]) {
+    const value = decode(source)
+    const envelope = record(value)
+    const blocks = Array.isArray(value) ? value : envelope?.content
+    const block =
+      Array.isArray(blocks) && blocks.length === 1
+        ? record(blocks[0])
+        : undefined
+    const result =
+      record(envelope?.structuredContent) ??
+      (block?.type === "text" ? record(decode(block.text)) : envelope)
+    if (typeof result?.status === "string") return result
+  }
+}
+
+/** An MCP request can succeed even when its Python process failed. */
+function projectAnalysisCall(call: AgentToolCall) {
+  const execute = call.name === "mcp__llm4ad_autodesign__run_analysis_script"
+  if (!execute && call.name !== "mcp__llm4ad_autodesign__get_analysis_output")
+    return
+  const input = call.input as Record<string, unknown> | undefined
+  if (execute)
+    call.analysis = {
+      label: typeof input?.label === "string" ? input.label : undefined,
+      script: typeof input?.script === "string" ? input.script : undefined,
+    }
+  if (call.status !== "completed") return
+  const result = analysisResult(call)
+  if (!result) return
+  if (result.status === "completed") {
+    const parsed = analysisRun.safeParse(result)
+    if (parsed.success) call.analysis = { ...call.analysis, run: parsed.data }
+  }
+  if (!execute || !call.analysis) return
+  if (result.status === "failed" || result.status === "timed_out") {
+    call.status = "failed"
+    call.analysis.timedOut = result.status === "timed_out"
+  } else if (result.status === "cancelled") call.status = "cancelled"
+  if (typeof result.label === "string") call.analysis.label = result.label
+  if (
+    typeof result.duration_ms === "number" &&
+    Number.isFinite(result.duration_ms)
+  )
+    call.analysis.durationMs = result.duration_ms
+  call.analysis.cached = result.cached === true
+}
+
+/** Surface each result once, even when tools or subagents are collapsed. */
+export function analysisRunsForRow(node: AgentElementNode): AnalysisRun[] {
+  const runs = new Map<string, AnalysisRun>()
+  function collect(call: AgentToolCall) {
+    const run = call.analysis?.run
+    if (run) runs.set(`${run.task_id}/${run.id}`, run)
+  }
+  function visit(child: AgentElementNode) {
+    if (child.kind === "tool") collect(child.call)
+    else if (child.kind === "tools") child.calls.forEach(collect)
+    else if (child.kind === "task") child.children.forEach(visit)
+  }
+  visit(node)
+  return [...runs.values()]
 }
 export type AgentMessageElement = ElementBase & {
   kind: "message"
@@ -368,6 +462,7 @@ export function projectAgentElements(
   }
 
   for (const call of calls) {
+    projectAnalysisCall(call)
     const interaction =
       call.callId &&
       [...interactions.values()].find(

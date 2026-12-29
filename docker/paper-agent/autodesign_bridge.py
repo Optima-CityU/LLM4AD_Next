@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import math
 import os
+from collections import deque
+from pathlib import Path
 from typing import Any, Literal
 
 import httpx
 from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP("llm4ad-autodesign")
+_recent_reads: deque[tuple[str | None, str, str]] = deque(maxlen=12)
 
 
 def _required_environment(name: str) -> str:
@@ -87,6 +90,8 @@ async def _runtime_call(
     workspace_id = _required_environment("LLM4AD_AUTODESIGN_WORKSPACE_ID")
     token = _required_environment("LLM4AD_AUTODESIGN_TOKEN")
     timeout = _positive_timeout(os.environ.get("LLM4AD_AUTODESIGN_TIMEOUT_SECONDS", "120"))
+    if operation == "run_analysis_script":
+        timeout = max(timeout, _positive_timeout((arguments or {}).get("timeout_seconds", 60)) + 45)
     if validation_timeout is not None:
         dependency_timeout = _positive_timeout(os.environ.get("TASK_DEP_INSTALL_TIMEOUT", "600"))
         timeout = max(timeout, validation_timeout + dependency_timeout + 30)
@@ -132,7 +137,134 @@ async def get_task_context(task_id: str | None = None) -> dict[str, Any]:
     Returns:
         Sanitized context; an independent session can have no task yet.
     """
-    return await _runtime_call("context", task_id)
+    context = await _runtime_call("context", task_id)
+    if isinstance(context.get("task"), dict):
+        # The effective config is returned once. Query another version for its settings.
+        context["task"].pop("input_args", None)
+        for member in context.get("family", []):
+            member.pop("input_args", None)
+        for project in context.get("projects", []):
+            project.pop("config", None)
+    return context
+
+
+@mcp.tool()
+async def get_experiment_summary(task_id: str | None = None) -> dict[str, Any]:
+    """Start measured analysis here. Return bounded trends, best result, failures and evidence."""
+    return await _runtime_call("get_experiment_summary", task_id)
+
+
+@mcp.tool()
+async def query_experiment(
+    section: Literal["candidates", "history", "islands", "failures", "logs", "checkpoints"],
+    task_id: str | None = None,
+    offset: int = 0,
+    limit: int = 20,
+    generation: int | None = None,
+    candidate_id: str | None = None,
+    metric: str | None = None,
+) -> dict[str, Any]:
+    """Filter a bounded data page. Use run_analysis_script for calculations across rows.
+
+    Args:
+        section: Measured data section.
+        task_id: Task version in this conversation's family.
+        offset: Zero-based offset from the previous next_offset.
+        limit: One to 100 rows, subject to a response size budget.
+        generation: Recorded generation for candidates, history, islands or checkpoints.
+        candidate_id: Candidate section only.
+        metric: Exact raw metric name in the candidates section.
+    """
+    args = {"section": section, "offset": offset, "limit": limit}
+    for key, value in (("generation", generation), ("candidate_id", candidate_id), ("metric", metric)):
+        if value is not None:
+            args[key] = value
+    return await _runtime_call("query_experiment", task_id, args)
+
+
+@mcp.tool()
+async def compare_experiments(comparison_task_id: str, task_id: str | None = None) -> dict[str, Any]:
+    """Compare a related task against the selected task only for verified equivalent evaluation bases."""
+    return await _runtime_call("compare_experiments", task_id, {"comparison_task_id": comparison_task_id})
+
+
+def _population_figure(metric: str | None) -> str:
+    """Prepare the installed scientific figure script for the isolated analysis runner.
+
+    Args:
+        metric: Exact raw metric key, or None for internal fitness.
+
+    Returns:
+        Standalone, inspectable Python source with the metric encoded as data.
+    """
+    if metric is not None and (
+        not 0 < len(metric) <= 128 or not metric.isprintable() or metric.strip() != metric
+    ):
+        raise ValueError("Use the exact recorded metric name or omit metric for fitness")
+    # Locate the trusted recipe in either the source checkout or the native image.
+    root = Path(__file__).resolve().parents[1]
+    skill = root / "skills/llm4ad-scientific-visualization"
+    if root.name == "docker":
+        skill = root.parent / "skills/autodesign/scientific-visualization"
+    recipe = (skill / "scripts/population_distribution.py").read_text(encoding="utf-8")
+    return recipe + f'\nif __name__ == "__main__":\n    plot(metric={ascii(metric)})\n'
+
+
+@mcp.tool()
+async def run_analysis_script(
+    script: str | None = None,
+    task_id: str | None = None,
+    script_id: str | None = None,
+    label: str | None = None,
+    files: list[dict[str, str]] | None = None,
+    comparison_task_id: str | None = None,
+    comparison_files: list[dict[str, str]] | None = None,
+    timeout_seconds: int = 60,
+    refresh: bool = False,
+    figure: Literal["population_distribution"] | None = None,
+    metric: str | None = None,
+) -> dict[str, Any]:
+    """Run offline Python with read-only measurements. Import Experiment from llm4ad_analysis.
+
+    Args:
+        script: Inline Python. Use Experiment.current(), print small summaries, save files under /analysis/output.
+        task_id: Version to analyze. Defaults to the selected task.
+        script_id: Previous run id to reuse instead of inline code.
+        label: Short descriptive script name.
+        files: Additional UTF-8 files with area (run or input), path and optional revision. Latest indexed checkpoint is included.
+        comparison_task_id: Related version to load as Experiment.comparison().
+        comparison_files: Additional text files in the comparison version.
+        timeout_seconds: Execution limit from 1 to 300 seconds.
+        refresh: Skip reuse of a successful calculation on identical inputs.
+        figure: Use population_distribution instead of script or script_id for a scientific PNG and CSVs.
+        metric: For figure only. Exact raw metric key. Omit for internal fitness.
+
+    Returns:
+        Status, run id, bounded stdout and stderr, files and original evidence references.
+    """
+    if figure is not None:
+        if script is not None or script_id is not None or comparison_task_id or comparison_files or files:
+            raise ValueError("Use figure alone for the selected version, without scripts, extra files or comparisons")
+        script = _population_figure(metric)
+        label = label or "population_distribution.py"
+    elif metric is not None:
+        raise ValueError("Use metric with figure='population_distribution'")
+    args = {
+        "script": script, "script_id": script_id, "label": label, "files": files,
+        "comparison_task_id": comparison_task_id, "comparison_files": comparison_files,
+        "timeout_seconds": timeout_seconds, "refresh": refresh,
+    }
+    return await _runtime_call("run_analysis_script", task_id, {k: v for k, v in args.items() if v is not None})
+
+
+@mcp.tool()
+async def get_analysis_output(
+    script_id: str | None = None, task_id: str | None = None, name: str | None = None,
+    offset: int = 0, include_script: bool = False,
+) -> dict[str, Any]:
+    """List prior analyses or inspect a run by id. Request name for text, include_script for code."""
+    args = {"script_id": script_id, "name": name, "offset": offset, "include_script": include_script}
+    return await _runtime_call("get_analysis_output", task_id, {k: v for k, v in args.items() if v is not None})
 
 
 @mcp.tool()
@@ -242,6 +374,8 @@ async def list_task_files(
     area: Literal["input", "run", "draft", "references", "analysis"] = "run",
     task_id: str | None = None,
     directory: str = "",
+    offset: int = 0,
+    limit: int = 100,
 ) -> dict[str, Any]:
     """List scoped task files, references, or read-only design records.
 
@@ -249,11 +383,20 @@ async def list_task_files(
         area: File area interpreted by the backend, never a host directory.
         task_id: Task UUID, or the task associated with this workspace.
         directory: Relative directory within the selected area.
+        offset: Start of the requested page.
+        limit: Maximum entries to return, between one and 100.
 
     Returns:
         Scoped paths and file metadata supplied by the backend.
     """
-    return await _runtime_call("list_files", task_id, {"area": area, "directory": directory})
+    if offset < 0 or not 1 <= limit <= 100:
+        raise ValueError("Use a non-negative offset and a limit from 1 to 100")
+    result = await _runtime_call("list_files", task_id, {"area": area, "directory": directory})
+    rows = result.get("files", [])
+    if offset or len(rows) > limit:
+        end = offset + limit
+        result.update(files=rows[offset:end], total=len(rows), next_offset=end if end < len(rows) else None)
+    return result
 
 
 @mcp.tool()
@@ -264,7 +407,7 @@ async def read_task_file(
     start_line: int | None = None,
     end_line: int | None = None,
 ) -> dict[str, Any]:
-    """Read full file text by default, or an explicitly requested line range.
+    """Read source text or a range. Use analysis tools for large checkpoint JSON.
 
     Args:
         path: Relative file path returned by the scoped file listing.
@@ -274,14 +417,35 @@ async def read_task_file(
         end_line: Optional last line, inclusive.
 
     Returns:
-        File content and line metadata without silent truncation.
+        Text and line metadata, or an explicit content_omitted flag for bulky checkpoints.
     """
     arguments: dict[str, Any] = {"path": path, "area": area}
     if start_line is not None:
         arguments["start_line"] = start_line
     if end_line is not None:
         arguments["end_line"] = end_line
-    return await _runtime_call("read_file", task_id, arguments)
+    result = await _runtime_call("read_file", task_id, arguments)
+    key = (task_id, area, path)
+    _recent_reads.append(key)
+    repeated = _recent_reads.count(key) >= 3
+    if (
+        area == "run"
+        and "checkpoints" in path.split("/")
+        and path.endswith(".json")
+        and len(result.get("content") or "") > (8000 if repeated else 20000)
+    ):
+        result.pop("content")
+        result["content_omitted"] = True
+        result["analysis_hint"] = (
+            "Large checkpoint text omitted. Use get_experiment_summary, query_experiment, or "
+            "run_analysis_script with the exact path in files. For direct evidence request a small line range."
+        )
+    elif area in {"input", "run"} and repeated:
+        result["analysis_hint"] = (
+            "This source has been read repeatedly. Use get_experiment_summary or run_analysis_script "
+            "for bulk processing. Include the exact path in files for custom parsing."
+        )
+    return result
 
 
 @mcp.tool()

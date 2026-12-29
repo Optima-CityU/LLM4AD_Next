@@ -211,6 +211,11 @@ class Storage:
                 keys.append(obj["Key"])
         return keys
 
+    def object_sizes(self, prefix: str, bucket: str | None = None) -> dict[str, int]:
+        """List object names and byte sizes without downloading their bodies."""
+        pages = self.client.get_paginator("list_objects_v2").paginate(Bucket=self._bucket(bucket), Prefix=prefix)
+        return {item["Key"]: item["Size"] for page in pages for item in page.get("Contents", [])}
+
     def get_prefix_total_size(self, prefix: str, bucket: str | None = None) -> int:
         """计算指定前缀下所有对象的总大小（字节）。"""
         b = self._bucket(bucket)

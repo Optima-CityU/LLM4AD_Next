@@ -298,7 +298,13 @@ _WORKFLOWS: Mapping[ResearchWorkspaceMode, ResearchWorkflowDefinition] = Mapping
             stages=("autodesign",),
             skills_by_run_kind=MappingProxyType(
                 {
-                    "autodesign": ("autodesign", "llm4ad-cloud-package", "llm4ad-run-analysis", "llm4ad-task-memory"),
+                    "autodesign": (
+                        "autodesign",
+                        "llm4ad-cloud-package",
+                        "llm4ad-run-analysis",
+                        "llm4ad-scientific-visualization",
+                        "llm4ad-task-memory",
+                    ),
                 }
             ),
             run_kind_by_stage=MappingProxyType({"autodesign": "autodesign"}),

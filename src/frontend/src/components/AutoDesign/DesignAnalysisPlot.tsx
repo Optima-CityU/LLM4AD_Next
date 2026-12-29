@@ -49,12 +49,14 @@ export function MetricPicker({
   metric,
   onChange,
   horizontal = false,
+  label,
 }: {
   results: DesignResults
   metrics: Metric[]
   metric: Metric
   onChange: (value: Metric) => void
   horizontal?: boolean
+  label?: string
 }) {
   const { t } = useTranslation()
   const fitness = t("autodesign.resultsStudio.fitness")
@@ -62,11 +64,14 @@ export function MetricPicker({
     <select
       className="da-select"
       value={metrics.indexOf(metric)}
-      aria-label={t(
-        horizontal
-          ? "autodesign.resultsStudio.axis"
-          : "autodesign.resultsStudio.metric",
-      )}
+      aria-label={
+        label ??
+        t(
+          horizontal
+            ? "autodesign.resultsStudio.axis"
+            : "autodesign.resultsStudio.metric",
+        )
+      }
       onChange={(event) => onChange(metrics[Number(event.target.value)])}
     >
       <optgroup label={t("autodesign.resultsStudio.raw")}>

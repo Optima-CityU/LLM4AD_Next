@@ -65,11 +65,11 @@ def _upload(task: models.Task, item: VersionInput, uploaded: list[str]) -> None:
 
 def _stage_evidence(db: Session, task: models.Task, item: VersionInput, temporary: Path) -> bool:
     """Prepare passive run artifacts, isolated from any previous task files."""
-    if not item.evidence:
+    if not item.evidence and not item.scripts:
         return False
     temporary.mkdir(mode=0o700)
     try:
-        meaningful = restore_history(db, task, item.evidence, temporary)
+        meaningful = restore_history(db, task, item.evidence, temporary) if item.evidence else False
     except ValueError as exc:
         raise HTTPException(400, "invalid_structure") from exc
     for source in item.source.rglob("*"):
@@ -78,6 +78,12 @@ def _stage_evidence(db: Session, task: models.Task, item: VersionInput, temporar
             require(not dest.exists())
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, dest)
+    if item.scripts:
+        target = temporary / "script"
+        require(not target.exists() or target.is_dir())
+        for folder in item.scripts.iterdir():
+            require(not (target / folder.name).exists())
+            shutil.copytree(folder, target / folder.name)
     return meaningful
 
 

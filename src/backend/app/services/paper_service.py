@@ -2937,7 +2937,12 @@ def cleanup_workspace_deletion(db: Session, job: models.PaperCleanupJob) -> None
     forget_paper_workspace_active(workspace_id)
     try:
         remove_paper_project_workspace(job.user_id, workspace_id)
-    except OSError as exc:
+        from app.services.autodesign_analysis import workspace_path as analysis_path
+
+        analysis = analysis_path(job.user_id, workspace_id)
+        if analysis.is_dir():
+            shutil.rmtree(analysis)
+    except (OSError, HTTPException) as exc:
         cleanup_errors.append(f"project workspace: {exc}")
     job.status = "pending" if cleanup_errors else "completed"
     job.attempts += int(bool(cleanup_errors))
