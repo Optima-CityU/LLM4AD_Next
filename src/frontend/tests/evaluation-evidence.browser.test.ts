@@ -1,10 +1,16 @@
 import assert from "node:assert/strict"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, test } from "node:test"
 import { fileURLToPath } from "node:url"
-import { type Browser, chromium, expect, type Page } from "@playwright/test"
+import {
+  type Browser,
+  chromium,
+  expect,
+  type Page,
+  type Route,
+} from "@playwright/test"
 import tailwindcss from "@tailwindcss/vite"
 import { createServer, type ViteDevServer } from "vite"
 import type { EvaluationFile, GatewayView } from "../src/client/types.gen.ts"
@@ -51,21 +57,23 @@ const custom = gateway("custom-a", {
   contract: { ...contract, evaluator_id: "research/custom.v2" },
   contract_key: "custom-v1",
 })
+let png: Buffer
+let thumb: Buffer
 const imageFile = (id: string): EvaluationFile => ({
   id,
   name: `images/${id}.png`,
   media_type: "image/png",
-  size: 68,
+  size: png.length,
   sha256: "a".repeat(64),
 })
-const files = [
+const imageIds = [
   "reference",
   "baseline",
   "candidate",
   "baseline-2",
   "candidate-2",
   "extra",
-].map(imageFile)
+]
 const image = (role: string, id: string) => ({
   role,
   artifact: `images/${id}.png`,
@@ -97,10 +105,6 @@ const manifest = [
     ],
   },
 ]
-const png = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOZkAAAAASUVORK5CYII=",
-  "base64",
-)
 
 before(async () => {
   cacheDir = await mkdtemp(join(tmpdir(), "llm4ad-evidence-vite-"))
@@ -141,6 +145,21 @@ before(async () => {
   browser = await chromium.launch({
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
   })
+  // The original must allow further zoom after fitting into the viewer.
+  const page = await browser.newPage()
+  const images = await page.evaluate(() => {
+    const canvas = document.createElement("canvas")
+    const encode = (width: number, type: string) => {
+      canvas.width = width
+      canvas.height = width / 2
+      canvas.getContext("2d")!.fillRect(0, 0, width, canvas.height)
+      return canvas.toDataURL(type).split(",")[1]
+    }
+    return { png: encode(640, "image/png"), thumb: encode(64, "image/webp") }
+  })
+  png = Buffer.from(images.png, "base64")
+  thumb = Buffer.from(images.thumb, "base64")
+  await page.close()
 })
 
 after(async () => {
@@ -152,29 +171,40 @@ after(async () => {
 async function openFixture(
   page: Page,
   comparisons: unknown = manifest,
-  available = files.map((file) => file.id),
+  available = imageIds,
   resultOverrides: Record<string, unknown> = {},
-  imageFiles = files,
+  imageFiles = imageIds.map(imageFile),
+  serveOriginal?: (route: Route) => Promise<void>,
 ) {
   await page.addInitScript(() => {
     localStorage.setItem("llm4ad-language", "en")
+    localStorage.setItem("access_token", "evidence-fixture-token")
   })
   let gateways = [first, changed, game, custom]
   const artifactRequests: {
     id: string
     download: string | null
+    variant: string | null
     token?: string
   }[] = []
   await page.route("**/api/v1/llm4ad/**", async (route) => {
     const url = new URL(route.request().url())
     const artifactId = url.pathname.split("/artifacts/")[1]
     if (artifactId) {
+      const variant = url.searchParams.get("variant")
       artifactRequests.push({
         id: artifactId,
         download: url.searchParams.get("download"),
+        variant,
         token: route.request().headers().authorization,
       })
-      await route.fulfill({ contentType: "image/png", body: png })
+      if (variant === "thumb") {
+        await route.fulfill({ contentType: "image/webp", body: thumb })
+      } else if (serveOriginal) {
+        await serveOriginal(route)
+      } else {
+        await route.fulfill({ contentType: "image/png", body: png })
+      }
     } else if (url.pathname.endsWith("evaluation-gateways")) {
       await route.fulfill({ json: gateways })
     } else if (url.pathname.endsWith("/evaluations")) {
@@ -415,7 +445,7 @@ test("comparisons load authenticated originals above raw data, switch rounds, en
     assert.ok(
       artifactRequests.every(
         (request) =>
-          request.download === "true" &&
+          request.download === "false" &&
           request.token === "Bearer evidence-fixture-token",
       ),
     )
@@ -468,6 +498,192 @@ test("paired static evaluation shows exactly the two dataset collages", async ()
       [...new Set(artifactRequests.map(({ id }) => id))].sort(),
       datasets.sort(),
     )
+  } finally {
+    await page.close()
+  }
+})
+
+async function openSingleImage(
+  page: Page,
+  serveOriginal: (route: Route) => Promise<void>,
+) {
+  const { artifactRequests } = await openFixture(
+    page,
+    [],
+    ["plot"],
+    {},
+    [imageFile("plot")],
+    serveOriginal,
+  )
+  const thumbnail = page.getByRole("img", { name: "images/plot.png" })
+  await expect(thumbnail).toHaveJSProperty("naturalWidth", 64)
+  await page.getByRole("button", { name: "Preview images/plot.png" }).click()
+  return () =>
+    artifactRequests.map(({ variant, download }) => [variant, download])
+}
+
+async function expectOriginal(page: Page) {
+  const dialog = page.getByRole("dialog")
+  const original = dialog.getByRole("img", { name: "plot.png" })
+  await expect(original).toHaveJSProperty("naturalWidth", 640)
+  await expect(dialog.getByRole("button", { name: "Zoom in" })).toBeEnabled()
+  await expect(dialog.locator(".animate-spin")).toHaveCount(0)
+}
+
+async function downloadOriginal(page: Page, release?: () => void) {
+  const button = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Download images/plot.png" })
+  const [file] = await Promise.all([
+    page.waitForEvent("download", { timeout: 5000 }),
+    button.click({ timeout: 3000 }).then(() => release?.()),
+  ])
+  assert.equal(file.suggestedFilename(), "plot.png")
+  assert.deepEqual(await readFile(await file.path()), png)
+}
+
+test("preview and downloads share the pending and cached original, never the thumbnail", async () => {
+  const page = await browser.newPage()
+  const gate = Promise.withResolvers<void>()
+  try {
+    const requests = await openSingleImage(page, async (route) => {
+      await gate.promise
+      await route.fulfill({ contentType: "image/png", body: png })
+    })
+    const expected = [
+      ["thumb", "false"],
+      ["original", "false"],
+    ]
+    await expect.poll(requests).toEqual(expected)
+    await downloadOriginal(page, gate.resolve)
+    await expectOriginal(page)
+    await downloadOriginal(page)
+    assert.deepEqual(requests(), expected)
+  } finally {
+    gate.resolve()
+    await page.close()
+  }
+})
+
+test("a stalled image transfer releases the download button and offers a retry", async () => {
+  const page = await browser.newPage()
+  try {
+    await page.clock.install()
+    const requests = await openSingleImage(page, async () => {
+      // Leave the request open until the client cancels it.
+    })
+    await expect.poll(requests).toHaveLength(2)
+    const dialog = page.getByRole("dialog")
+    const download = dialog.getByRole("button", {
+      name: "Download images/plot.png",
+    })
+    await download.click()
+    await expect(download).toBeDisabled()
+    await page.clock.fastForward(21_000)
+    await expect(dialog.getByRole("alert")).toContainText("timed out")
+    await expect(dialog.getByRole("button", { name: "Retry" })).toBeEnabled()
+    await expect(dialog.locator(".animate-spin")).toHaveCount(0)
+    await expect(download).toBeEnabled()
+    assert.equal(requests().length, 2)
+  } finally {
+    await page.close()
+  }
+})
+
+test("an original can keep making progress for longer than one inactivity window", async () => {
+  const page = await browser.newPage()
+  try {
+    await page.clock.install()
+    await page.addInitScript(() => {
+      const fetch = window.fetch.bind(window)
+      window.fetch = async (input, init) => {
+        const response = await fetch(input, init)
+        if (!String(input).includes("variant=original")) return response
+        const bytes = new Uint8Array(await response.arrayBuffer())
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(bytes.subarray(0, 12))
+              setTimeout(
+                () => controller.enqueue(bytes.subarray(12, 24)),
+                12_000,
+              )
+              setTimeout(() => {
+                controller.enqueue(bytes.subarray(24))
+                controller.close()
+              }, 24_000)
+            },
+          }),
+          { headers: response.headers },
+        )
+      }
+    })
+    await openSingleImage(page, async (route) => {
+      await route.fulfill({ contentType: "image/png", body: png })
+    })
+    const viewer = page.getByRole("dialog")
+    await expect(viewer.getByRole("progressbar")).toHaveJSProperty("value", 12)
+    await page.clock.fastForward(12_500)
+    await expect(viewer.getByRole("progressbar")).toHaveJSProperty("value", 24)
+    await page.clock.fastForward(12_500)
+    await expectOriginal(page)
+    await downloadOriginal(page)
+  } finally {
+    await page.close()
+  }
+})
+
+test("an oversized preview uses the binary original once for both viewing and saving", async () => {
+  const page = await browser.newPage()
+  try {
+    const requests = await openSingleImage(page, async (route) => {
+      const query = new URL(route.request().url()).searchParams
+      if (query.get("download") === "true") {
+        await route.fulfill({
+          contentType: "application/octet-stream",
+          headers: { "Content-Disposition": "attachment; filename=plot.png" },
+          body: png,
+        })
+      } else {
+        await route.fulfill({ status: 413, json: { detail: "Too large" } })
+      }
+    })
+    await expectOriginal(page)
+    await downloadOriginal(page)
+    assert.deepEqual(requests(), [
+      ["thumb", "false"],
+      ["original", "false"],
+      ["original", "true"],
+    ])
+  } finally {
+    await page.close()
+  }
+})
+
+test("a failed original stops loading and can be retried in the viewer", async () => {
+  const page = await browser.newPage()
+  try {
+    let failed = false
+    const requests = await openSingleImage(page, async (route) => {
+      if (!failed) {
+        failed = true
+        await route.abort("connectionreset")
+      } else {
+        await route.fulfill({ contentType: "image/png", body: png })
+      }
+    })
+    const dialog = page.getByRole("dialog")
+    const retry = dialog.getByRole("button", { name: "Retry" })
+    await expect(retry).toBeVisible()
+    await expect(dialog.locator(".animate-spin")).toHaveCount(0)
+    await retry.click()
+    await expectOriginal(page)
+    await expect(retry).toHaveCount(0)
+    assert.deepEqual(requests(), [
+      ["thumb", "false"],
+      ["original", "false"],
+      ["original", "false"],
+    ])
   } finally {
     await page.close()
   }

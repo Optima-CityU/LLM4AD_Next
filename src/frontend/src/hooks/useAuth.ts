@@ -56,6 +56,7 @@ const useAuth = (options?: UseAuthOptions) => {
     localStorage.setItem("access_token", response.access_token)
     localStorage.setItem("refresh_token", response.refresh_token)
     queryClient.removeQueries({ queryKey: ["currentUser"] })
+    queryClient.removeQueries({ queryKey: ["nodeArtifact"] })
     queryClient.removeQueries({ queryKey: researchKeys.all })
   }
 
@@ -96,6 +97,7 @@ const useAuth = (options?: UseAuthOptions) => {
   })
 
   const logout = () => {
+    queryClient.removeQueries({ queryKey: ["nodeArtifact"] })
     const currentPath = window.location.pathname
     localStorage.removeItem("access_token")
     localStorage.removeItem("refresh_token")

@@ -21,11 +21,13 @@ import {
 import { useTranslation } from "react-i18next"
 
 import type { EvaluationFile } from "@/client"
+import { formatEvaluationBytes } from "@/lib/evaluationArtifacts"
 import { cn } from "@/lib/utils"
 
 import {
   type ArtifactProps,
   DownloadArtifact,
+  ImageTimeout,
   useArtifactContent,
 } from "./artifactContent"
 
@@ -55,6 +57,7 @@ function useElementSize<T extends HTMLElement>() {
   useLayoutEffect(() => {
     const element = ref.current
     if (!element) return
+    setSize({ width: element.clientWidth, height: element.clientHeight })
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
       setSize({ width, height })
@@ -80,7 +83,7 @@ function useZoomView(
   natural: { width: number; height: number },
 ) {
   const [view, setView] = useState<View>(FIT_VIEW)
-  const ready = natural.width > 0 && stage.width > 0
+  const ready = natural.width > 0 && stage.width > 0 && stage.height > 0
   const fitScale = ready
     ? Math.min(stage.width / natural.width, stage.height / natural.height)
     : 1
@@ -250,7 +253,7 @@ function Viewer(props: ViewerProps) {
   }, [zoom])
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return
+    if (event.button !== 0 || !zoom.ready) return
     event.currentTarget.setPointerCapture(event.pointerId)
     pointers.current.set(event.pointerId, {
       x: event.clientX,
@@ -290,6 +293,12 @@ function Viewer(props: ViewerProps) {
 
   const [decodeFailed, setDecodeFailed] = useState(false)
   const failed = !saved || original.isError || decodeFailed
+  useEffect(() => {
+    if (!original.imageUrl || failed || zoom.ready) return
+    // A completed transfer can still stall during browser image decoding.
+    const timer = setTimeout(() => setDecodeFailed(true), 10_000)
+    return () => clearTimeout(timer)
+  }, [original.imageUrl, failed, zoom.ready])
   const { onSettled } = props
   useEffect(() => {
     if (zoom.ready || failed) onSettled()
@@ -406,11 +415,34 @@ function Viewer(props: ViewerProps) {
         }}
       >
         {failed ? (
-          <div className="flex size-full flex-col items-center justify-center gap-2 text-sm text-white/55">
+          <div
+            role="alert"
+            className="flex size-full flex-col items-center justify-center gap-3 text-sm text-white/80"
+          >
             <ImageOff className="size-8" />
-            {saved
-              ? t("evaluationData.previewUnavailable")
-              : t("evaluationData.pendingFile")}
+            {!saved
+              ? t("evaluationData.pendingFile")
+              : original.error instanceof ImageTimeout
+                ? original.error.received === null
+                  ? t("evaluationData.imageResponseTimeout")
+                  : t("evaluationData.imageProgressTimeout", {
+                      received: formatEvaluationBytes(original.error.received),
+                      size: formatEvaluationBytes(file.size),
+                    })
+                : t("evaluationData.imageFailed")}
+            {saved && (
+              <button
+                type="button"
+                className="rounded-md bg-white/10 px-4 py-2 text-white hover:bg-white/20"
+                disabled={original.isFetching}
+                onClick={async () => {
+                  await original.refetch()
+                  setDecodeFailed(false)
+                }}
+              >
+                {original.isFetching ? t("common.loading") : t("common.retry")}
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -424,7 +456,20 @@ function Viewer(props: ViewerProps) {
             )}
             {!zoom.ready && (
               <div className="absolute inset-0 flex items-center justify-center">
-                <div className="size-8 animate-spin rounded-full border-2 border-white/20 border-t-white/80" />
+                {original.isFetching && original.received > 0 ? (
+                  <div className="flex flex-col gap-1.5 rounded-lg bg-black/65 px-4 py-2 text-center text-xs tabular-nums">
+                    {formatEvaluationBytes(original.received)} /{" "}
+                    {formatEvaluationBytes(file.size)}
+                    <progress
+                      aria-label={t("evaluationData.downloading")}
+                      className="h-1 w-40 accent-white"
+                      value={original.received}
+                      max={file.size}
+                    />
+                  </div>
+                ) : (
+                  <div className="size-8 animate-spin rounded-full border-2 border-white/20 border-t-white/80" />
+                )}
               </div>
             )}
             {original.imageUrl && (

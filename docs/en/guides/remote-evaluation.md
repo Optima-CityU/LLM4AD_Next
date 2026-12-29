@@ -231,4 +231,4 @@ docker compose -f compose-cloud.yml -f compose.remote-evaluation.yml up -d --bui
 | `LLM4AD_COMPOSE_BASE` | `compose.yml` for standard deployment; set `compose-cloud.yml` in `.env` for the production command above |
 | `REMOTE_EVALUATION_CONCURRENCY` | `10`, platform remote-evaluation worker concurrency |
 | `LLM_PROXY_ENABLE` / `LLM_PROXY_BASE_URL` | For model calls after long waits, set `True` and a proxy URL reachable by task containers |
-| `EVALUATION_PREVIEW_MAX_BYTES` | `2097152` (2 MiB); limits server-side inline previews. Image thumbnails and enlarged views use authenticated original downloads, which are unaffected |
+| `EVALUATION_PREVIEW_MAX_BYTES` | Defaults to `2097152` (2 MiB) for server-side inline previews. The viewer requests the original inline and falls back to an authenticated download if it exceeds the limit. Saving reuses the original. Thumbnails are fetched separately. |

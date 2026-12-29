@@ -231,4 +231,4 @@ docker compose -f compose-cloud.yml -f compose.remote-evaluation.yml up -d --bui
 | `LLM4AD_COMPOSE_BASE` | 标准部署为 `compose.yml`；上述生产命令需在 `.env` 设置为 `compose-cloud.yml` |
 | `REMOTE_EVALUATION_CONCURRENCY` | `10`，平台远程评估 worker 并发 |
 | `LLM_PROXY_ENABLE` / `LLM_PROXY_BASE_URL` | 长时间等待后继续调用模型时，设为 `True` 并填写任务容器可达的代理地址 |
-| `EVALUATION_PREVIEW_MAX_BYTES` | `2097152`（2 MiB），限制服务端内联预览；图片缩略图和放大查看使用原图下载接口，原文件下载不受此限制 |
+| `EVALUATION_PREVIEW_MAX_BYTES` | 默认 `2097152`（2 MiB），限制服务端内联预览。查看图片时优先请求内联原图，超限后自动切换到经鉴权的原图下载。保存图片时复用原图，缩略图单独获取。 |

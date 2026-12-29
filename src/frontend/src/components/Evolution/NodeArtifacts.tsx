@@ -36,6 +36,7 @@ import { resolveEvidenceComparisons } from "@/lib/evidenceComparisons"
 import {
   type ArtifactProps,
   DownloadArtifact,
+  ImageTimeout,
   useArtifactContent,
 } from "./artifactContent"
 import ImageLightbox from "./ImageLightbox"
@@ -106,9 +107,23 @@ function ImageThumbnail(
         </p>
       )}
       {props.saved && (query.isError || failed) && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("evaluationData.previewUnavailable")}
-        </p>
+        <div role="status" className="text-sm text-muted-foreground">
+          {query.error instanceof ImageTimeout
+            ? t("evaluationData.imageTimeout")
+            : t("evaluationData.imageFailed")}
+          <Button
+            variant="link"
+            size="sm"
+            type="button"
+            disabled={query.isFetching}
+            onClick={async () => {
+              await query.refetch()
+              setFailed(false)
+            }}
+          >
+            {t("common.retry")}
+          </Button>
+        </div>
       )}
     </div>
   )
